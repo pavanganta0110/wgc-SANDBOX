@@ -19,6 +19,7 @@ import { isAuthError } from "@/lib/auth/errors";
 import { hasPermission } from "@/lib/auth/permissions";
 import { allowedEmbeddedHrefs, limitEmbeddedMenuForRole } from "@/lib/partners/embeddedMenu";
 import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveViewAsAuth } from "@/lib/auth/viewAsAccess";
 import ViewScopeSelector from "@/components/merchant/ViewScopeSelector";
 
 async function loadEmbeddedMenu(partnerId: string): Promise<string[] | null> {
@@ -125,12 +126,14 @@ export default async function MerchantDashboardLayout({
   const isDemoMode = (await cookies()).has("wgc_demo_mode");
   // The organization's own logo/colors, only for orgs with the branded dashboard switched on (validated in the helper).
   const brand = resolveDashboardBrand(church);
+  // While viewing as a teammate, the menu shows what that teammate would see, not the viewer's own.
+  const navAuth = await resolveViewAsAuth(auth);
   const navAccess = {
-    canViewEvents: hasPermission(auth, "canViewEvents"),
-    canViewFundraisingCampaigns: hasPermission(auth, "canViewFundraisingCampaigns"),
-    canTakePayment: auth.role !== "viewer",
-    canViewFunds: hasPermission(auth, "canViewDonors"),
-    canViewStudents: church.studentGivingEnabled && hasPermission(auth, "canViewDonors"),
+    canViewEvents: hasPermission(navAuth, "canViewEvents"),
+    canViewFundraisingCampaigns: hasPermission(navAuth, "canViewFundraisingCampaigns"),
+    canTakePayment: navAuth.role !== "viewer",
+    canViewFunds: hasPermission(navAuth, "canViewDonors"),
+    canViewStudents: church.studentGivingEnabled && hasPermission(navAuth, "canViewDonors"),
     // An organization billed through a partner has no WGC plan or invoices to show.
     canViewBillingPlan: !church.partnerId,
     // Inside a partner's frame, only the items that partner chose (null = everything).
@@ -156,11 +159,11 @@ export default async function MerchantDashboardLayout({
       <ComplianceBanner status={complianceStatus} />
       {billingGateActive && <BillingGateBanner state={auth.orgAccessState ?? "NO_GATE"} />}
       <div className="flex-grow flex">
-        <Sidebar role={auth.role ?? undefined} access={navAccess} />
+        <Sidebar role={navAuth.role ?? undefined} access={navAccess} />
         <div className="flex-grow flex flex-col min-w-0">
           <header className="sticky top-[var(--wgc-pinned-top,0px)] z-40 flex items-center justify-between gap-3 border-b border-slate-200/70 bg-white px-4 py-3 md:px-10">
             <div className="flex min-w-0 items-center gap-2">
-              <MobileSidebar role={auth.role ?? undefined} access={navAccess} />
+              <MobileSidebar role={navAuth.role ?? undefined} access={navAccess} />
               <Link href="/merchant/dashboard" className="flex min-w-0 items-center gap-3 rounded-xl outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-indigo-400">
                 {brand?.logoUrl && !isDemoMode ? (
                   // eslint-disable-next-line @next/next/no-img-element
