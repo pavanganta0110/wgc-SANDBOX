@@ -34,14 +34,19 @@ export async function sendReceiptEmail(
 
     await sendWgcEmail({
       to,
-      subject: `Thank you for your gift to ${organizationName}`,
-      title: "Thank You for Your Gift",
-      badgeText: "Receipt",
+      subject: isRecurring ? `Your recurring gift to ${organizationName} is set up` : `Thank you for your gift to ${organizationName}`,
+      title: isRecurring ? "Your Recurring Gift Is Set Up" : "Thank You for Your Gift",
+      badgeText: isRecurring ? "Confirmation" : "Receipt",
       badgeColor: "#10B981",
       bodyHtml: `
         <p>Hi ${name},</p>
-        <p>Thank you for your ${isRecurring ? `recurring (${(interval || "monthly").toLowerCase()})` : ""} gift of <strong>${amount}</strong> to <strong>${organizationName}</strong>.</p>
-        <p>This receipt is confirmation of your generosity. Keep it for your tax records.</p>
+        ${
+          isRecurring
+            ? `<p>Thank you. Your recurring (${(interval || "monthly").toLowerCase()}) gift of <strong>${amount}</strong> to <strong>${organizationName}</strong> is set up.</p>
+        <p>This is a confirmation, not a tax receipt. You'll receive a receipt after each charge that goes through.</p>`
+            : `<p>Thank you for your gift of <strong>${amount}</strong> to <strong>${organizationName}</strong>.</p>
+        <p>This receipt is confirmation of your generosity. Keep it for your tax records.</p>`
+        }
         ${portalHtml}
       `,
       ...(churchId

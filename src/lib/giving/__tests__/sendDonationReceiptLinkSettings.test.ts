@@ -31,7 +31,7 @@ const church = {
 function setup(linkReceipt: unknown) {
   h.prisma.payment.findFirst.mockResolvedValue({
     id: "p1", churchId: "c1", donorId: "d1", givingLinkId: "l1", amountCents: 5000, donationAmountCents: 5000,
-    createdAt: new Date("2026-11-20T18:00:00Z"), receiptNumber: null, finixPaymentInstrumentId: null,
+    createdAt: new Date("2026-11-20T18:00:00Z"), status: "SUCCEEDED", receiptNumber: null, finixPaymentInstrumentId: null,
   });
   h.prisma.church.findUnique.mockResolvedValue(church);
   h.prisma.givingLink.findFirst.mockResolvedValue({ receiptSettingsJson: linkReceipt });

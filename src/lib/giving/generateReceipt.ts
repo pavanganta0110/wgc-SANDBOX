@@ -195,6 +195,11 @@ export async function sendDonationReceipt(
 ) {
   const payment = await prisma.payment.findFirst({ where: { id: paymentId, churchId } });
   if (!payment) throw new Error("Payment not found");
+  // A receipt confirms money that arrived. Never send one for a payment that is still pending or that failed,
+  // whichever route asked (checkout, webhook, reconciliation, or a staff resend).
+  if (String(payment.status || "").toUpperCase() !== "SUCCEEDED") {
+    throw new Error("A receipt can only be sent for a payment that succeeded.");
+  }
 
   const church = await prisma.church.findUnique({ where: { id: churchId } });
   if (!church) throw new Error("Organization not found");

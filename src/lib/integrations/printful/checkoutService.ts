@@ -349,7 +349,11 @@ export async function processCombinedCheckout(input: CheckoutInput) {
       },
     });
     paymentId = payment.id;
-    await sendDonationReceipt(payment.id, church.id).catch((err) => console.error("Failed to send donation receipt for combined checkout:", err));
+    // Only a payment that has actually succeeded gets a receipt. A pending one (a bank payment) is receipted by the
+    // Finix webhook when it succeeds, and gets none if it fails.
+    if ((transfer.state || "").toUpperCase() === "SUCCEEDED") {
+      await sendDonationReceipt(payment.id, church.id).catch((err) => console.error("Failed to send donation receipt for combined checkout:", err));
+    }
   }
 
   // --- Merchandise order for the merchandise portion ONLY ---
