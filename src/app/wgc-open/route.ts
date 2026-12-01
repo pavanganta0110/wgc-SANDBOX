@@ -32,31 +32,7 @@
  * and one stranger in the sandbox before relying on it.
  */
 
-import { authenticatePartnerApiRequest } from "@/lib/partners/partnerApiAuth";
-import { ensureOnboardingCode } from "@/lib/partners/onboardingCode";
-
 export const dynamic = "force-dynamic"; // never cache: each link works once
-
-/** True when GHL did not fill a merge field in: nothing there, or the raw {{...}} text came through. */
-const unfilled = (v: string): boolean => !v || v.includes("{{");
-
-/**
- * When GHL did not say who or where (the merge fields were not filled in), don't strand the person: send them to
- * the partner's email sign-in, where an organization's people sign in with a code emailed to them. The partner comes
- * from this app's own WGC key, never from the link. Null if the partner can't be resolved, and the caller shows what arrived.
- */
-async function signInFallback(baseUrl: string, apiKey: string): Promise<Response | null> {
-  try {
-    const auth = await authenticatePartnerApiRequest(new Request(baseUrl, { headers: { authorization: `Bearer ${apiKey}` } }));
-    const code = await ensureOnboardingCode(auth.partnerId);
-    return new Response(null, {
-      status: 303,
-      headers: { location: `${baseUrl}/partner-embed/sign-in?code=${encodeURIComponent(code)}`, "cache-control": "no-store", "referrer-policy": "no-referrer" },
-    });
-  } catch {
-    return null;
-  }
-}
 
 const page = (status: number, title: string, message: string) =>
   new Response(
@@ -187,10 +163,6 @@ export async function GET(req: Request): Promise<Response> {
   // GHL puts {{user.email}} in the link as it is, without encoding it, so the "+" in an address like
   // david+test@x.org arrives as a space. An email never contains a space, so put the "+" back.
   const email = (q.get("email") ?? "").trim().replace(/ /g, "+").toLowerCase().slice(0, 254);
-  if (unfilled(location) || unfilled(email)) {
-    const fallback = await signInFallback(env.WGC_BASE_URL, env.WGC_API_KEY);
-    if (fallback) return fallback;
-  }
   if (!location || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     // Shows what arrived (never the key) so a link where GHL did not fill in a merge field is easy to spot.
     const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
