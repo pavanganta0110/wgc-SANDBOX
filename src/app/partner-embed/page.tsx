@@ -54,6 +54,17 @@ export default async function PartnerEmbedPage({ searchParams }: { searchParams:
     );
   }
 
+  // The Giving Hub sign-in link names only the partner: nobody's organization, application or location is looked at.
+  if (payload.signInOnly) {
+    return (await getEmbedSignInMode(payload.partnerId)) === "EMAIL_CODE" ? (
+      <EmbedEmailCodeSignIn link={link} />
+    ) : (
+      <Panel icon={<XCircle className="w-8 h-8" />} tone="bg-red-50 text-red-600" title="Not available">
+        <p>This page is not available right now.</p>
+      </Panel>
+    );
+  }
+
   const state = await loadPartnerEmbedState(payload.partnerId, payload.reference, payload.email ?? payload.prefill.contactEmail);
   const signInMode = await getEmbedSignInMode(payload.partnerId);
   const passcodeMode = signInMode === "PASSCODE";
@@ -162,8 +173,23 @@ export default async function PartnerEmbedPage({ searchParams }: { searchParams:
     case "ready":
       // A partner whose product has one shared login: each person signs in with their own email and passcode.
       if (passcodeMode) return <EmbedPasscodeSignIn link={link} />;
-      // Also one shared login, but the person gets a one-time code by email.
-      if (signInMode === "EMAIL_CODE") return <EmbedEmailCodeSignIn link={link} />;
+      // Also one shared login, but the person gets a one-time code by email. This page is the onboarding one:
+      // once the organization is approved it says so and sends people to Giving Hub, where they sign in.
+      if (signInMode === "EMAIL_CODE") {
+        const signInCode = await ensureOnboardingCode(payload.partnerId);
+        return (
+          <Panel icon={<CheckCircle className="w-8 h-8" />} tone="bg-green-50 text-green-600" title="Approved">
+            <p>{state.organizationName} is approved and ready to take payments.</p>
+            <p>To open your merchant account, go to <strong>Giving Hub</strong> in the menu on the left and sign in with your email. We will email you a code.</p>
+            <p className="text-sm">
+              Can&apos;t find it?{" "}
+              <a href={`/partner-embed/sign-in?code=${encodeURIComponent(signInCode)}`} className="underline">
+                Sign in here
+              </a>
+            </p>
+          </Panel>
+        );
+      }
       // Opening the dashboard starts the session, which a page can't do, so a route does and comes back here if it can't.
       if (!params.problem) redirect(`/partner-embed/enter?link=${encodeURIComponent(link)}`);
       if (params.problem === "used") {

@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 
-type Reply = { ok?: boolean; next?: string; error?: string };
+type Reply = { ok?: boolean; next?: string; error?: string; expired?: boolean };
 
 const input = "w-full px-4 py-3 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-[#eab308]";
 const button = "w-full metallic-gold px-6 py-3 text-sm font-bold rounded-xl shadow-lg text-slate-900 disabled:opacity-60";
 
 /** The sign-in shown inside a partner's frame (embedSignInMode EMAIL_CODE): type your email, then the code WGC emails you. */
-export default function EmbedEmailCodeSignIn({ link, applyHref = null }: { link: string; applyHref?: string | null }) {
+export default function EmbedEmailCodeSignIn({ link, applyHref = null, reloadOnExpire = false }: { link: string; applyHref?: string | null; reloadOnExpire?: boolean }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -21,6 +21,11 @@ export default function EmbedEmailCodeSignIn({ link, applyHref = null }: { link:
     try {
       const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = (await res.json().catch(() => ({}))) as Reply;
+      // The page's own link only lives 15 minutes; on the standalone sign-in page a fresh one is just a reload away.
+      if (data.expired && reloadOnExpire) {
+        window.location.reload();
+        return null;
+      }
       if (!res.ok || !data.ok) setError(data.error ?? "Something went wrong. Try again.");
       return res.ok && data.ok ? data : null;
     } catch {

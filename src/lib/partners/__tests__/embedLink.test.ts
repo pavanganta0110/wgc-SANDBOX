@@ -21,6 +21,12 @@ describe("partner embed link", () => {
     expect(a.jti).not.toBe(b.jti);
   });
 
+  it("marks the Giving Hub sign-in link, and ordinary links are not marked", () => {
+    const signIn = createPartnerEmbedLinkToken({ ...payload, signInOnly: true }).token;
+    expect(verifyPartnerEmbedLinkToken(signIn)?.signInOnly).toBe(true);
+    expect(verifyPartnerEmbedLinkToken(createPartnerEmbedLinkToken(payload).token)?.signInOnly).toBe(false);
+  });
+
   it("expires", () => {
     const now = Date.now();
     const { token } = createPartnerEmbedLinkToken(payload, now);

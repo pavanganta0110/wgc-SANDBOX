@@ -95,6 +95,12 @@ describe("emailing the code", () => {
     expect(sendWgcEmail).toHaveBeenCalledTimes(1);
   });
 
+  it("works from the Giving Hub sign-in page's own link, which names only the partner", async () => {
+    const signIn = createPartnerEmbedLinkToken({ partnerId: "p1", reference: "sign-in", email: null, prefill: {}, signInOnly: true }).token;
+    expect((await post(send, { link: signIn, email: "maya@c.test" })).status).toBe(200);
+    expect(prismaMock.church.findFirst.mock.calls[0][0].where).toEqual({ id: "c1", partnerId: "p1" });
+  });
+
   it("treats a disabled person and an organization of another partner as not on the team", async () => {
     prismaMock.user.findFirst.mockResolvedValue({ ...maya, disabledAt: new Date() });
     expect((await post(send, { link: link(), email: "maya@c.test" })).status).toBe(404);

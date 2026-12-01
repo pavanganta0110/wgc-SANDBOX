@@ -31,6 +31,8 @@ export interface PartnerEmbedLinkPayload {
   email: string | null;
   /** Fills the empty boxes of the application form. The person can change them. */
   prefill: { organizationName?: string; contactName?: string; contactEmail?: string; contactPhone?: string; website?: string };
+  /** True for the Giving Hub sign-in page's own link: it names only the partner, so the frame shows the email sign-in and nothing about any organization. */
+  signInOnly: boolean;
   /** A random id for this one link. Its first use is recorded, so the link opens a dashboard once. */
   jti: string;
   /** Unix seconds. */
@@ -50,7 +52,7 @@ function sign(payloadB64: string): Buffer {
   return crypto.createHmac("sha256", getSecret()).update(`${SIGNING_CONTEXT}.${payloadB64}`).digest();
 }
 
-export function createPartnerEmbedLinkToken(payload: Omit<PartnerEmbedLinkPayload, "exp" | "jti" | "role"> & { role?: EmbedViewerRole }, nowMs: number = Date.now()): { token: string; expiresAt: Date } {
+export function createPartnerEmbedLinkToken(payload: Omit<PartnerEmbedLinkPayload, "exp" | "jti" | "role" | "signInOnly"> & { role?: EmbedViewerRole; signInOnly?: boolean }, nowMs: number = Date.now()): { token: string; expiresAt: Date } {
   const exp = Math.floor(nowMs / 1000) + PARTNER_EMBED_LINK_TTL_SECONDS;
   const jti = crypto.randomBytes(16).toString("hex");
   const payloadB64 = Buffer.from(JSON.stringify({ ...payload, jti, exp })).toString("base64url");
@@ -75,6 +77,7 @@ export function verifyPartnerEmbedLinkToken(token: unknown, nowMs: number = Date
       partnerId: p.partnerId,
       reference: p.reference,
       role: p.role === "member" ? "member" : "admin",
+      signInOnly: p.signInOnly === true,
       email: typeof p.email === "string" && p.email ? p.email : null,
       prefill: p.prefill && typeof p.prefill === "object" ? p.prefill : {},
       jti: p.jti,
