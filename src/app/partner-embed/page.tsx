@@ -63,6 +63,10 @@ export default async function PartnerEmbedPage({ searchParams }: { searchParams:
 
   switch (state.kind) {
     case "form": {
+      // Email-code partners: the location may not be tied to an organization (sub-accounts are not always
+      // linked), so someone who already has one signs in with their email. Starting a new application is the
+      // other choice on that screen.
+      if (signInMode === "EMAIL_CODE" && params.apply !== "1") return <EmbedEmailCodeSignIn link={link} applyHref={`${here}&apply=1`} />;
       // Only the organization's administrator starts the application.
       if (isMember) {
         return (

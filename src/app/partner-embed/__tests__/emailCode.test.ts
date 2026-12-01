@@ -71,7 +71,8 @@ describe("emailing the code", () => {
   it("emails a 6-digit code to a person on the team and stores only its hash", async () => {
     const res = await post(send, { link: link(), email: "Maya@C.test" });
     expect(res.status).toBe(200);
-    expect(prismaMock.user.findFirst.mock.calls[0][0].where).toMatchObject({ churchId: "c1", email: "maya@c.test" });
+    expect(prismaMock.user.findFirst.mock.calls[0][0].where).toMatchObject({ email: "maya@c.test" });
+    expect(prismaMock.church.findFirst.mock.calls[0][0].where).toEqual({ id: "c1", partnerId: "p1" });
     expect(sendWgcEmail.mock.calls[0][0].to).toBe("maya@c.test");
     const code = /strong[^>]*>(\d{6})</.exec(sendWgcEmail.mock.calls[0][0].bodyHtml)![1];
     const stored = prismaMock.partnerEmbedEmailCode.create.mock.calls[0][0].data;
@@ -88,7 +89,13 @@ describe("emailing the code", () => {
     expect(prismaMock.partnerEmbedEmailCode.create).not.toHaveBeenCalled();
   });
 
-  it("treats a disabled person and an unknown organization as not on the team", async () => {
+  it("does not need the link's location to be tied to any organization", async () => {
+    const unlinked = createPartnerEmbedLinkToken({ partnerId: "p1", reference: "loc_never_linked", email: null, prefill: {} }).token;
+    expect((await post(send, { link: unlinked, email: "maya@c.test" })).status).toBe(200);
+    expect(sendWgcEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a disabled person and an organization of another partner as not on the team", async () => {
     prismaMock.user.findFirst.mockResolvedValue({ ...maya, disabledAt: new Date() });
     expect((await post(send, { link: link(), email: "maya@c.test" })).status).toBe(404);
     prismaMock.church.findFirst.mockResolvedValue(null);

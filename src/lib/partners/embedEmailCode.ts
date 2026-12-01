@@ -6,23 +6,28 @@ import { EMBED_ROLES, type EmbedUser } from "@/lib/partners/embedEntry";
 
 /**
  * The one-time code emailed to a person who types their email inside a partner's frame
- * (embedSignInMode EMAIL_CODE). The signed link says which partner organization this is; the
- * email must belong to someone on that organization's team, so a code only ever goes to a
- * person who was added there. Accepting a code starts that person's own embedded session.
+ * (embedSignInMode EMAIL_CODE). The signed link says which partner this is; the email must belong
+ * to someone on one of that partner's organizations, so a code only ever goes to a person who
+ * was added there. Accepting a code starts that person's own embedded session.
  */
 
 export const EMAIL_CODE_RESEND_COOLDOWN_SECONDS = 60;
 export const EMAIL_CODE_MAX_SENDS_PER_HOUR = 5;
 
-/** The person on the linked organization's team with this email, or null (not added, wrong role, disabled). */
-export async function findTeamMemberByEmail(payload: Pick<PartnerEmbedLinkPayload, "partnerId" | "reference">, email: string): Promise<EmbedUser | null> {
-  const church = await prisma.church.findFirst({ where: { partnerId: payload.partnerId, partnerReference: payload.reference }, select: { id: true } });
-  if (!church) return null;
+/**
+ * The person with this email, found among THIS partner's organizations. The link's organization reference
+ * is not used: a partner's sub-accounts (CRM locations) are not always tied to an organization, and an email
+ * is unique across WGC, so it names one person in one organization. Null when the person is not on an
+ * organization of this partner, has a role that cannot open the frame, or is disabled.
+ */
+export async function findTeamMemberByEmail(payload: Pick<PartnerEmbedLinkPayload, "partnerId">, email: string): Promise<EmbedUser | null> {
   const user = await prisma.user.findFirst({
-    where: { churchId: church.id, email, role: { in: EMBED_ROLES } },
+    where: { email, role: { in: EMBED_ROLES }, churchId: { not: null } },
     select: { id: true, email: true, role: true, churchId: true, authVersion: true, disabledAt: true },
   });
   if (!user || !user.churchId || user.disabledAt) return null;
+  const church = await prisma.church.findFirst({ where: { id: user.churchId, partnerId: payload.partnerId }, select: { id: true } });
+  if (!church) return null;
   return { id: user.id, email: user.email, role: user.role, churchId: user.churchId, authVersion: user.authVersion };
 }
 

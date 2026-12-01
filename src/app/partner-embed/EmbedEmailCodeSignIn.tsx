@@ -8,7 +8,7 @@ const input = "w-full px-4 py-3 rounded-xl border border-slate-300 outline-none 
 const button = "w-full metallic-gold px-6 py-3 text-sm font-bold rounded-xl shadow-lg text-slate-900 disabled:opacity-60";
 
 /** The sign-in shown inside a partner's frame (embedSignInMode EMAIL_CODE): type your email, then the code WGC emails you. */
-export default function EmbedEmailCodeSignIn({ link }: { link: string }) {
+export default function EmbedEmailCodeSignIn({ link, applyHref = null }: { link: string; applyHref?: string | null }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -90,6 +90,14 @@ export default function EmbedEmailCodeSignIn({ link }: { link: string }) {
           </p>
         )}
       </form>
+      {applyHref && (
+        <p className="text-center text-sm text-slate-600 mt-6">
+          Your organization hasn&apos;t set up WGC Payments yet?{" "}
+          <a href={applyHref} className="underline">
+            Start an application
+          </a>
+        </p>
+      )}
     </main>
   );
 }
