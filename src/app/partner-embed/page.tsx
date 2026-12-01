@@ -11,7 +11,7 @@ import { getEmbedSignInMode } from "@/lib/partners/embedEntry";
 import { verifyPartnerEmbedLinkToken } from "@/lib/partners/embedLink";
 import { ensureOnboardingCode } from "@/lib/partners/onboardingCode";
 import { findReferenceMismatch } from "@/lib/partners/referenceMismatch";
-import { loadPartnerEmbedState } from "@/lib/partners/loadEmbedState";
+import { findOrganizationForEmail, loadPartnerEmbedState } from "@/lib/partners/loadEmbedState";
 
 export const dynamic = "force-dynamic";
 
@@ -66,8 +66,10 @@ export default async function PartnerEmbedPage({ searchParams }: { searchParams:
     );
   }
 
-  const state = await loadPartnerEmbedState(payload.partnerId, payload.reference, payload.email ?? payload.prefill.contactEmail);
   const signInMode = await getEmbedSignInMode(payload.partnerId);
+  // Email-code partners: the page follows the person. Someone already on one of this partner's organizations sees
+  // that organization, whichever CRM account they opened it from. Everyone else follows the CRM account.
+  const state = (signInMode === "EMAIL_CODE" ? await findOrganizationForEmail(payload.partnerId, payload.email) : null) ?? (await loadPartnerEmbedState(payload.partnerId, payload.reference, payload.email ?? payload.prefill.contactEmail));
   const passcodeMode = signInMode === "PASSCODE";
   const here = `/partner-embed?link=${encodeURIComponent(link)}`;
 

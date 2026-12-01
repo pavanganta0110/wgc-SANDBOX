@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
   church: { findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
-  user: { findMany: vi.fn() },
+  user: { findMany: vi.fn(), findFirst: vi.fn() },
   onboardingApplication: { findFirst: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
-import { loadPartnerEmbedState } from "../loadEmbedState";
+import { findOrganizationForEmail, loadPartnerEmbedState } from "../loadEmbedState";
 
 const app = (over: Record<string, unknown>) => ({
   status: "SUBMITTED",
@@ -94,5 +94,23 @@ describe("what the partner's frame shows", () => {
   it("rejected", async () => {
     prismaMock.onboardingApplication.findFirst.mockResolvedValue(app({ onboardingStatus: "REJECTED" }));
     expect(await loadPartnerEmbedState("p1", "r")).toMatchObject({ kind: "rejected" });
+  });
+});
+
+describe("the page follows the person for email-code partners", () => {
+  it("returns the person's own organization when it belongs to this partner", async () => {
+    prismaMock.user.findFirst.mockResolvedValue({ churchId: "c_grace" });
+    prismaMock.church.findFirst.mockResolvedValue({ id: "c_grace", name: "grace church" });
+    expect(await findOrganizationForEmail("p1", " Pavan@Lamb.com ")).toEqual({ kind: "ready", churchId: "c_grace", organizationName: "grace church" });
+    expect(prismaMock.church.findFirst.mock.calls[0][0].where).toEqual({ id: "c_grace", partnerId: "p1", status: "ACTIVE" });
+  });
+
+  it("returns nothing for no email, nobody, or another partner's organization", async () => {
+    expect(await findOrganizationForEmail("p1", null)).toBeNull();
+    prismaMock.user.findFirst.mockResolvedValue(null);
+    expect(await findOrganizationForEmail("p1", "x@y.com")).toBeNull();
+    prismaMock.user.findFirst.mockResolvedValue({ churchId: "c_other" });
+    prismaMock.church.findFirst.mockResolvedValue(null);
+    expect(await findOrganizationForEmail("p1", "x@y.com")).toBeNull();
   });
 });

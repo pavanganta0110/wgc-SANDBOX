@@ -52,6 +52,24 @@ async function linkExistingOrganization(partnerId: string, reference: string, em
   }
 }
 
+/**
+ * The organization this person is on, when it is one of THIS partner's. Used by partners whose people sign in by
+ * email code: the page follows the person, not the CRM account they happened to open it from, so someone always
+ * sees their own organization. Emails are unique across WGC. Null when the email is missing, on nobody's team,
+ * disabled, or on another partner's organization, and the page then follows the CRM account as before.
+ */
+export async function findOrganizationForEmail(partnerId: string, email: string | null | undefined): Promise<PartnerEmbedState | null> {
+  const address = email?.trim().toLowerCase();
+  if (!address || address.length > 254) return null;
+  const user = await prisma.user.findFirst({
+    where: { email: { equals: address, mode: "insensitive" }, role: { in: ["owner", "admin", "fundraiser", "viewer"] }, disabledAt: null, churchId: { not: null } },
+    select: { churchId: true },
+  });
+  if (!user?.churchId) return null;
+  const church = await prisma.church.findFirst({ where: { id: user.churchId, partnerId, status: "ACTIVE" }, select: { id: true, name: true } });
+  return church ? { kind: "ready", churchId: church.id, organizationName: church.name } : null;
+}
+
 export async function loadPartnerEmbedState(partnerId: string, reference: string, email?: string | null): Promise<PartnerEmbedState> {
   // An organization that exists is the one thing that decides "ready", whatever the application says.
   const church = await prisma.church.findFirst({
