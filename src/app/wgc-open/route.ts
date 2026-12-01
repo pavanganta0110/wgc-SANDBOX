@@ -160,7 +160,9 @@ export async function GET(req: Request): Promise<Response> {
   if (!sameSecret(q.get("key") ?? "", env.OPEN_KEY)) return page(403, "Not allowed", "This link is not valid.");
 
   const location = (q.get("location") ?? "").trim().slice(0, 120);
-  const email = (q.get("email") ?? "").trim().toLowerCase().slice(0, 254);
+  // GHL puts {{user.email}} in the link as it is, without encoding it, so the "+" in an address like
+  // david+test@x.org arrives as a space. An email never contains a space, so put the "+" back.
+  const email = (q.get("email") ?? "").trim().replace(/ /g, "+").toLowerCase().slice(0, 254);
   if (!location || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     // Shows what arrived (never the key) so a link where GHL did not fill in a merge field is easy to spot.
     const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);

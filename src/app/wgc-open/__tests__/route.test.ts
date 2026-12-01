@@ -159,4 +159,11 @@ describe("GET /wgc-open", () => {
     const empty = await (await open({ location: "" })).text();
     expect(empty).toContain("location: (empty)");
   });
+
+  it("keeps the plus in an email GHL put in the link without encoding it", async () => {
+    ghlUsers = [{ email: "david+wgctest@x.co", roles: { type: "account", role: "admin", locationIds: ["L1"] } }];
+    const res = await GET(new Request(`https://wgc.test/wgc-open?location=L1&email=david+wgctest@x.co&key=${KEY}`));
+    expect(res.status).toBe(303);
+    expect(wgcCalls[0].body.email).toBe("david+wgctest@x.co");
+  });
 });
