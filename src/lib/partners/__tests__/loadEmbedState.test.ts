@@ -81,7 +81,7 @@ describe("what the partner's frame shows", () => {
 
   it("information required lists what is missing", async () => {
     prismaMock.onboardingApplication.findFirst.mockResolvedValue(app({ onboardingStatus: "MORE_INFORMATION_REQUIRED", updateRequestedItems: "• Bank letter<br/>• Board list" }));
-    expect(await loadPartnerEmbedState("p1", "r")).toEqual({ kind: "information_required", organizationName: "Grace", items: ["Bank letter", "Board list"] });
+    expect(await loadPartnerEmbedState("p1", "r")).toMatchObject({ kind: "information_required", organizationName: "Grace", items: ["Bank letter", "Board list"], finixRequests: [] });
   });
 
   it("approved without an organization yet is setting up, and with one it is ready", async () => {

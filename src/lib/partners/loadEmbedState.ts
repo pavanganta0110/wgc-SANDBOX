@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { onboardingStage, requestedItemsList } from "./onboardingStages";
+import { buildApplicationSummary, finixRequestsFrom, type FinixRequest, type SummarySection } from "./applicationSummary";
 
 /**
  * What the partner's iframe shows for one of its organizations. Only ever called with a
@@ -8,8 +9,8 @@ import { onboardingStage, requestedItemsList } from "./onboardingStages";
  */
 export type PartnerEmbedState =
   | { kind: "form" }
-  | { kind: "pending"; stage: "submitted" | "under_review"; organizationName: string }
-  | { kind: "information_required"; organizationName: string; items: string[] }
+  | { kind: "pending"; stage: "submitted" | "under_review"; organizationName: string; summary: SummarySection[] }
+  | { kind: "information_required"; organizationName: string; items: string[]; finixRequests: FinixRequest[]; summary: SummarySection[] }
   | { kind: "setting_up"; organizationName: string }
   | { kind: "ready"; churchId: string; organizationName: string }
   | { kind: "rejected"; organizationName: string }
@@ -69,6 +70,32 @@ export async function loadPartnerEmbedState(partnerId: string, reference: string
       organizationName: true,
       legalBusinessName: true,
       updateRequestedItems: true,
+      updateRequestedCodes: true,
+      doingBusinessAs: true,
+      businessType: true,
+      ownershipType: true,
+      website: true,
+      businessDescription: true,
+      contactName: true,
+      contactEmail: true,
+      contactPhone: true,
+      businessAddressLine1: true,
+      businessAddressLine2: true,
+      businessCity: true,
+      businessState: true,
+      businessPostalCode: true,
+      principalFirstName: true,
+      principalLastName: true,
+      principalTitle: true,
+      principalEmail: true,
+      principalPhone: true,
+      principalOwnershipPercentage: true,
+      businessTaxIdProvided: true,
+      principalTaxIdProvided: true,
+      bankName: true,
+      bankAccountType: true,
+      bankLast4: true,
+      documents: { select: { documentType: true, fileName: true, uploadStatus: true }, orderBy: { createdAt: "asc" } },
     },
   });
   if (!app) {
@@ -78,14 +105,15 @@ export async function loadPartnerEmbedState(partnerId: string, reference: string
 
   const organizationName = app.legalBusinessName || app.organizationName;
   const stage = onboardingStage(app);
+  const summary = buildApplicationSummary({ ...app, documents: app.documents ?? [] });
   switch (stage) {
     case "draft":
       return { kind: "form" };
     case "submitted":
     case "under_review":
-      return { kind: "pending", stage, organizationName };
+      return { kind: "pending", stage, organizationName, summary };
     case "information_required":
-      return { kind: "information_required", organizationName, items: requestedItemsList(app.updateRequestedItems) };
+      return { kind: "information_required", organizationName, items: requestedItemsList(app.updateRequestedItems), finixRequests: finixRequestsFrom(app.updateRequestedCodes), summary };
     case "approved":
       return { kind: "setting_up", organizationName };
     case "rejected":

@@ -6,6 +6,7 @@ import StartOnboardingForm from "@/app/start/StartOnboardingForm";
 import AutoRefresh from "./AutoRefresh";
 import EmbedPasscodeSignIn from "./EmbedPasscodeSignIn";
 import EmbedEmailCodeSignIn from "./EmbedEmailCodeSignIn";
+import ApplicationSummary from "./ApplicationSummary";
 import { getEmbedSignInMode } from "@/lib/partners/embedEntry";
 import { verifyPartnerEmbedLinkToken } from "@/lib/partners/embedLink";
 import { ensureOnboardingCode } from "@/lib/partners/onboardingCode";
@@ -115,6 +116,7 @@ export default async function PartnerEmbedPage({ searchParams }: { searchParams:
         <Panel icon={<CheckCircle className="w-8 h-8" />} tone="bg-green-50 text-green-600" title={state.stage === "submitted" ? "Application submitted" : "Application under review"}>
           <p>Thank you. {state.organizationName} is being reviewed. Reviews are completed within 48 hours, often quicker.</p>
           <p>This page updates by itself when there is news. You can close it and come back.</p>
+          {!isMember && <ApplicationSummary sections={state.summary} />}
           <AutoRefresh />
         </Panel>
       );
@@ -130,20 +132,33 @@ export default async function PartnerEmbedPage({ searchParams }: { searchParams:
       }
       return (
         <Panel icon={<FileWarning className="w-8 h-8" />} tone="bg-amber-50 text-amber-600" title="More information needed">
-          <p>To finish reviewing {state.organizationName}, we need the following:</p>
-          {state.items.length > 0 && (
-            <ul className="text-left list-disc pl-6 space-y-1">
-              {state.items.map((item) => (
-                <li key={item}>{item}</li>
+          <p>To finish reviewing {state.organizationName}, Finix needs the following:</p>
+          {state.finixRequests.length > 0 ? (
+            <ul className="text-left list-disc pl-6 space-y-2">
+              {state.finixRequests.map((r) => (
+                <li key={`${r.kind}-${r.title}-${r.note ?? ""}`}>
+                  <strong>{r.title}</strong>
+                  {r.note ? <span className="block text-sm text-slate-500">{r.note}</span> : null}
+                </li>
               ))}
             </ul>
+          ) : (
+            state.items.length > 0 && (
+              <ul className="text-left list-disc pl-6 space-y-1">
+                {state.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            )
           )}
+          <p className="text-sm">What you add goes directly to Finix, who reviews it. You will see the result here.</p>
           <a
             href={`/partner-embed/update?link=${encodeURIComponent(link)}`}
             className="inline-block mt-4 metallic-gold px-8 py-3 text-sm font-bold rounded-xl shadow-lg text-slate-900"
           >
             Add the information
           </a>
+          <ApplicationSummary sections={state.summary} />
           <AutoRefresh />
         </Panel>
       );
