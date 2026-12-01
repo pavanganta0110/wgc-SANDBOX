@@ -34,10 +34,24 @@ Live Supabase is on the free plan: **there are no backups**.
 
 ## 3. What will the push trigger?
 - Branch push → Vercel preview build (shares the live DB env). Production deploy → only pushes to `main`.
-- After pushing: `vercel ls <project>` and `vercel inspect <url> --logs` to confirm the build log shows the
-  db-push step "Skipped" (preview) or "already in sync" (production), and that the build reached Ready.
-  For production also curl the key pages (a giving page, `/api/embed/giving-pages/<slug>`) and expect 200.
-  Check `vercel logs --level error` for new errors.
+- The after-push check (below) is part of the job: a push is not finished until it has been verified.
+
+## 3b. After pushing — verify it did not break anything (always do this, then report)
+Do not say "done" until every line below is checked and reported. Poll `vercel ls <project>` until the build is
+Ready (or Error), without sleeping in the foreground.
+1. **Build:** `vercel inspect <url> --logs` — the build reached Ready; the db-push step says "Skipped"
+   (preview) or "already in sync" (production). Any "dropped"/data-loss line, or a failed build, is an incident.
+2. **Pages:** curl and expect 200 — the site root, a giving page (`/g/<slug>`), `/api/embed/giving-pages/<slug>`,
+   login and the merchant dashboard routes the change could touch. Use the live domain for production.
+3. **Errors:** `vercel logs --project <project> --environment production --level error --since 30m` — no new
+   errors since the deploy (especially Prisma `P2022` "column does not exist").
+4. **Database:** read-only SELECT on the live DB (`information_schema.columns`, row counts of key tables such as
+   `Church`, `Payment`, `GivingLink`) — nothing dropped, counts not reset, columns the code reads exist.
+   Postgres logs: `query_logs` for `ALTER TABLE`/`DROP` statements since the push.
+5. **Money/webhooks:** `FinixWebhookEvent` rows since the deploy are `COMPLETED`, none `FAILED`; no payment
+   stuck PENDING because of the deploy.
+6. **Report:** one short message: build status, pages checked, errors found (or none), DB checked, and anything
+   unverified. If anything is wrong, say so first, with the time it started.
 
 ## 4. Money and Finix paths (see CLAUDE.md governing rule)
 - Does the diff touch fee calculation, donate/transfer/subscription code, webhooks, reconciliation or Finix
