@@ -4,6 +4,7 @@ export interface PartnerOrganizationRow {
   id: string;
   name: string;
   reference: string | null;
+  contactEmail: string | null;
   status: string;
   createdAt: Date;
   giftCount: number;
@@ -19,7 +20,7 @@ export interface PartnerOrganizationRow {
 export async function loadPartnerOrganizations(partnerId: string): Promise<PartnerOrganizationRow[]> {
   const churches = await prisma.church.findMany({
     where: { partnerId },
-    select: { id: true, name: true, partnerReference: true, status: true, createdAt: true },
+    select: { id: true, name: true, partnerReference: true, primaryContactEmail: true, status: true, createdAt: true },
     orderBy: { createdAt: "desc" },
   });
   if (churches.length === 0) return [];
@@ -39,6 +40,7 @@ export async function loadPartnerOrganizations(partnerId: string): Promise<Partn
       id: c.id,
       name: c.name,
       reference: c.partnerReference,
+      contactEmail: c.primaryContactEmail,
       status: c.status,
       createdAt: c.createdAt,
       giftCount: t?._count._all ?? 0,

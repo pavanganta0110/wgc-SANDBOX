@@ -31,6 +31,7 @@ export default async function PartnerOrganizationsPage() {
               <tr className="text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-100">
                 <th className="px-4 py-3 font-semibold">Organization</th>
                 <th className="px-4 py-3 font-semibold">Your reference</th>
+                <th className="px-4 py-3 font-semibold">Contact email</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
                 <th className="px-4 py-3 font-semibold text-right">Gifts</th>
                 <th className="px-4 py-3 font-semibold text-right">Volume</th>
@@ -43,6 +44,7 @@ export default async function PartnerOrganizationsPage() {
                 <tr key={o.id} className="border-b border-slate-50 last:border-0">
                   <td className="px-4 py-3 font-semibold text-slate-900">{o.name}</td>
                   <td className="px-4 py-3 text-slate-600">{o.reference ?? "—"}</td>
+                  <td className="px-4 py-3 text-slate-600">{o.contactEmail ?? "—"}</td>
                   <td className="px-4 py-3 text-slate-600">{o.status === "ACTIVE" ? "Active" : "Terminated"}</td>
                   <td className="px-4 py-3 text-right text-slate-900">{o.giftCount.toLocaleString("en-US")}</td>
                   <td className="px-4 py-3 text-right text-slate-900">{usd.format(o.giftTotalCents / 100)}</td>
