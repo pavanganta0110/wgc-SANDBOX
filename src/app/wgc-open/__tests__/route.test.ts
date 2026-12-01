@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+const auth = vi.hoisted(() => ({ authenticatePartnerApiRequest: vi.fn(), ensureOnboardingCode: vi.fn() }));
+vi.mock("@/lib/partners/partnerApiAuth", () => ({ authenticatePartnerApiRequest: auth.authenticatePartnerApiRequest }));
+vi.mock("@/lib/partners/onboardingCode", () => ({ ensureOnboardingCode: auth.ensureOnboardingCode }));
 import { GET } from "../route";
 
 const KEY = "k".repeat(24);
@@ -47,6 +50,10 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  auth.authenticatePartnerApiRequest.mockResolvedValue({ partnerId: "p1" });
+  auth.ensureOnboardingCode.mockResolvedValue("ob_testcode");
+});
 
 describe("GET /wgc-open", () => {
   it("is not configured without its settings", async () => {
@@ -144,12 +151,22 @@ describe("GET /wgc-open", () => {
     expect(await res.text()).toContain("already set up");
   });
 
-  it("rejects a link without a location or a valid email", async () => {
-    expect((await open({ location: "" })).status).toBe(400);
+  it("rejects a link with an email that is filled in but not valid", async () => {
     expect((await open({ email: "nope" })).status).toBe(400);
   });
 
-  it("shows what arrived, but never the key, when details are missing", async () => {
+  it("sends the person to the partner's email sign-in when GHL did not fill the details in", async () => {
+    for (const q of [{ email: "{{user.email}}" }, { location: "{{location.id}}" }, { location: "" }] as Record<string, string>[]) {
+      const res = await open(q);
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe("https://wgc.test/partner-embed/sign-in?code=ob_testcode");
+    }
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(String(auth.authenticatePartnerApiRequest.mock.calls[0][0].headers.get("authorization"))).toBe("Bearer wgc_ptr_x");
+  });
+
+  it("shows what arrived, but never the key, when details are missing and the partner can't be resolved", async () => {
+    auth.authenticatePartnerApiRequest.mockRejectedValue(new Error("bad key"));
     const res = await open({ email: "{{user.email}}" });
     const html = await res.text();
     expect(res.status).toBe(400);
