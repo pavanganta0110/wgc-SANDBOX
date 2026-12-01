@@ -15,7 +15,43 @@ export type PartnerEmbedState =
   | { kind: "rejected"; organizationName: string }
   | { kind: "failed"; organizationName: string };
 
-export async function loadPartnerEmbedState(partnerId: string, reference: string): Promise<PartnerEmbedState> {
+/**
+ * Guard against a duplicate organization. When the partner's id for an organization (a CRM
+ * location) has nothing behind it yet, but the same partner already has exactly one
+ * organization with no reference whose team or contact is the person looking at the frame, that
+ * organization is the one: attach the reference to it instead of showing a second application.
+ * Scoped to the partner, only ever fills an empty reference, and does nothing when the match
+ * is not exactly one organization.
+ */
+async function linkExistingOrganization(partnerId: string, reference: string, email: string | null | undefined): Promise<{ id: string; name: string } | null> {
+  const address = email?.trim().toLowerCase();
+  if (!address) return null;
+  const members = await prisma.user.findMany({
+    where: { email: { equals: address, mode: "insensitive" }, disabledAt: null, churchId: { not: null } },
+    select: { churchId: true },
+    take: 20,
+  });
+  const teamChurchIds = members.map((m) => m.churchId).filter((id): id is string => !!id);
+  const candidates = await prisma.church.findMany({
+    where: {
+      partnerId,
+      partnerReference: null,
+      status: "ACTIVE",
+      OR: [{ id: { in: teamChurchIds } }, { primaryContactEmail: { equals: address, mode: "insensitive" } }],
+    },
+    select: { id: true, name: true },
+    take: 2,
+  });
+  if (candidates.length !== 1) return null;
+  try {
+    const linked = await prisma.church.updateMany({ where: { id: candidates[0].id, partnerId, partnerReference: null }, data: { partnerReference: reference } });
+    return linked.count === 1 ? candidates[0] : null;
+  } catch {
+    return null; // the reference was claimed in the meantime
+  }
+}
+
+export async function loadPartnerEmbedState(partnerId: string, reference: string, email?: string | null): Promise<PartnerEmbedState> {
   // An organization that exists is the one thing that decides "ready", whatever the application says.
   const church = await prisma.church.findFirst({
     where: { partnerId, partnerReference: reference },
@@ -35,7 +71,10 @@ export async function loadPartnerEmbedState(partnerId: string, reference: string
       updateRequestedItems: true,
     },
   });
-  if (!app) return { kind: "form" };
+  if (!app) {
+    const existing = await linkExistingOrganization(partnerId, reference, email);
+    return existing ? { kind: "ready", churchId: existing.id, organizationName: existing.name } : { kind: "form" };
+  }
 
   const organizationName = app.legalBusinessName || app.organizationName;
   const stage = onboardingStage(app);

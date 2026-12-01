@@ -54,7 +54,7 @@ export default async function PartnerEmbedPage({ searchParams }: { searchParams:
     );
   }
 
-  const state = await loadPartnerEmbedState(payload.partnerId, payload.reference);
+  const state = await loadPartnerEmbedState(payload.partnerId, payload.reference, payload.email ?? payload.prefill.contactEmail);
   const signInMode = await getEmbedSignInMode(payload.partnerId);
   const passcodeMode = signInMode === "PASSCODE";
   const here = `/partner-embed?link=${encodeURIComponent(link)}`;

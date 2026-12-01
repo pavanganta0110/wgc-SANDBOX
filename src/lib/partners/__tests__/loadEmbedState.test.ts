@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
-  church: { findFirst: vi.fn() },
+  church: { findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
+  user: { findMany: vi.fn() },
   onboardingApplication: { findFirst: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -22,6 +23,40 @@ beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.church.findFirst.mockResolvedValue(null);
   prismaMock.onboardingApplication.findFirst.mockResolvedValue(null);
+});
+
+describe("an unlinked location never creates a duplicate organization", () => {
+  beforeEach(() => {
+    prismaMock.user.findMany.mockResolvedValue([{ churchId: "c_9" }]);
+    prismaMock.church.findMany.mockResolvedValue([{ id: "c_9", name: "Building org" }]);
+    prismaMock.church.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it("links the partner's one existing unlinked organization for that person", async () => {
+    expect(await loadPartnerEmbedState("p1", "loc_1", "David@X.com")).toEqual({ kind: "ready", churchId: "c_9", organizationName: "Building org" });
+    expect(prismaMock.church.findMany.mock.calls[0][0].where).toMatchObject({ partnerId: "p1", partnerReference: null });
+    expect(prismaMock.church.updateMany).toHaveBeenCalledWith({ where: { id: "c_9", partnerId: "p1", partnerReference: null }, data: { partnerReference: "loc_1" } });
+  });
+
+  it("shows the form when there is no email, no match, or more than one match", async () => {
+    expect(await loadPartnerEmbedState("p1", "loc_1")).toEqual({ kind: "form" });
+    prismaMock.church.findMany.mockResolvedValue([]);
+    expect(await loadPartnerEmbedState("p1", "loc_1", "a@b.com")).toEqual({ kind: "form" });
+    prismaMock.church.findMany.mockResolvedValue([{ id: "a", name: "A" }, { id: "b", name: "B" }]);
+    expect(await loadPartnerEmbedState("p1", "loc_1", "a@b.com")).toEqual({ kind: "form" });
+    expect(prismaMock.church.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("shows the form when the reference was claimed in the meantime", async () => {
+    prismaMock.church.updateMany.mockResolvedValue({ count: 0 });
+    expect(await loadPartnerEmbedState("p1", "loc_1", "a@b.com")).toEqual({ kind: "form" });
+  });
+
+  it("does not look for a match once an application exists", async () => {
+    prismaMock.onboardingApplication.findFirst.mockResolvedValue(app({}));
+    await loadPartnerEmbedState("p1", "loc_1", "a@b.com");
+    expect(prismaMock.church.findMany).not.toHaveBeenCalled();
+  });
 });
 
 describe("what the partner's frame shows", () => {
