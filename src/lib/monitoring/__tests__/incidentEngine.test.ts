@@ -217,4 +217,36 @@ describe("evaluateAllServiceIncidents", () => {
     expect(mockPrisma.systemIncident.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ fingerprint: "Finix:degraded" }) }));
     expect(mockPrisma.systemIncident.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "RESOLVED" }) }));
   });
+
+  describe("recovery of WGC API / Supabase incidents requires a passing probe (a quiet hour is not a recovery)", () => {
+    const quietButBroken = () => {
+      mockGetAllServiceStatuses.mockResolvedValue([
+        { service: "WGC API", status: "OPERATIONAL", recentFailureCount: 0, note: "" },
+        { service: "Supabase", status: "OPERATIONAL", recentFailureCount: 0, note: "" },
+      ]);
+      mockPrisma.systemIncident.findUnique.mockResolvedValue({ id: "inc_x", status: "OPEN", lastSeenAt: new Date(Date.now() - 60 * 60 * 1000) });
+      mockPrisma.systemIncident.updateMany.mockResolvedValue({ count: 1 });
+    };
+
+    it("does NOT resolve when no probe result is supplied", async () => {
+      quietButBroken();
+      const { evaluateAllServiceIncidents } = await loadModule();
+      await evaluateAllServiceIncidents();
+      expect(mockPrisma.systemIncident.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("does NOT resolve when the probe failed", async () => {
+      quietButBroken();
+      const { evaluateAllServiceIncidents } = await loadModule();
+      await evaluateAllServiceIncidents({ probeOk: false });
+      expect(mockPrisma.systemIncident.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("resolves both once the probe passed", async () => {
+      quietButBroken();
+      const { evaluateAllServiceIncidents } = await loadModule();
+      await evaluateAllServiceIncidents({ probeOk: true });
+      expect(mockPrisma.systemIncident.updateMany).toHaveBeenCalledTimes(2);
+    });
+  });
 });

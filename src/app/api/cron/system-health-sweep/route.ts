@@ -3,6 +3,7 @@ import { alertCronMisconfiguration } from "@/lib/cron/alertCronMisconfiguration"
 import { withJobRunTracking } from "@/lib/monitoring/jobRunTracking";
 import { evaluateAllServiceIncidents } from "@/lib/monitoring/incidentEngine";
 import { sendDueReminders } from "@/lib/monitoring/alertEngine";
+import { runGivingProbe, applyGivingProbeResult } from "@/lib/monitoring/givingProbe";
 import { cleanupOldMonitoringData } from "@/lib/monitoring/retention";
 
 /**
@@ -48,7 +49,11 @@ export async function GET(req: Request) {
       let cleanup = { jobRunsDeleted: 0, routineHealthEventsDeleted: 0, errorHealthEventsDeleted: 0, alertsDeleted: 0 };
 
       try {
-        await evaluateAllServiceIncidents();
+        // Ask directly whether a donor can load a giving page right now, so
+        // "no errors logged" is never mistaken for "recovered".
+        const probe = await runGivingProbe();
+        await applyGivingProbeResult(probe);
+        await evaluateAllServiceIncidents({ probeOk: probe.ok });
       } catch (err) {
         console.error("system-health-sweep: incident evaluation failed:", err);
         incidentSweepFailed = true;

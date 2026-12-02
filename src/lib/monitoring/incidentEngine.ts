@@ -3,6 +3,9 @@ import type { HealthEventSeverity } from "./healthEvents";
 import { INCIDENT_REOPEN_WINDOW_MS, INCIDENT_RECOVERY_STABILITY_MS } from "./thresholds";
 import { notifyIncidentChange } from "./alertEngine";
 
+/** Services whose auto-resolve requires a passing active giving-page probe (see givingProbe.ts). Duplicated there on purpose to avoid a circular import. */
+const PROBE_GATED_SERVICES = ["WGC API", "Supabase"] as const;
+
 /**
  * The automatic incident engine — evaluates whether an error group or a
  * service's current state is "incident-worthy," and creates/escalates/
@@ -249,7 +252,7 @@ export async function evaluateErrorGroupIncident(service: string): Promise<void>
  * backstop that re-checks every service even if the event-driven path
  * missed a transition for any reason.
  */
-export async function evaluateAllServiceIncidents(): Promise<void> {
+export async function evaluateAllServiceIncidents(options: { probeOk?: boolean } = {}): Promise<void> {
   const { getAllServiceStatuses } = await import("./serviceStatus");
   const statuses = await getAllServiceStatuses();
 
@@ -266,7 +269,14 @@ export async function evaluateAllServiceIncidents(): Promise<void> {
         affectedMerchantCount: await countAffectedMerchants(status.service),
       });
     } else if (status.status === "OPERATIONAL") {
-      await maybeResolveIncident(fingerprint, true);
+      // "OPERATIONAL" for these two means only "no errors were logged in the
+      // last few minutes" — which is also what a quiet hour with nobody
+      // loading the page looks like. That falsely resolved a still-broken
+      // giving form once. So they resolve only when the active probe has
+      // positively confirmed a donor can load a giving page right now (a
+      // missing or failed probe leaves the incident open).
+      const needsProbe = (PROBE_GATED_SERVICES as readonly string[]).includes(status.service);
+      await maybeResolveIncident(fingerprint, needsProbe ? options.probeOk === true : true);
     }
   }
 }
