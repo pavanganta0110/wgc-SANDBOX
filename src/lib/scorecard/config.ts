@@ -22,6 +22,11 @@ export function normalizeSlug(raw: string | undefined | null): string {
   }
 }
 
+const pixelId = (raw: string | undefined) => {
+  const v = String(raw ?? "").trim();
+  return /^\d{10,20}$/.test(v) ? v : "";
+};
+
 export function scorecardConfig() {
   return {
     site: (process.env.SCORECARD_SITE_URL || "https://fund.wgcpayments.com").replace(/\/$/, ""),
@@ -30,6 +35,10 @@ export function scorecardConfig() {
     postal: process.env.SCORECARD_MAIL_POSTAL_ADDRESS || "",
     priceCents: Number(process.env.SCORECARD_REPORT_PRICE_CENTS || 10000),
     givingLinkSlug: normalizeSlug(process.env.SCORECARD_GIVING_LINK_SLUG) || "IPHa4RsF8WlK",
+    // The Meta Pixel on the scorecard pages. Empty (or "off") means no tracking. Defaults to the site's own pixel.
+    metaPixelId: pixelId(process.env.SCORECARD_META_PIXEL_ID || process.env.NEXT_PUBLIC_META_PIXEL_ID),
+    // "optin": the pixel loads only after the visitor accepts (as on www). "optout": it loads with a notice and a turn-off button.
+    pixelConsent: process.env.SCORECARD_PIXEL_CONSENT === "optout" ? ("optout" as const) : ("optin" as const),
     // Gemini model names change; the "-latest" names follow Google's current Flash and Pro. Set these to pin one.
     model: process.env.SCORECARD_MODEL || "gemini-flash-latest",
     reportModel: process.env.SCORECARD_REPORT_MODEL || "gemini-pro-latest",

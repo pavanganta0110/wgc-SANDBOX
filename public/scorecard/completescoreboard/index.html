@@ -47,11 +47,14 @@
 </div></footer>
 
 
+<script src="/scorecard/pixel.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const q=new URLSearchParams(location.search);
 /* The checkout should add the Finix transfer ID to this page's address. */
-const transferId=['transfer_id','transfer','transferId','id'].map(k=>q.get(k)).find(v=>v&&/^TR[A-Za-z0-9]+$/.test(v))||'';
+let transferId=['transfer_id','transfer','transferId','id'].map(k=>q.get(k)).find(v=>v&&/^TR[A-Za-z0-9]+$/.test(v))||'';
+/* The ad pixel takes the id out of the address, so keep it for a reload of this tab. */
+try{if(transferId)sessionStorage.setItem('wgcTransferId',transferId);else transferId=sessionStorage.getItem('wgcTransferId')||''}catch(e){}
 let saved=null,leadId='';
 try{saved=JSON.parse(localStorage.getItem('wgcScorecard')||'null');leadId=localStorage.getItem('wgcLeadId')||''}catch(e){}
 const esc=t=>{const d=document.createElement('div');d.textContent=String(t??'');return d.innerHTML};
@@ -72,11 +75,18 @@ async function purchase(fields){
     body:JSON.stringify({lead_id:leadId,transfer_id:transferId,fields})});
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error||'error');
+  /* The server sends `conversion` only for a payment it has confirmed with Finix. */
+  if(j.conversion)window.wgcPixel?.track('Purchase',{value:j.conversion.value,currency:j.conversion.currency,content_name:'Fundraising report'},{eventId:j.conversion.eventId,once:j.conversion.eventId});
   return j;
+}
+/* A payment can take a moment to confirm, so ask twice more before leaving it to the daily check. */
+function recheck(fields,waits){
+  if(!transferId||!waits.length)return;
+  setTimeout(()=>purchase(fields).then(j=>{show(j.status,j.email);if(j.status==='pending')recheck(fields,waits.slice(1))}).catch(()=>{}),waits[0]);
 }
 if((saved&&saved.email)||leadId){
   const key=transferId||leadId||saved.email;
-  purchase(saved||{}).then(j=>{show(j.status,j.email);try{localStorage.setItem('wgcPurchaseDone',key)}catch(e){}})
+  purchase(saved||{}).then(j=>{show(j.status,j.email);if(j.status==='pending')recheck(saved||{},[10000,30000]);try{localStorage.setItem('wgcPurchaseDone',key)}catch(e){}})
     .catch(()=>{$('status').hidden=true;$('unknown').hidden=false});
 }else{
   $('status').hidden=true;$('unknown').hidden=false;
@@ -85,7 +95,7 @@ $('uSend').addEventListener('click',()=>{
   const name=$('uName').value.trim(),email=$('uEmail').value.trim(),org=$('uOrg').value.trim();
   if(!/^\S+@\S+\.\S+$/.test(email)){$('uStatus').innerHTML='<span class="error">Add a valid email.</span>';$('uEmail').focus();return}
   $('uSend').disabled=true;
-  purchase({name,email,organization:org}).then(j=>{$('unknown').hidden=true;$('status').hidden=false;show(j.status,j.email)})
+  purchase({name,email,organization:org}).then(j=>{$('unknown').hidden=true;$('status').hidden=false;show(j.status,j.email);if(j.status==='pending')recheck({name,email,organization:org},[10000,30000])})
     .catch(e=>{$('uStatus').textContent=e.message&&e.message!=='error'?e.message:"That didn't go through. Try again in a minute."})
     .finally(()=>{$('uSend').disabled=false});
 });

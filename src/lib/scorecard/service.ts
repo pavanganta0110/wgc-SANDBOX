@@ -219,9 +219,19 @@ export async function handlePurchase(input: { lead_id?: unknown; transfer_id?: u
     return { ...c };
   });
   if (!contact) return { status: 400, json: { error: "We couldn't find your scorecard. Add the email you used on it." } };
-  if (contact.purchase?.status === "sent") return { status: 200, json: { ok: true, status: "sent", email: contact.email } };
+  if (contact.purchase?.status === "sent") return { status: 200, json: { ok: true, status: "sent", email: contact.email, ...(await conversionFor(contact.id, tId)) } };
   const result = await tryFulfil(contact.id);
-  return { status: 200, json: { ok: true, status: result, email: contact.email } };
+  return { status: 200, json: { ok: true, status: result, email: contact.email, ...(await conversionFor(contact.id, tId)) } };
+}
+
+/**
+ * What the success page may report to the ad pixel as a purchase: only the payment this visit carried, and only once
+ * Finix has confirmed it. A held payment, someone else's transfer or a report sent by hand reports nothing.
+ */
+async function conversionFor(id: string, transferId: string) {
+  const p = (await getContact(id))?.purchase;
+  if (!transferId || !p || p.transfer_id !== transferId || p.verified !== "verified") return {};
+  return { conversion: { value: scorecardConfig().priceCents / 100, currency: "USD", eventId: `purchase-${id}` } };
 }
 
 const flat = (c: Contact) => ({

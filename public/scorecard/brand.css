@@ -131,3 +131,52 @@ p{margin:.3rem 0 .8rem}
   .brand-text .wp{font-size:.46rem}
   section{padding:20px}
 }
+
+/* Trust strip under the headline */
+.trust{display:flex;gap:14px;align-items:center;margin-top:18px}
+.trust img{width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none;border:2px solid var(--gold)}
+.trust p{margin:0;opacity:1;font-size:.9rem;line-height:1.45}
+.hero .trust .trust-line{color:var(--ink);font-weight:600}
+.hero .trust .trust-facts{color:var(--ink);font-weight:700}
+.trust-sample a{color:#475569}
+
+/* The 2-minute check: one question, tap an answer */
+.progress{height:6px;border-radius:99px;background:var(--line-soft);overflow:hidden;margin:4px 0 16px}
+.progress i{display:block;height:100%;width:0;background:var(--gold-deep);transition:width .2s}
+#sQuick:focus,#sGate:focus{outline:none}
+.options{display:grid;gap:10px;margin-top:16px}
+button.option{width:100%;justify-content:flex-start;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:600;font-size:1rem;padding:15px 16px;min-height:52px}
+button.option:hover{background:var(--line-soft)}
+button.option[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.band{color:var(--muted);margin:.5rem 0 1.25rem}
+#deeper{justify-items:start}
+#deeperBody{width:100%}
+
+/* Sample report */
+summary{cursor:pointer;font-weight:600;color:var(--ink);padding-block:10px}
+.sample{border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:10px;padding:16px 18px;background:#fafaf7}
+.sample h4{margin:14px 0 4px;color:var(--ink)}
+.sample ul{margin:0 0 8px;padding-left:20px}
+.sample blockquote{margin:0 0 8px;font-style:italic}
+
+/* Analytics choice */
+.pixel-note{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.08);padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;font-size:.85rem;color:#475569}
+.pixel-note p{margin:0;max-width:60ch}
+
+/* Phones (most ad traffic): nothing wider than the screen, and the first question close to the top */
+@media (max-width:480px){
+  .site .back{display:none}
+  .site .wrap{padding-block:10px}
+  .brand svg{height:36px}
+  .brand-text .wgc{font-size:1.6rem}
+  .brand-text .verse{display:none}
+  .hero{padding-block:1.25rem .25rem}
+  .hero .eyebrow{display:none}
+  .hero h1{font-size:2rem;margin:0 0 .5rem}
+  .hero p{font-size:1rem;line-height:1.45}
+  .trust{margin-top:10px}
+  main{gap:14px;padding-top:12px}
+  #quick h2{font-size:1.2rem}
+  button.option{padding:12px 14px;min-height:48px;font-size:.95rem}
+  .options{gap:8px;margin-top:12px}
+}

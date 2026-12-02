@@ -69,7 +69,7 @@ export function buildResultsEmail(c: Contact): { subject: string; html: string }
   const scores = c.scores || {};
   const rows = AREA_ORDER.map((k) => {
     const v = scores[k];
-    const label = v === "not sure" || v == null || v === "" ? "Not sure" : `${esc(v)}/5`;
+    const label = v === "not sure" ? "Not sure" : v == null || v === "" ? "Not scored yet" : `${esc(v)}/5`;
     return `<tr><td style="padding:6px 12px 6px 0">${esc(AREA[k][0])}</td><td style="padding:6px 0;font-weight:600;text-align:right">${label}</td></tr>`;
   }).join("");
   const k = weakest(c);
@@ -130,7 +130,7 @@ export const SEQUENCES: { lead: Step[]; buyer: Step[] } = {
         html: wrap(
           p(`Hi ${esc(first(c))},`) +
             p(`Your own scores are one view of ${esc(c.org || "your organization")}. Your board sees it from a different seat, and the gaps between your answers and theirs usually show where the next gift is stuck.`) +
-            p(`You can send them the scorecard from your results page. It takes them about 10 minutes, and only the link is shared, never your answers.`) +
+            p(`You can send them the scorecard from your results page. It takes them about 2 minutes, and only the link is shared, never your answers.`) +
             p(`If you want the written plan in the meantime, your report is still waiting.`) +
             btn(buyLink(c), "Get the full report ($100)") +
             sig +

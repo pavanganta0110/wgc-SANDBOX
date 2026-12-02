@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>WGC Fundraising Scorecard</title>
-<meta name="description" content="Score your organization's fundraising in six areas and get feedback on your pitch.">
+<meta name="description" content="A free 2-minute fundraising scorecard. Five quick questions, no credit card.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/scorecard/brand.css">
@@ -19,8 +19,16 @@
 </div></header>
 <header class="hero"><div class="wrap">
   <div class="eyebrow">Free fundraising scorecard</div>
-  <h1>Where does your fundraising <span class="gold">stand?</span></h1>
-  <p>Tell us how your organization raises money today, then give your pitch. We'll score you in six areas and show you where to grow.</p>
+  <h1 id="heroTitle">How does your ask <span class="gold">sound?</span></h1>
+  <p id="heroSub">Answer 5 quick questions, about 2 minutes, and see where your fundraising stands.</p>
+  <div class="trust">
+    <img id="trustPhoto" alt="" width="56" height="56" hidden>
+    <div>
+      <p id="trustLine" class="trust-line" hidden></p>
+      <p class="trust-facts">Free · 2 minutes · No credit card</p>
+      <p class="trust-sample"><a href="#sample" id="sampleLink">See a sample of the full report</a></p>
+    </div>
+  </div>
 </div></header>
 
 <main class="wrap">
@@ -30,37 +38,29 @@
     <div id="resumeSlot"></div>
     <p class="hint">Want to retake the scorecard instead? Scroll down and start again.</p>
   </section>
-  <section aria-labelledby="s1">
-    <div class="step"><b>STEP 1</b><h2 id="s1">Your organization</h2></div>
-    <p class="lede">Answer in your own words. Type, or tap the mic and talk. Say as much or as little as you like.</p>
-    <div class="q">
-      <div class="q-head"><label for="orgName">Organization name</label>
-        <button type="button" class="mic" data-target="orgName" hidden><span class="dot"></span><span class="ml">Speak</span></button></div>
-      <input type="text" id="orgName" autocomplete="organization">
-    </div>
-    <div id="questions"></div>
+
+  <section id="quick" aria-labelledby="sQuick">
+    <div class="step"><b id="qCount">QUESTION 1 OF 5</b></div>
+    <div class="progress" aria-hidden="true"><i id="qBar"></i></div>
+    <h2 id="sQuick" tabindex="-1">Your ask</h2>
+    <div id="qOptions" class="options" role="group" aria-labelledby="sQuick"></div>
+    <p class="row" style="margin:14px 0 0"><button type="button" class="secondary small" id="qBack" hidden>Back</button><span class="hint">Tap the answer closest to how things are today.</span></p>
   </section>
 
-  <section aria-labelledby="s2">
-    <div class="step"><b>STEP 2</b><h2 id="s2">Your pitch</h2></div>
-    <p class="lede">Give your pitch the way you would give it to a room of potential donors.</p>
-    <div class="row" style="margin-bottom:10px">
-      <button type="button" class="mic big" data-target="pitch" hidden><span class="dot"></span><span class="ml">Start speaking</span></button>
-      <span class="hint" id="pitchHint">Type your pitch below.</span>
-    </div>
-    <textarea id="pitch" aria-label="Your pitch"></textarea>
-  </section>
-
-  <section aria-labelledby="s3">
-    <div class="step"><b>STEP 3</b><h2 id="s3">Where should we send your results?</h2></div>
-    <div class="grid2" style="margin-top:12px">
-      <div class="field"><label for="leadName">Your name</label><input type="text" id="leadName" autocomplete="name" required></div>
-      <div class="field"><label for="leadEmail">Email</label><input type="email" id="leadEmail" autocomplete="email" required></div>
-      <div class="field"><label for="leadRole">Your role</label><input type="text" id="leadRole" autocomplete="organization-title"></div>
-      <div class="field"><label for="leadPhone">Phone (optional)</label><input type="tel" id="leadPhone" autocomplete="tel"></div>
+  <section id="gate" aria-labelledby="sGate" hidden>
+    <div class="lbl">Your quick score</div>
+    <div class="big" id="partial">0<small>/100</small></div>
+    <p class="band" id="band"></p>
+    <h2 id="sGate" tabindex="-1">Unlock your full breakdown</h2>
+    <p class="lede">See your score in each of the five areas and which ones to work on first. We'll email you a copy.</p>
+    <div class="grid2">
+      <div class="field"><label for="leadEmail">Email</label><input type="email" id="leadEmail" autocomplete="email" inputmode="email" required></div>
+      <div class="field"><label for="leadName">First name (optional)</label><input type="text" id="leadName" autocomplete="given-name"></div>
+      <div class="field"><label for="orgName">Organization (optional)</label><input type="text" id="orgName" autocomplete="organization"></div>
     </div>
     <div class="row" style="margin-top:18px">
-      <button id="go" type="button">Score my organization</button>
+      <button id="unlock" type="button">Show my breakdown</button>
+      <button id="qRedo" type="button" class="secondary">Change my answers</button>
       <span id="goStatus" class="status" aria-live="polite"></span>
     </div>
     <label class="consent" for="dataConsent"><input type="checkbox" id="dataConsent" checked> WGC may use my answers, without my name or organization, to better understand the nonprofit sector and the needs of those we serve. WGC may also contact me by email or phone about my results and how we can help my organization.</label>
@@ -68,14 +68,64 @@
 
   <section id="results" aria-live="polite" hidden></section>
 
+  <div id="deeper" class="box" hidden>
+    <h3>Go deeper (optional)</h3>
+    <p class="hint">Answer in your own words and add your pitch. We'll rescore whatever you fill in, score the pitch, and your written report gets more specific. Skip anything you like. Type, or tap the mic and talk.</p>
+    <button type="button" class="secondary" id="deeperOpen" aria-expanded="false">Add my own words and pitch</button>
+    <div id="deeperBody" hidden>
+      <div id="questions"></div>
+      <div class="q">
+        <div class="q-head"><label for="pitch">Your pitch, as you would give it to a room of potential donors</label></div>
+        <div class="row">
+          <button type="button" class="mic big" data-target="pitch" hidden><span class="dot"></span><span class="ml">Start speaking</span></button>
+          <span class="hint" id="pitchHint">Type your pitch below.</span>
+        </div>
+        <textarea id="pitch"></textarea>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="field"><label for="leadRole">Your role (optional)</label><input type="text" id="leadRole" autocomplete="organization-title"></div>
+        <div class="field"><label for="leadPhone">Phone (optional)</label><input type="tel" id="leadPhone" autocomplete="tel"></div>
+      </div>
+      <div class="row" style="margin-top:18px">
+        <button id="go" type="button">Rescore with my answers</button>
+        <span id="deepStatus" class="status" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+
   <div id="buy" class="box buy" aria-labelledby="sBuy" hidden>
     <h3 id="sBuy">Get your full written report</h3>
-    <p class="hint">A written report built from your answers and your pitch, in your inbox within minutes of checkout: what to fix first in each area, a stronger opening for your ask, and the next three moves for your board and leadership.</p>
+    <p class="hint">A written report built from your answers, in your inbox within minutes of checkout: what to fix first in each area, a stronger opening for your ask, and the next three moves for your board and leadership.</p>
     <div class="buy-btn">
       <span data-scorecard-giving></span>
     </div>
     <p class="hint">Your scores are saved in this browser, so after checkout we know which report is yours.</p>
   </div>
+
+  <section id="sample" aria-labelledby="sSample">
+    <h2 id="sSample">What the $100 report looks like</h2>
+    <details id="sampleDetails">
+      <summary>Read a sample (made-up organization)</summary>
+      <div class="sample">
+        <div class="lbl">Sample · fictional organization</div>
+        <h3>Example Youth Center</h3>
+        <p class="hint">Fundraising score 52/100</p>
+        <p>The one change that will move your giving most is naming a number. You describe your work with real warmth, but a donor can't tell what you want them to do about it.</p>
+        <h4>The ask (2/5)</h4>
+        <p><b>Fix first:</b> Attach one dollar amount to one outcome, and say it in your first two sentences.</p>
+        <ul>
+          <li>Work out what one student costs for one school year.</li>
+          <li>Practice the new opening out loud with one board member.</li>
+          <li>Use it in three donor conversations this month and write down what they ask back.</li>
+        </ul>
+        <h4>A stronger opening</h4>
+        <blockquote>I'm asking you to consider $1,200, which covers one student's tutoring for a full school year. We serve middle schoolers who are a grade or more behind in reading. Would you prayerfully consider partnering with us, and could we sit down next week to talk about it?</blockquote>
+        <h4>Your board's first move</h4>
+        <p>Ask each member to bring two names to the next meeting and to join one of those visits.</p>
+        <p class="hint">The full report covers all six areas, your board's next three moves and your leadership's next three moves.</p>
+      </div>
+    </details>
+  </section>
 
   <section aria-labelledby="s4">
     <h2 id="s4">Ongoing partnership</h2>
@@ -91,6 +141,7 @@
 </div></footer>
 
 
+<script src="/scorecard/pixel.js"></script>
 <script>
 const AREAS=[
  {key:"mission",name:"Mission & who you serve",q:"What does your organization do, and who do you serve?",
@@ -112,6 +163,37 @@ const AREAS=[
   fix:"Put your executive director in front of donors every week and protect that time on the calendar.",
   kw:[/(ceo|executive|director|president|pastor|leader)/,/(meet|visit|call|ask)/,/(week|month|regular|calendar|time)/,/(vision|share|cast|story)/]}
 ];
+/* Shown beside "Free · 2 minutes". Both stay hidden until they are filled in. photo: a file in /scorecard/. */
+const TRUST={photo:"",name:"",line:""};
+/* The 2-minute check: one tap each. The first is about the ask, to match the ad. Scores are 1 to 5. */
+const QUICK=[
+ {key:"ask",title:"Your ask",q:"When you ask a major donor for a gift, what do they usually hear?",options:[
+  ["We rarely ask anyone directly",1],["What we need, without a specific amount",2],["A specific amount",4],["A specific amount, what it will do, and a clear next step",5]]},
+ {key:"relationships",title:"Between asks",q:"Between asks, how do your top donors hear from you?",options:[
+  ["Mostly when we need something",1],["Newsletters and mass email",2],["A few personal calls, notes or visits a year",4],["Planned personal contact every quarter that asks for nothing",5]]},
+ {key:"platform",title:"After the gift",q:"What happens after someone gives?",options:[
+  ["An automatic receipt, and that's about it",1],["A thank-you when we get to it",2],["A personal thank-you within a week",4],["A personal thank-you within 48 hours, and monthly giving is offered",5]]},
+ {key:"board",title:"Your board",q:"How does your board take part in fundraising?",options:[
+  ["Mostly, they don't",1],["Some give, but few help beyond that",2],["Most give and some make introductions",4],["Every member gives, opens doors and helps with asks",5]]},
+ {key:"leaders",title:"Your leader",q:"How often does your executive director or CEO meet with donors?",options:[
+  ["Rarely",1],["A few times a year",2],["A few times a month",4],["Every week, with time protected for it",5]]}
+];
+/* Headline by season, on Central time: year-end in December, a debrief in January. */
+function heroFor(month){
+  if(month===12)return{title:"Year-end isn't over. ",gold:"Score your appeal.",sub:"Answer 5 quick questions, about 2 minutes, and fix what's weak before Dec 31."};
+  if(month===1)return{title:"How did year-end go? ",gold:"Debrief it.",sub:"Answer 5 quick questions, about 2 minutes, and see what to change before your next appeal."};
+  return{title:"How does your ask ",gold:"sound?",sub:"Answer 5 quick questions, about 2 minutes, and see where your fundraising stands."};
+}
+function quickScore(picks){
+  return Math.round(QUICK.reduce((s,x)=>s+x.options[picks[x.key]][1],0)/(QUICK.length*5)*100);
+}
+function bandFor(n){
+  return n>=80?"A strong foundation. The breakdown shows where there is still room.":n>=52?"Real pieces are in place, with clear places to grow.":"Plenty of room to grow, and each of these can be worked on.";
+}
+const quickLine=(x,i)=>`Quick check: ${x.q} Answer: ${x.options[i][0]}.`;
+const words=t=>t.split(/\s+/).filter(Boolean).length;
+/* Shorter than this and there is nothing fair to score, so it keeps its quick score instead of getting a 1. */
+const MIN_ANSWER_WORDS=5, MIN_PITCH_WORDS=20;
 const $=id=>document.getElementById(id);
 /* Server endpoints on our own site. See README for what each one expects. */
 const API={score:'/api/scorecard/score',submit:'/api/scorecard/submit'};
@@ -145,7 +227,7 @@ if(invitedAs){
   n.textContent=invitedAs==='board'
     ?"Your executive director asked the board to take this scorecard. Answer from your seat on the board; there are no wrong answers."
     :"Your executive director asked the team to take this scorecard. Answer from where you sit; there are no wrong answers.";
-  document.querySelector('#s1').closest('section').querySelector('.lede').after(n);
+  $('qCount').closest('.step').before(n);
 }
 function inviteLink(as){
   const u=new URL(SITE);
@@ -155,17 +237,17 @@ function inviteLink(as){
 }
 function inviteMail(as){
   const link=inviteLink(as),org=current&&current.org?current.org:'our organization';
-  const subject=as==='board'?`Board input: a 10-minute fundraising scorecard for ${org}`:`Team input: a 10-minute fundraising scorecard for ${org}`;
+  const subject=as==='board'?`Board input: a 2-minute fundraising scorecard for ${org}`:`Team input: a 2-minute fundraising scorecard for ${org}`;
   const body=as==='board'
-    ?`I just scored how ${org} raises money using the WGC Fundraising Scorecard. Would you take it too, from your seat on the board? It takes about 10 minutes, and seeing where we agree and where we see things differently will help us plan.\n\n${link}\n\nThank you.`
-    :`I just scored how ${org} raises money using the WGC Fundraising Scorecard. Would you take it too, from where you sit? It takes about 10 minutes, and seeing where we agree and where we see things differently will help us plan.\n\n${link}\n\nThank you.`;
+    ?`I just scored how ${org} raises money using the WGC Fundraising Scorecard. Would you take it too, from your seat on the board? It takes about 2 minutes, and seeing where we agree and where we see things differently will help us plan.\n\n${link}\n\nThank you.`
+    :`I just scored how ${org} raises money using the WGC Fundraising Scorecard. Would you take it too, from where you sit? It takes about 2 minutes, and seeing where we agree and where we see things differently will help us plan.\n\n${link}\n\nThank you.`;
   return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 function shareText(){
-  const ks=AREAS.map(a=>a.key).filter(k=>!current.unsure[k]);
+  const ks=scored().map(a=>a.key).filter(k=>!current.unsure[k]);
   let low=null;ks.forEach(k=>{if(low===null||current.adjusted[k]<current.adjusted[low])low=k});
-  const line=low&&current.adjusted[low]<=3?SHARE[low]:"taking 10 minutes to score how we raise money";
-  return `One way I'm improving my fundraising this week: ${line}. I found it with a free 10-minute scorecard for nonprofit leaders. ${SITE}`;
+  const line=low&&current.adjusted[low]<=3?SHARE[low]:"taking 2 minutes to score how we raise money";
+  return `One way I'm improving my fundraising this week: ${line}. I found it with a free 2-minute scorecard for nonprofit leaders. ${SITE}`;
 }
 async function copyText(t,btn){
   try{await navigator.clipboard.writeText(t);const o=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1600)}
@@ -240,53 +322,128 @@ function postForm(name,fields){
   return fetch(API.submit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({form:name,fields})});
 }
 
-let current=null;
-$('go').addEventListener('click',async()=>{
-  if(listening)stopRec();
-  const name=$('leadName').value.trim(),email=$('leadEmail').value.trim();
-  if(!name||!/^\S+@\S+\.\S+$/.test(email)){$('goStatus').innerHTML='<span class="error">Add your name and a valid email so we can send your results.</span>';(!name?$('leadName'):$('leadEmail')).focus();return}
-  const phoneRaw=$('leadPhone').value.trim();
-  if(phoneRaw&&(!/^[0-9+().\-\s]{7,25}$/.test(phoneRaw)||phoneRaw.replace(/\D/g,'').length<7)){$('goStatus').innerHTML='<span class="error">Enter a phone number with digits only (like 816-555-0123), or leave it blank.</span>';$('leadPhone').focus();return}
-  const org=$('orgName').value.trim();
-  const answers={};AREAS.forEach(a=>answers[a.key]=$('t_'+a.key).value.trim());
-  const pitch=$('pitch').value.trim();
-  if(!Object.values(answers).some(Boolean)&&!pitch){$('goStatus').innerHTML='<span class="error">Answer at least one question or give your pitch first.</span>';return}
-  /* Scores show at once from the built-in scoring. The AI read (about 20 seconds) then refines them in the background. */
-  const instant={areas:{},pitch:pitch?rulePitch(pitch):null};
-  AREAS.forEach(a=>instant.areas[a.key]=ruleScore(a,answers[a.key]));
-  const run=++scoreRun;
+let current=null,scoreRun=0;
+/* The areas that have a score: the five from the quick check, plus mission once they write about it. */
+function scored(){return AREAS.filter(a=>current.auto.areas[a.key])}
+
+/* Step 1: the quick check, one question at a time */
+let picks={},at=0;
+function showQuestion(focus){
+  const x=QUICK[at];
+  $('qCount').textContent=`QUESTION ${at+1} OF ${QUICK.length}`;
+  $('qBar').style.width=`${(at/QUICK.length)*100}%`;
+  $('sQuick').textContent=x.q;
+  $('qOptions').innerHTML=x.options.map((o,i)=>`<button type="button" class="option" data-i="${i}" aria-pressed="${picks[x.key]===i}">${esc(o[0])}</button>`).join('');
+  $('qBack').hidden=at===0;
+  if(focus)$('sQuick').focus({preventScroll:true});
+}
+function showGate(){
+  const n=quickScore(picks);
+  $('quick').hidden=true;$('gate').hidden=false;
+  $('partial').innerHTML=`${n}<small>/100</small>`;
+  $('band').textContent=bandFor(n);
+  $('sGate').focus({preventScroll:true});
+  $('gate').scrollIntoView({behavior:'smooth',block:'start'});
+  if(!invitedAs)window.wgcPixel?.track('QuizCompleted',{content_name:'Fundraising scorecard'},{custom:true,once:'quiz-done'});
+}
+$('qOptions').addEventListener('click',e=>{
+  const b=e.target.closest('button.option');if(!b)return;
+  picks[QUICK[at].key]=+b.dataset.i;
+  if(at===0&&!invitedAs)window.wgcPixel?.track('QuizStarted',{content_name:'Fundraising scorecard'},{custom:true,once:'quiz-start'});
+  const next=QUICK.findIndex(x=>picks[x.key]===undefined);
+  if(at<QUICK.length-1){at++;showQuestion(true)}else if(next>=0){at=next;showQuestion(true)}else showGate();
+});
+$('qBack').addEventListener('click',()=>{if(at>0){at--;showQuestion(true)}});
+$('qRedo').addEventListener('click',()=>{$('gate').hidden=true;$('quick').hidden=false;at=0;showQuestion(true)});
+
+/* Step 2: the email unlocks the breakdown */
+$('unlock').addEventListener('click',()=>{
+  const email=$('leadEmail').value.trim();
+  if(!/^\S+@\S+\.\S+$/.test(email)){$('goStatus').innerHTML='<span class="error">Add a valid email to see your breakdown.</span>';$('leadEmail').focus();return}
+  if(QUICK.some(x=>picks[x.key]===undefined)){$('qRedo').click();return}
+  const areas={},answers={};
+  AREAS.forEach(a=>answers[a.key]='');
+  QUICK.forEach(x=>{const i=picks[x.key],a=AREAS.find(y=>y.key===x.key);
+    areas[x.key]={score:x.options[i][1],why:`You chose "${x.options[i][0]}."`,fix:a.fix};answers[x.key]=quickLine(x,i)});
+  current={org:$('orgName').value.trim(),name:$('leadName').value.trim(),email,answers,essays:{},pitch:'',picks:Object.assign({},picks),
+    auto:{areas,pitch:null},adjusted:Object.fromEntries(Object.keys(areas).map(k=>[k,areas[k].score])),unsure:{},scoredBy:'quick',refining:false};
   $('goStatus').textContent='';
-  current={org,name,email,answers,pitch,auto:instant,adjusted:Object.fromEntries(AREAS.map(a=>[a.key,instant.areas[a.key].score])),unsure:{},scoredBy:'instant',refining:true};
+  showResults();
+  const send=()=>postLead({}).then(r=>{if(!r.ok)throw new Error('save');return r.json()}).then(saved);
+  send().catch(()=>setTimeout(()=>send().catch(()=>{}),4000));
+});
+/* The lead is saved: remember who it is, and tell the ad pixel once. Invited board and team members aren't ad leads. */
+function saved(j){
+  if(!j||!j.id)return;
+  try{localStorage.setItem('wgcLeadId',j.id)}catch(e){}
+  if(!invitedAs)window.wgcPixel?.track('Lead',{content_name:'Fundraising scorecard'},{eventId:'lead-'+j.id,once:'lead-'+j.id});
+}
+function showResults(){
+  $('quick').hidden=true;$('gate').hidden=true;
   render();$('results').hidden=false;
   $('results').scrollIntoView({behavior:'smooth',block:'start'});
-  /* Saved the moment they ask, so a lead is never lost if they leave while the AI is still reading. */
-  postLead({defer_email:'1'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.id){try{localStorage.setItem('wgcLeadId',j.id)}catch(e){}}}).catch(()=>{});
+}
+
+/* Step 3, optional: their own words and the pitch */
+$('deeperOpen').addEventListener('click',()=>{
+  const open=$('deeperBody').hidden;$('deeperBody').hidden=!open;
+  $('deeperOpen').setAttribute('aria-expanded',String(open));
+  $('deeperOpen').textContent=open?'Hide':'Add my own words and pitch';
+});
+$('go').addEventListener('click',async()=>{
+  if(listening)stopRec();
+  const phoneRaw=$('leadPhone').value.trim();
+  if(phoneRaw&&(!/^[0-9+().\-\s]{7,25}$/.test(phoneRaw)||phoneRaw.replace(/\D/g,'').length<7)){$('deepStatus').innerHTML='<span class="error">Enter a phone number with digits only (like 816-555-0123), or leave it blank.</span>';$('leadPhone').focus();return}
+  const essays={};AREAS.forEach(a=>essays[a.key]=$('t_'+a.key).value.trim());
+  const pitch=$('pitch').value.trim();
+  const filled=AREAS.filter(a=>words(essays[a.key])>=MIN_ANSWER_WORDS),pitched=words(pitch)>=MIN_PITCH_WORDS;
+  if(!filled.length&&!pitched){$('deepStatus').innerHTML='<span class="error">Write a sentence or two for at least one question, or a few sentences of your pitch, so there is something fair to score.</span>';return}
+  const answers={};
+  AREAS.forEach(a=>{const x=QUICK.find(y=>y.key===a.key),i=current.picks&&current.picks[a.key];
+    const line=x&&i!==undefined?quickLine(x,i):(!essays[a.key]?current.answers[a.key]||'':'');
+    answers[a.key]=[essays[a.key],line].filter(Boolean).join('\n')});
+  /* Scores show at once from the built-in scoring. The AI read (about 20 seconds) then refines them in the background. */
+  const instant=Object.fromEntries(filled.map(a=>[a.key,ruleScore(a,essays[a.key])]));
+  const apply=(areas,keys)=>keys.forEach(a=>{current.auto.areas[a.key]=areas[a.key];current.adjusted[a.key]=areas[a.key].score;delete current.unsure[a.key]});
+  const run=++scoreRun;
+  current.essays=essays;current.answers=answers;current.pitch=pitch;
+  apply(instant,filled);
+  current.auto.pitch=pitched?rulePitch(pitch):null;
+  current.scoredBy='instant';current.refining=true;
+  $('deepStatus').textContent=pitch&&!pitched?'Add a few more sentences to your pitch to get a pitch score.':'';
+  showResults();
+  /* Saved the moment they ask, so nothing is lost if they leave while the AI is still reading. */
+  postLead({defer_email:'1'}).then(r=>r.ok?r.json():null).then(saved).catch(()=>{});
   let ai=null;
   try{
-    const r=await fetch(API.score,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({org,answers,pitch})});
+    const r=await fetch(API.score,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({org:current.org,answers,pitch:pitched?pitch:''})});
     if(r.ok){const j=await r.json();if(j&&j.areas&&AREAS.every(a=>j.areas[a.key]))ai=j}
   }catch(e){}
   if(run!==scoreRun)return; /* they scored again meanwhile */
   if(ai){
-    /* Only areas they haven't moved or marked "Not sure" take the AI score. */
-    AREAS.forEach(a=>{if(!current.unsure[a.key]&&current.adjusted[a.key]===current.auto.areas[a.key].score)current.adjusted[a.key]=ai.areas[a.key].score});
-    current.auto=ai;current.scoredBy='ai';
+    /* Only the areas they wrote about take the AI score, and only if they haven't moved or unticked them since. */
+    filled.forEach(a=>{const moved=current.unsure[a.key]||current.adjusted[a.key]!==current.auto.areas[a.key].score;
+      current.auto.areas[a.key]=ai.areas[a.key];if(!moved)current.adjusted[a.key]=ai.areas[a.key].score});
+    if(pitched&&ai.pitch)current.auto.pitch=ai.pitch;
+    current.scoredBy='ai';
   }else current.scoredBy='fallback';
   current.refining=false;
   render();
   /* Updates the saved record and releases the results email, which waits for the final scores. */
   postLead({refine:'1'}).catch(()=>{});
 });
-let scoreRun=0;
 function postLead(extra){
   const c=current,o=overall(),sc=a=>c.adjusted[a.key];
-  return postForm('scorecard-lead',Object.assign({name:c.name,email:c.email,organization:c.org,role:$('leadRole').value.trim(),phone:$('leadPhone').value.trim(),
-    fundraising_score:String(o??''),pitch_score:c.auto.pitch?String(c.auto.pitch.score):'',scored_by:c.scoredBy,
-    area_scores:AREAS.map(a=>`${a.name}: ${sc(a)}/5`).join('\n'),
+  const fields={name:c.name,email:c.email,organization:c.org,role:$('leadRole').value.trim(),phone:$('leadPhone').value.trim(),
+    fundraising_score:String(o??''),scored_by:c.scoredBy,
+    area_scores:AREAS.map(a=>`${a.name}: ${c.auto.areas[a.key]?sc(a)+'/5':'not scored'}`).join('\n'),
     answers:AREAS.map(a=>`${a.q}\n${c.answers[a.key]||'(blank)'}`).join('\n\n').slice(0,8000),
-    pitch:c.pitch.slice(0,6000),group_code:groupCode,invited_as:invitedAs||'self',
+    group_code:groupCode,invited_as:invitedAs||'self',
     data_consent:$('dataConsent').checked?'yes':'no',
-    answers_json:JSON.stringify(c.answers),scores_json:JSON.stringify(Object.fromEntries(AREAS.map(a=>[a.key,sc(a)])))},extra));
+    answers_json:JSON.stringify(c.answers),scores_json:JSON.stringify(Object.fromEntries(scored().map(a=>[a.key,sc(a)])))};
+  /* A quick check has no pitch; leaving these out keeps one saved earlier. */
+  if(c.pitch){fields.pitch=c.pitch.slice(0,6000);fields.pitch_score=c.auto.pitch?String(c.auto.pitch.score):''}
+  return postForm('scorecard-lead',Object.assign(fields,extra));
 }
 
 /* Saved so the checkout success page knows whose report was bought */
@@ -299,23 +456,24 @@ function saveScorecard(){
     localStorage.setItem('wgcScorecard',JSON.stringify({
       name:current.name,email:current.email,org:current.org,role:$('leadRole').value.trim(),
       fundraising_score:o??'',pitch_score:current.auto.pitch?current.auto.pitch.score:'',group_code:groupCode,
-      area_scores:AREAS.map(a=>`${a.name}: ${current.unsure[a.key]?'not sure':current.adjusted[a.key]+'/5'}`).join('\n'),
+      area_scores:scored().map(a=>`${a.name}: ${current.unsure[a.key]?'not sure':current.adjusted[a.key]+'/5'}`).join('\n'),
       unsure_areas:AREAS.filter(a=>current.unsure[a.key]).map(a=>a.name).join(', '),
       answers_json:JSON.stringify(current.answers||{}),pitch:current.pitch||'',
-      scores_json:JSON.stringify(Object.fromEntries(AREAS.map(a=>[a.key,current.unsure[a.key]?'not sure':current.adjusted[a.key]]))),
+      scores_json:JSON.stringify(Object.fromEntries(scored().map(a=>[a.key,current.unsure[a.key]?'not sure':current.adjusted[a.key]]))),
       saved:Date.now()}));
   }catch(e){}
 }
 function overall(){
-  const ks=AREAS.map(a=>a.key).filter(k=>!current.unsure[k]);
+  const ks=scored().map(a=>a.key).filter(k=>!current.unsure[k]);
   if(!ks.length)return null;
   return Math.round(ks.reduce((s,k)=>s+current.adjusted[k],0)/(ks.length*5)*100);
 }
 function render(){
   $('resume').hidden=true;
   const buy=$('buy');if(buy.parentNode)buy.remove();
+  const deeper=$('deeper');if(deeper.parentNode)deeper.remove();
   const o=overall(),p=current.auto.pitch;
-  const adj=AREAS.map(a=>{const r=current.auto.areas[a.key],v=current.adjusted[a.key],u=!!current.unsure[a.key];
+  const adj=scored().map(a=>{const r=current.auto.areas[a.key],v=current.adjusted[a.key],u=!!current.unsure[a.key];
     return `<div class="adj${u?' is-unsure':''}">
       <div class="adj-head"><span>${a.name}</span><output id="v_${a.key}">${u?'?':v}</output></div>
       <p class="why"><b>Why we scored you ${r.score}:</b> ${esc(r.why)}</p>
@@ -323,13 +481,13 @@ function render(){
       <div class="scale"><span>1 Weak</span><span>We scored you ${r.score}${v!==r.score?` · you chose ${v}`:''}</span><span>5 Strong</span></div>
       <label class="unsure"><input type="checkbox" id="u_${a.key}" data-k="${a.key}" ${u?'checked':''}> Not sure</label>
     </div>`}).join('');
-  const gaps=AREAS.filter(a=>!current.unsure[a.key]&&current.adjusted[a.key]<=3);
+  const gaps=scored().filter(a=>!current.unsure[a.key]&&current.adjusted[a.key]<=3);
   /* The free results name the areas to work on; what to do about each is in the full report. */
   const gapHtml=gaps.length?gaps.map(a=>`<div class="note fix"><i>!</i><span><b>${a.name}</b></span></div>`).join('')+'<p class="hint">To get the details on each of these, get the full report below.</p>':'<p>No major gaps in the areas you scored.</p>';
-  const unsure=AREAS.filter(a=>current.unsure[a.key]);
-  $('results').innerHTML=`<div class="step"><b>STEP 4</b><h2>${current.org?esc(current.org)+': y':'Y'}our scores</h2></div>
+  const unsure=scored().filter(a=>current.unsure[a.key]);
+  $('results').innerHTML=`<div class="step"><h2>${current.org?esc(current.org)+': y':'Y'}our scores</h2></div>
    <div class="scores">
-    <div><div class="lbl">Fundraising score</div><div class="big" id="overall">${o===null?'?':o}<small>/100</small></div></div>
+    <div><div class="lbl">${current.auto.areas.mission?'Fundraising score':'Quick score · 5 of 6 areas'}</div><div class="big" id="overall">${o===null?'?':o}<small>/100</small></div></div>
     ${p?`<div><div class="lbl">Pitch score</div><div class="big">${p.score}<small>/100</small></div></div>`:''}
    </div>
    ${current.refining?'<p class="hint" role="status">Fine-tuning your scores and the notes under each one with our AI reader. This takes about 20 seconds, and your scores may shift a little.</p>':''}
@@ -338,6 +496,7 @@ function render(){
    ${unsure.length?`<div class="consult"><b>Worth a conversation.</b> You weren't sure about ${unsure.map(a=>a.name).join(', ')}. Those are good places to start on a call with our team.</div>`:''}
    <h3 style="margin-top:22px">Where you're falling short</h3>
    ${gapHtml}
+   <div id="deeperSlot"></div>
    <div id="buySlot"></div>
    <div class="box">
     <h3>${invitedAs?'Share this with others on your team':'Get your board and team\'s view'}</h3>
@@ -360,6 +519,7 @@ function render(){
       <a class="btn small secondary" data-act="x" href="#" target="_blank" rel="noopener">X</a>
     </div>
    </div>`;
+  $('deeperSlot').replaceWith(deeper);deeper.hidden=false;
   $('buySlot').replaceWith(buy);buy.hidden=false;
   saveScorecard();
   const x=$('results').querySelector('[data-act=x]');
@@ -388,14 +548,31 @@ $('results').addEventListener('change',e=>{
 (()=>{
   if(new URLSearchParams(location.search).get('lead'))return; /* a follow-up email link has its own flow */
   let saved=null;try{saved=JSON.parse(localStorage.getItem('wgcScorecardState')||'null')}catch(e){}
-  if(!saved||!saved.auto||!saved.auto.areas||!saved.adjusted||!AREAS.every(a=>saved.auto.areas[a.key]&&typeof saved.adjusted[a.key]==='number'))return;
-  current=saved;current.unsure=current.unsure||{};current.refining=false;
+  if(!saved||!saved.auto||!saved.auto.areas||!saved.adjusted)return;
+  const keys=AREAS.map(a=>a.key).filter(k=>saved.auto.areas[k]);
+  if(!keys.length||!keys.every(k=>typeof saved.adjusted[k]==='number'))return;
+  current=saved;current.unsure=current.unsure||{};current.refining=false;current.answers=current.answers||{};
+  /* Scorecards saved before the quick check hold the written answers in `answers`. */
+  current.essays=current.essays||(current.picks?{}:current.answers);
+  AREAS.forEach(a=>$('t_'+a.key).value=current.essays[a.key]||'');
+  $('pitch').value=current.pitch||'';$('leadEmail').value=current.email||'';
+  $('quick').hidden=true;
   render();$('results').hidden=false;
   const bar=document.createElement('div');bar.className='invite';
   bar.innerHTML='Welcome back. These are the scores you saved in this browser. <button type="button" class="secondary small" id="startOver">Start over</button>';
   $('results').before(bar);
   $('startOver').addEventListener('click',()=>{try{localStorage.removeItem('wgcScorecardState');localStorage.removeItem('wgcScorecard')}catch(e){}location.reload()});
 })();
+/* Headline, trust strip and the sample link */
+(()=>{
+  const h=heroFor(Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'numeric'}).format(new Date())));
+  const g=document.createElement('span');g.className='gold';g.textContent=h.gold;
+  $('heroTitle').textContent=h.title;$('heroTitle').appendChild(g);$('heroSub').textContent=h.sub;
+  if(TRUST.photo){$('trustPhoto').src=TRUST.photo;$('trustPhoto').alt=TRUST.name;$('trustPhoto').hidden=false}
+  if(TRUST.line){$('trustLine').textContent=TRUST.name?`${TRUST.name}: ${TRUST.line}`:TRUST.line;$('trustLine').hidden=false}
+  $('sampleLink').addEventListener('click',()=>{$('sampleDetails').open=true});
+})();
+if(!current)showQuestion(false);
 </script>
 <script src="/scorecard/giving-button.js" defer></script>
 </body>

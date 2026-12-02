@@ -29,6 +29,49 @@ describe("the page's fallback scoring (used only when the AI can't be reached)",
   });
 });
 
+const quick = new Function(`${between("const AREAS=[", "const $=id=>")}\nreturn { AREAS, QUICK, heroFor, quickScore, bandFor };`)() as {
+  AREAS: Array<{ key: string }>;
+  QUICK: Array<{ key: string; options: Array<[string, number]> }>;
+  heroFor: (month: number) => { title: string; gold: string; sub: string };
+  quickScore: (picks: Record<string, number>) => number;
+};
+const all = (i: number) => Object.fromEntries(quick.QUICK.map((x) => [x.key, i]));
+
+describe("the 2-minute check", () => {
+  it("is five tap questions on real areas, starting with the ask", () => {
+    expect(quick.QUICK).toHaveLength(5);
+    expect(quick.QUICK[0].key).toBe("ask");
+    for (const x of quick.QUICK) {
+      expect(quick.AREAS.map((a) => a.key)).toContain(x.key);
+      expect(x.options.map((o) => o[1])).toEqual([1, 2, 4, 5]);
+    }
+  });
+
+  it("scores out of 100 from the taps, and the lowest possible is 20, never 1", () => {
+    expect(quick.quickScore(all(0))).toBe(20);
+    expect(quick.quickScore(all(3))).toBe(100);
+    expect(quick.quickScore(all(2))).toBe(80);
+  });
+
+  it("shows the partial score before asking for an email, and the breakdown after", () => {
+    expect(html.indexOf('id="quick"')).toBeLessThan(html.indexOf('id="gate"'));
+    expect(html.indexOf('id="partial"')).toBeLessThan(html.indexOf('id="leadEmail"'));
+    expect(html).toMatch(/id="results"[^>]*hidden/);
+    expect(html).toMatch(/id="deeper" class="box" hidden/);
+  });
+
+  it("changes its headline for year-end and the January debrief", () => {
+    expect(quick.heroFor(12).sub).toContain("before Dec 31");
+    expect(quick.heroFor(1).gold).toBe("Debrief it.");
+    expect(quick.heroFor(3).gold).toBe("sound?");
+  });
+
+  it("carries the trust facts and a sample report that says it is made up", () => {
+    expect(html).toContain("Free · 2 minutes · No credit card");
+    expect(html).toContain("Sample · fictional organization");
+  });
+});
+
 describe("the scorecard page", () => {
   it("pre-checks the data-use box (people can untick it)", () => {
     expect(html).toMatch(/<input type="checkbox" id="dataConsent" checked>/);

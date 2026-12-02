@@ -2,6 +2,12 @@
 
 A free fundraising scorecard that sells a $100 written report and follows up by email. Built by Collin; runs inside this app and is served on its own address.
 
+## The flow
+Five tap questions (about 2 minutes) → a partial score → the email unlocks the breakdown by area → an optional "go deeper" step with the six written questions and the pitch → the $100 report. The five questions (`QUICK` in `public/scorecard/index.html`) cover every area but mission; each answer scores 1, 2, 4 or 5. The headline changes in December and January (Central time). The trust strip's photo and background line are `TRUST` in the same file.
+
+## Meta Pixel
+`public/scorecard/pixel.js` on all three pages. Events: `PageView`, custom `QuizStarted` and `QuizCompleted`, `Lead` when an email is saved, `Purchase` (value and USD) on the success page only after Finix confirms the transfer. Not loaded for board or team invitations or `?lead=` email links. Automatic collection is off, and ids are removed from the address before the pixel reads it. A report sent by hand from the admin link reports no `Purchase` (there is no server-side Conversions API).
+
 ## How it is served
 - `fund.wgcpayments.com` (and `fund.wgcpaymentssandbox.com`) are added as domains on the Vercel project. A DNS record for `fund` is needed at the registrar.
 - On those hosts only, `next.config.ts` rewrites `/`, `/completescoreboard` and `/tryagain` to the static pages in `public/scorecard/`. Every other host and path is untouched. `SCORECARD_HOSTS` (comma separated) adds hosts.
@@ -15,6 +21,8 @@ The success page posts the transfer id to `/api/scorecard/purchase`. The server 
 | Name | |
 |---|---|
 | `GEMINI_API_KEY` | Google Gemini (paid key from Google AI Studio). AI scoring and the written report. |
+| `SCORECARD_META_PIXEL_ID` | Optional. The Meta Pixel for these pages; defaults to `NEXT_PUBLIC_META_PIXEL_ID`. `off` turns tracking off. |
+| `SCORECARD_PIXEL_CONSENT` | Optional. `optin` (default) loads the pixel only after the visitor accepts. `optout` loads it with a notice and a turn-off button (not for browsers sending Global Privacy Control). |
 | `SCORECARD_SECRET` | 24+ random characters. Signs the unsubscribe and admin links. With it missing or weak, no link is trusted and no marketing email is sent. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Already set for WGC. Scorecard email goes through them; `SCORECARD_MAIL_FROM` overrides the sender, `SCORECARD_REPLY_TO` sets the reply-to (e.g. collin@wgcpayments.com), `SCORECARD_MAIL_BCC` copies every email. |
 | `SCORECARD_MAIL_POSTAL_ADDRESS` | Required. Printed in every follow-up (CAN-SPAM). With it missing, follow-ups are not sent. |

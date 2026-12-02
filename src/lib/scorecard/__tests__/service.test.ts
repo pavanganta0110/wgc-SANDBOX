@@ -110,6 +110,24 @@ describe("buying the report", () => {
     expect(db.contacts.get(id)!.purchase).toMatchObject({ status: "pending", reason: "state_PENDING" });
   });
 
+  it("reports a purchase to the ad pixel only for the confirmed payment this visit carried", async () => {
+    const id = await start();
+    const buy = async (transfer_id: string) => ((await handlePurchase({ lead_id: id, transfer_id, fields: {} })) as { json: { conversion?: unknown } }).json.conversion;
+    const expected = { value: 100, currency: "USD", eventId: `purchase-${id}` };
+    expect(await buy("TRabcdefghij1")).toEqual(expected);
+    await flush();
+    expect(await buy("TRabcdefghij1")).toEqual(expected); // a reload; the page and Meta both drop the repeat by its id
+    expect(await buy("TRsomeoneelse9")).toBeUndefined();
+    expect(await buy("")).toBeUndefined();
+  });
+
+  it("reports no purchase while the payment is unconfirmed", async () => {
+    verify.result = { ok: false, reason: "state_PENDING" };
+    const id = await start();
+    const res = (await handlePurchase({ lead_id: id, transfer_id: "TRabcdefghij1", fields: {} })) as { json: { conversion?: unknown } };
+    expect(res.json.conversion).toBeUndefined();
+  });
+
   it("never lets one payment buy two reports", async () => {
     const id = await start();
     db.used.set("TRabcdefghij1", "someone-else");
