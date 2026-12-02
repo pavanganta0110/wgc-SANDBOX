@@ -1699,10 +1699,19 @@ export async function POST(req: Request) {
     // Matches nothing (returns false) for the overwhelming majority of
     // events (every donation/invoice transfer on a client organization's
     // own merchant), so this never interferes with the logic below.
+    // A billing event that returns early must still leave PENDING, or it counts
+    // as webhook backlog forever. A failed status write is only logged: it must
+    // not fall through and run a WGC billing transfer through the giving sync.
+    const markBillingEventCompleted = () =>
+      prisma.finixWebhookEvent
+        .update({ where: { id: webhookEvent.id }, data: { processedAt: new Date(), processingStatus: "COMPLETED" } })
+        .catch((err) => console.error("Failed to mark billing webhook event completed:", err));
+
     try {
       const { handleWgcSubscriptionWebhookEvent } = await import("@/lib/billing/wgcSubscriptionWebhook");
       const handled = await handleWgcSubscriptionWebhookEvent(eventType, data);
       if (handled) {
+        await markBillingEventCompleted();
         return NextResponse.json({ message: "WGC billing event processed" }, { status: 200 });
       }
 
@@ -1714,6 +1723,7 @@ export async function POST(req: Request) {
       const { handleSmsAddonSubscriptionWebhookEvent } = await import("@/lib/billing/smsAddonSubscriptionWebhook");
       const smsAddonHandled = await handleSmsAddonSubscriptionWebhookEvent(eventType, data);
       if (smsAddonHandled) {
+        await markBillingEventCompleted();
         return NextResponse.json({ message: "SMS add-on billing event processed" }, { status: 200 });
       }
     } catch (wgcBillingError) {
