@@ -93,6 +93,7 @@ export async function recordHealthEvent(params: RecordHealthEventParams): Promis
     const safeMetadata = params.metadata ? (redactSensitiveData(params.metadata) as unknown as Prisma.InputJsonValue) : undefined;
 
     let errorGroupId: string | undefined;
+    let newGroupForAlert: { id: string; service: string; route?: string; severity: string; message: string } | null = null;
     if (params.severity === "ERROR" || params.severity === "CRITICAL") {
       const fingerprint = buildErrorFingerprint({
         service: params.service,
@@ -123,6 +124,11 @@ export async function recordHealthEvent(params: RecordHealthEventParams): Promis
         },
       });
       errorGroupId = group.id;
+      // The upsert's create branch yields occurrenceCount 1; every repeat
+      // increments past it — so 1 means "first time we've seen this error".
+      if (group.occurrenceCount === 1) {
+        newGroupForAlert = { id: group.id, service: params.service, route: params.route, severity: params.severity, message: safeMessage };
+      }
 
       // Event-driven half of incident detection (the periodic half runs
       // from the daily system-health-sweep cron — see incidentEngine.ts's
@@ -161,6 +167,16 @@ export async function recordHealthEvent(params: RecordHealthEventParams): Promis
       },
       select: { id: true },
     });
+
+    // First-ever occurrence of this error: email the reason right away.
+    // Dynamic import for the same circular-dependency reason as above;
+    // fire-and-forget, and notifyFirstError itself never throws.
+    if (newGroupForAlert) {
+      const group = newGroupForAlert;
+      import("./firstErrorAlert")
+        .then((mod) => mod.notifyFirstError(group, { wgcReference, release: process.env.VERCEL_GIT_COMMIT_SHA ?? null }))
+        .catch((err) => console.error("[recordHealthEvent] first-error alert failed:", err));
+    }
 
     return { eventId: event.id, wgcReference };
   } catch (err) {

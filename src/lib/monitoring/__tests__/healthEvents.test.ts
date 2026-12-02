@@ -6,10 +6,44 @@ const mockPrisma = {
 };
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
+const mockNotifyFirstError = vi.fn();
+vi.mock("../firstErrorAlert", () => ({ notifyFirstError: mockNotifyFirstError }));
+
 async function loadModule() {
   vi.resetModules();
   return import("../healthEvents");
 }
+
+describe("first-error email trigger", () => {
+  it("fires for the first occurrence of a new error group, carrying the reference", async () => {
+    mockPrisma.systemErrorGroup.upsert.mockResolvedValue({ id: "group_new", occurrenceCount: 1 });
+    mockPrisma.systemHealthEvent.create.mockResolvedValue({ id: "event_1" });
+    const { recordHealthEvent } = await loadModule();
+    const result = await recordHealthEvent({ service: "WGC API", status: "FAILED", severity: "ERROR", route: "/x", message: "boom" });
+    await vi.waitFor(() => expect(mockNotifyFirstError).toHaveBeenCalledTimes(1));
+    expect(mockNotifyFirstError.mock.calls[0][0]).toMatchObject({ id: "group_new", service: "WGC API", route: "/x", message: "boom" });
+    expect(mockNotifyFirstError.mock.calls[0][1].wgcReference).toBe(result?.wgcReference);
+  });
+
+  it("does NOT fire for a repeat of a known error (occurrenceCount > 1)", async () => {
+    mockPrisma.systemErrorGroup.upsert.mockResolvedValue({ id: "group_old", occurrenceCount: 7 });
+    mockPrisma.systemHealthEvent.create.mockResolvedValue({ id: "event_2" });
+    mockNotifyFirstError.mockClear();
+    const { recordHealthEvent } = await loadModule();
+    await recordHealthEvent({ service: "WGC API", status: "FAILED", severity: "ERROR", message: "boom" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockNotifyFirstError).not.toHaveBeenCalled();
+  });
+
+  it("does NOT fire for non-error events (no group is created)", async () => {
+    mockPrisma.systemHealthEvent.create.mockResolvedValue({ id: "event_3" });
+    mockNotifyFirstError.mockClear();
+    const { recordHealthEvent } = await loadModule();
+    await recordHealthEvent({ service: "Finix", status: "SUCCESS", severity: "INFO", message: "ok" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockNotifyFirstError).not.toHaveBeenCalled();
+  });
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
