@@ -63,7 +63,7 @@
       <button id="go" type="button">Score my organization</button>
       <span id="goStatus" class="status" aria-live="polite"></span>
     </div>
-    <label class="consent" for="dataConsent"><input type="checkbox" id="dataConsent" checked> WGC may use my answers, without my name or organization, to better understand the nonprofit sector and the needs of those we serve.</label>
+    <label class="consent" for="dataConsent"><input type="checkbox" id="dataConsent" checked> WGC may use my answers, without my name or organization, to better understand the nonprofit sector and the needs of those we serve. WGC may also contact me by email or phone about my results and how we can help my organization.</label>
   </section>
 
   <section id="results" aria-live="polite" hidden></section>
@@ -251,27 +251,43 @@ $('go').addEventListener('click',async()=>{
   const answers={};AREAS.forEach(a=>answers[a.key]=$('t_'+a.key).value.trim());
   const pitch=$('pitch').value.trim();
   if(!Object.values(answers).some(Boolean)&&!pitch){$('goStatus').innerHTML='<span class="error">Answer at least one question or give your pitch first.</span>';return}
-  $('go').disabled=true;$('goStatus').textContent='Reading your answers. This takes about 20 seconds.';
-  let out=null,scoredBy='ai';
-  try{
-    const r=await fetch(API.score,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({org,answers,pitch})});
-    if(r.ok){const j=await r.json();if(j&&j.areas)out=j}
-  }catch(e){}
-  if(!out){scoredBy='fallback';out={areas:{},pitch:pitch?rulePitch(pitch):null};AREAS.forEach(a=>out.areas[a.key]=ruleScore(a,answers[a.key]))}
-  $('go').disabled=false;$('goStatus').textContent='';
-  current={org,name,email,answers,pitch,auto:out,adjusted:Object.fromEntries(AREAS.map(a=>[a.key,out.areas[a.key].score])),unsure:{},scoredBy};
+  /* Scores show at once from the built-in scoring. The AI read (about 20 seconds) then refines them in the background. */
+  const instant={areas:{},pitch:pitch?rulePitch(pitch):null};
+  AREAS.forEach(a=>instant.areas[a.key]=ruleScore(a,answers[a.key]));
+  const run=++scoreRun;
+  $('goStatus').textContent='';
+  current={org,name,email,answers,pitch,auto:instant,adjusted:Object.fromEntries(AREAS.map(a=>[a.key,instant.areas[a.key].score])),unsure:{},scoredBy:'instant',refining:true};
   render();$('results').hidden=false;
   $('results').scrollIntoView({behavior:'smooth',block:'start'});
-  const o=overall();
-  postForm('scorecard-lead',{name,email,organization:org,role:$('leadRole').value.trim(),phone:$('leadPhone').value.trim(),
-    fundraising_score:String(o??''),pitch_score:out.pitch?String(out.pitch.score):'',scored_by:scoredBy,
-    area_scores:AREAS.map(a=>`${a.name}: ${out.areas[a.key].score}/5`).join('\n'),
-    answers:AREAS.map(a=>`${a.q}\n${answers[a.key]||'(blank)'}`).join('\n\n').slice(0,8000),
-    pitch:pitch.slice(0,6000),group_code:groupCode,invited_as:invitedAs||'self',
-    data_consent:$('dataConsent').checked?'yes':'no',
-    answers_json:JSON.stringify(answers),scores_json:JSON.stringify(Object.fromEntries(AREAS.map(a=>[a.key,out.areas[a.key].score])))})
-    .then(r=>r.ok?r.json():null).then(j=>{if(j&&j.id){try{localStorage.setItem('wgcLeadId',j.id)}catch(e){}}}).catch(()=>{});
+  /* Saved the moment they ask, so a lead is never lost if they leave while the AI is still reading. */
+  postLead({defer_email:'1'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.id){try{localStorage.setItem('wgcLeadId',j.id)}catch(e){}}}).catch(()=>{});
+  let ai=null;
+  try{
+    const r=await fetch(API.score,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({org,answers,pitch})});
+    if(r.ok){const j=await r.json();if(j&&j.areas&&AREAS.every(a=>j.areas[a.key]))ai=j}
+  }catch(e){}
+  if(run!==scoreRun)return; /* they scored again meanwhile */
+  if(ai){
+    /* Only areas they haven't moved or marked "Not sure" take the AI score. */
+    AREAS.forEach(a=>{if(!current.unsure[a.key]&&current.adjusted[a.key]===current.auto.areas[a.key].score)current.adjusted[a.key]=ai.areas[a.key].score});
+    current.auto=ai;current.scoredBy='ai';
+  }else current.scoredBy='fallback';
+  current.refining=false;
+  render();
+  /* Updates the saved record and releases the results email, which waits for the final scores. */
+  postLead({refine:'1'}).catch(()=>{});
 });
+let scoreRun=0;
+function postLead(extra){
+  const c=current,o=overall(),sc=a=>c.adjusted[a.key];
+  return postForm('scorecard-lead',Object.assign({name:c.name,email:c.email,organization:c.org,role:$('leadRole').value.trim(),phone:$('leadPhone').value.trim(),
+    fundraising_score:String(o??''),pitch_score:c.auto.pitch?String(c.auto.pitch.score):'',scored_by:c.scoredBy,
+    area_scores:AREAS.map(a=>`${a.name}: ${sc(a)}/5`).join('\n'),
+    answers:AREAS.map(a=>`${a.q}\n${c.answers[a.key]||'(blank)'}`).join('\n\n').slice(0,8000),
+    pitch:c.pitch.slice(0,6000),group_code:groupCode,invited_as:invitedAs||'self',
+    data_consent:$('dataConsent').checked?'yes':'no',
+    answers_json:JSON.stringify(c.answers),scores_json:JSON.stringify(Object.fromEntries(AREAS.map(a=>[a.key,sc(a)])))},extra));
+}
 
 /* Saved so the checkout success page knows whose report was bought */
 function saveScorecard(){
@@ -316,6 +332,7 @@ function render(){
     <div><div class="lbl">Fundraising score</div><div class="big" id="overall">${o===null?'?':o}<small>/100</small></div></div>
     ${p?`<div><div class="lbl">Pitch score</div><div class="big">${p.score}<small>/100</small></div></div>`:''}
    </div>
+   ${current.refining?'<p class="hint" role="status">Fine-tuning your scores and the notes under each one with our AI reader. This takes about 20 seconds, and your scores may shift a little.</p>':''}
    <p class="hint">We scored each area from your answers. If a score looks wrong, move the slider. If you can't tell, tick "Not sure."</p>
    ${adj}
    ${unsure.length?`<div class="consult"><b>Worth a conversation.</b> You weren't sure about ${unsure.map(a=>a.name).join(', ')}. Those are good places to start on a call with our team.</div>`:''}
@@ -372,7 +389,7 @@ $('results').addEventListener('change',e=>{
   if(new URLSearchParams(location.search).get('lead'))return; /* a follow-up email link has its own flow */
   let saved=null;try{saved=JSON.parse(localStorage.getItem('wgcScorecardState')||'null')}catch(e){}
   if(!saved||!saved.auto||!saved.auto.areas||!saved.adjusted||!AREAS.every(a=>saved.auto.areas[a.key]&&typeof saved.adjusted[a.key]==='number'))return;
-  current=saved;current.unsure=current.unsure||{};
+  current=saved;current.unsure=current.unsure||{};current.refining=false;
   render();$('results').hidden=false;
   const bar=document.createElement('div');bar.className='invite';
   bar.innerHTML='Welcome back. These are the scores you saved in this browser. <button type="button" class="secondary small" id="startOver">Start over</button>';

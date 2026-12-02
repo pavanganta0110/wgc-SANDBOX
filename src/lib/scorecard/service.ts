@@ -137,9 +137,11 @@ export async function handleSubmit(body: unknown, opts: { allowResultsEmail?: bo
       applyFields(c, fields);
       c.last_scored_at = Date.now();
     });
-    notify(form, fields);
+    // The page saves a lead the moment it shows instant scores (defer_email), then again once the AI read finishes
+    // (refine). Collin is told once, on the first save; the results email goes out with the final scores.
+    if (fields.refine !== "1") notify(form, fields);
     // The person asked for their results, so send them now (not a day later). Never delays or fails the page.
-    if (opts.allowResultsEmail !== false) runAfterResponse(() => sendResultsEmail(id));
+    if (opts.allowResultsEmail !== false && fields.defer_email !== "1") runAfterResponse(() => sendResultsEmail(id));
     return { status: 200, json: { ok: true, id } };
   }
   if (form === "scorecard-purchase") return handlePurchase({ lead_id: b.lead_id, transfer_id: b.transfer_id, fields });

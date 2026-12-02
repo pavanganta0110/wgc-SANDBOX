@@ -259,6 +259,21 @@ describe("the instant results email", () => {
     expect(m.html).toContain("1 Main St, Kansas City, MO");
   });
 
+  it("waits for the final scores: not sent on the instant save, sent on the refine save, and Collin is told only once", async () => {
+    process.env.SCORECARD_WEBHOOK_URL = "https://hooks.test/x";
+    const hook = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", hook);
+    await submitWithEmail({ ...scored, fields: { ...scored.fields, defer_email: "1" } });
+    await flush();
+    expect(mail.sent).toHaveLength(0);
+    expect(hook).toHaveBeenCalledTimes(1);
+    await submitWithEmail({ ...scored, fields: { ...scored.fields, refine: "1" } });
+    await flush();
+    expect(mail.sent).toHaveLength(1);
+    expect(hook).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it("is sent once a day to one address, not again for each retake", async () => {
     await submitWithEmail(scored);
     await flush();
