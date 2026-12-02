@@ -73,3 +73,25 @@ Ready (or Error), without sleeping in the foreground.
 ## 7. Report before pushing
 One short message: where it goes, what it changes (code / DB / env / fees), what the push will trigger, the
 test result, and any risk. Then wait for the user's go-ahead if anything above was "yes" or "unsure".
+
+## 8. Fixing an incident — the fix must not cause a second one
+A rushed fix during an outage is the most dangerous push there is. Today's giving-form outage was itself caused by
+an automatic action nobody reviewed, and the first "fix" restored a column but also dropped the Partner tables.
+When the change is a fix for something already broken:
+- **Diagnose before touching anything.** Name the root cause from evidence (error text, deploy time, DB logs), not a
+  guess. Read-only queries only until the cause is clear. Say what is still unknown.
+- **Smallest possible change.** Fix only the cause. No refactors, no "while I'm here" edits, no unrelated files.
+  Build it in a clean worktree off `origin/main`, never from a branch with other uncommitted work.
+- **Never repair data or schema by pushing a build.** No `db push`, no `--accept-data-loss`. A missing column or
+  table is repaired by a reviewed, additive SQL statement run once with the user's explicit OK, after reading what
+  exists. Show the exact statement first; prefer `ADD COLUMN IF NOT EXISTS`; never `DROP`/`TRUNCATE`/`DELETE`.
+- **No backups here (free plan):** before any write, record the current state (SELECT the rows/columns affected)
+  so it can be put back by hand.
+- **Money paths:** a fix must not create, retry or reverse a charge; reconciliation may repair state only.
+- **Test the failure first.** Reproduce it (or write the failing test), then show the fix makes it pass, and run the
+  area's tests and types.
+- **Prove it after, don't assume.** Run section 3b, then confirm the original symptom is gone with a real request
+  (e.g. `/api/health/giving` returns 200), and that the incident closed because the probe passed, not because errors
+  went quiet.
+- **Stop and ask** before any production write, schema change, or push when the fix touches more than the cause.
+- **Write down what happened:** cause, fix, and the guard added so the same class of problem can't recur.
