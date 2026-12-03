@@ -35,6 +35,7 @@ import { renewalDesignationFromSubscription } from "@/lib/subscriptions/renewalD
 import { withLedgerRow } from "@/lib/ledger/loadLedger";
 import { handleMerchantTermination } from "@/lib/onboarding/handleMerchantTermination";
 import { recordWebhookProcessingFailure } from "@/lib/monitoring/webhookHealth";
+import { getTransferSubscriptionId, recurringPaymentId } from "@/lib/finix/transferSubscriptionId";
 
 // Credentials pasted into a dashboard env editor routinely pick up a trailing
 // newline or a wrapping pair of quotes (this repo's own .env.local stores these
@@ -381,7 +382,7 @@ export async function syncFinixDataFromWebhookEvent(
         statementDescriptor: data.statement_descriptor ?? null,
         source,
         createdVia: data.created_via ?? null,
-        finixSubscriptionId: data.subscription ?? null,
+        finixSubscriptionId: getTransferSubscriptionId(data),
         tagsJson: tags,
         rawJsonRedacted: redactFinixPayload(data),
         createdAtFinix: data.created_at ? new Date(data.created_at) : occurredAt,
@@ -390,6 +391,7 @@ export async function syncFinixDataFromWebhookEvent(
       },
       update: {
         churchId: churchId ?? undefined,
+        finixSubscriptionId: getTransferSubscriptionId(data) ?? undefined,
         state: applyState ? data.state ?? undefined : undefined,
         failureCode: data.failure_code ?? undefined,
         failureMessage: data.failure_message ?? undefined,
@@ -400,11 +402,20 @@ export async function syncFinixDataFromWebhookEvent(
       },
     });
 
-    if (churchId && data.id && applyState) {
+    // A subscription only ever charges with a DEBIT. A reversal or return can carry the same tag and must
+    // never be read as a new recurring charge.
+    const chargeSubscriptionId = String(data.type || "").toUpperCase() === "DEBIT" ? getTransferSubscriptionId(data) : null;
+
+    // Moves an existing Payment to this transfer's state and runs what follows from the change.
+    const applyStateToExistingPayment = async (churchId: string) => {
       const priorPayment = await prisma.payment.findFirst({
         where: { finixTransferId: data.id },
       });
-      if (priorPayment && priorPayment.status !== (data.state || "PENDING").toUpperCase()) {
+      if (
+        priorPayment &&
+        priorPayment.status !== (data.state || "PENDING").toUpperCase() &&
+        shouldApplyTransferState(priorPayment.status, data.state ?? null)
+      ) {
         const newStatus = (data.state || "PENDING").toUpperCase();
         await prisma.payment.updateMany({
           where: { finixTransferId: data.id },
@@ -460,6 +471,10 @@ export async function syncFinixDataFromWebhookEvent(
           }
         }
       }
+    };
+
+    if (churchId && data.id && applyState) {
+      await applyStateToExistingPayment(churchId);
     }
 
     // Invoice payments (source === "wgc_invoice_payment") settle on their
@@ -506,9 +521,10 @@ export async function syncFinixDataFromWebhookEvent(
 
     if (
       churchId &&
-      data.subscription &&
+      chargeSubscriptionId &&
       (data.state || "").toUpperCase() === "FAILED" &&
-      (priorTransfer?.state || "").toUpperCase() !== "FAILED"
+      (priorTransfer?.state || "").toUpperCase() !== "FAILED" &&
+      (await prisma.finixSubscription.findUnique({ where: { finixSubscriptionId: chargeSubscriptionId }, select: { churchId: true } }))
     ) {
       const { notifyEvent } = await import("@/lib/settings/notificationDispatch");
       await notifyEvent({
@@ -527,37 +543,44 @@ export async function syncFinixDataFromWebhookEvent(
     // handled by their own blocks below, not here).
     const isPrimaryDonationTransfer = data.subtype !== "REVERSAL" && !String(data.subtype || data.type || "").toUpperCase().includes("RETURN");
     if (isPrimaryDonationTransfer) {
-      if (data.subscription && churchId) {
-        try {
-          const existingPayment = await prisma.payment.findFirst({
-            where: { finixTransferId: data.id },
+      if (chargeSubscriptionId && churchId) {
+        // Not wrapped in a catch-all: if the Payment cannot be read or written, the sync must fail so the
+        // webhook is retried and then replayed by the reconcile cron, rather than losing the donation record.
+        const existingPayment = await prisma.payment.findFirst({
+          where: { finixTransferId: data.id },
+        });
+        if (!existingPayment) {
+          const sub = await prisma.finixSubscription.findUnique({
+            where: { finixSubscriptionId: chargeSubscriptionId },
           });
-          if (!existingPayment) {
-            const sub = await prisma.finixSubscription.findUnique({
-              where: { finixSubscriptionId: data.subscription },
+          if (sub) {
+            const instrument = await prisma.finixPaymentInstrumentSnapshot.findUnique({
+              where: { finixPaymentInstrumentId: data.source || "" },
             });
-            if (sub) {
-              const instrument = await prisma.finixPaymentInstrumentSnapshot.findUnique({
-                where: { finixPaymentInstrumentId: data.source || "" },
-              });
-              const donationAmountCents = sub.donationAmountCents ?? data.amount ?? 0;
-              const donorCoversFee = sub.donorCoversFee ?? false;
-              const feeRes = calculateWgcFeeAmounts({
-                donationAmountCents,
-                paymentMethod: (instrument?.paymentMethodType === "bank" || data.payment_type === "bank_account") ? "ACH" : "CARD",
-                cardBrand: instrument?.cardBrand || data.card?.brand || null,
-                donorCoversFee,
-              });
-              
-              const feeCoveredCents = feeRes.supplementalFeeCents;
-              const percentageBps = feeRes.percentageBasisPoints;
-              const fixedFeeCents = feeRes.fixedFeeCents;
-              const cardBrandStr = feeRes.normalizedCardBrand;
-              const merchantExpectedNetCents = (donationAmountCents + feeCoveredCents) - feeRes.expectedFeeCents;
+            const donationAmountCents = sub.donationAmountCents ?? data.amount ?? 0;
+            const donorCoversFee = sub.donorCoversFee ?? false;
+            const feeRes = calculateWgcFeeAmounts({
+              donationAmountCents,
+              paymentMethod: (instrument?.paymentMethodType === "bank" || data.payment_type === "bank_account") ? "ACH" : "CARD",
+              cardBrand: instrument?.cardBrand || data.card?.brand || null,
+              donorCoversFee,
+            });
+            
+            const feeCoveredCents = feeRes.supplementalFeeCents;
+            const percentageBps = feeRes.percentageBasisPoints;
+            const fixedFeeCents = feeRes.fixedFeeCents;
+            const cardBrandStr = feeRes.normalizedCardBrand;
+            const merchantExpectedNetCents = (donationAmountCents + feeCoveredCents) - feeRes.expectedFeeCents;
 
-              const donorId = sub.donorId || instrument?.donorId || null;
-              const newRecurringPayment = await prisma.payment.create({
+            const donorId = sub.donorId || instrument?.donorId || null;
+            // A stale event must not give a new row an older state than the transfer already reached.
+            const chargeState = applyState ? data.state : priorTransfer?.state;
+            let newRecurringPayment;
+            try {
+              newRecurringPayment = await prisma.payment.create({
                 data: {
+                  id: recurringPaymentId(data.id),
+                  createdAt: data.created_at ? new Date(data.created_at) : occurredAt,
                   churchId,
                   donorId,
                   givingLinkId: sub.givingLinkId || null,
@@ -575,7 +598,7 @@ export async function syncFinixDataFromWebhookEvent(
                   donationAmountCents,
                   feeCoveredCents,
                   paymentMethodType: (instrument?.paymentMethodType === "bank" || data.payment_type === "bank_account") ? "BANK_ACCOUNT" : "PAYMENT_CARD",
-                  status: (data.state || "PENDING").toUpperCase(),
+                  status: (chargeState || "PENDING").toUpperCase(),
                   donorCoversFee,
                   cardBrand: cardBrandStr,
                   percentageBps,
@@ -593,6 +616,13 @@ export async function syncFinixDataFromWebhookEvent(
                   ...renewalDesignationFromSubscription(sub),
                 },
               });
+            } catch (err) {
+              if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
+              // Another event for this charge created it first; only this event's state is left to apply.
+              await applyStateToExistingPayment(churchId);
+            }
+
+            if (newRecurringPayment) {
 
               // Covers the case where this recurring charge's Payment is
               // created already SUCCEEDED (rather than PENDING-then-updated,
@@ -638,14 +668,9 @@ export async function syncFinixDataFromWebhookEvent(
               }
             }
           }
-        } catch (err) {
-          // A concurrent delivery for the same transfer recorded it first:
-          // Payment.finixTransferId is unique, so this one is a no-op.
-          if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-            console.info("Subscription transfer already recorded by a concurrent delivery:", data.id);
-          } else {
-            console.error("Failed to auto-create Payment record for subscription transfer:", err);
-          }
+        } else if (applyState) {
+          // Created by a concurrent event after the status step above had already looked.
+          await applyStateToExistingPayment(churchId);
         }
       }
 
@@ -654,9 +679,9 @@ export async function syncFinixDataFromWebhookEvent(
       // to looking up the subscription's own givingLinkId so every
       // recurring charge still attributes back to the link that created it.
       let attributedGivingLinkId: string | undefined = tags.givingLinkId;
-      if (!attributedGivingLinkId && data.subscription) {
+      if (!attributedGivingLinkId && chargeSubscriptionId) {
         const subscription = await prisma.finixSubscription.findUnique({
-          where: { finixSubscriptionId: data.subscription },
+          where: { finixSubscriptionId: chargeSubscriptionId },
           select: { givingLinkId: true },
         });
         attributedGivingLinkId = subscription?.givingLinkId ?? undefined;

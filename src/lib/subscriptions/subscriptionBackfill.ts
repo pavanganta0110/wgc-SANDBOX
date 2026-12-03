@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { getTransferSubscriptionId } from "@/lib/finix/transferSubscriptionId";
 
 export interface TransferAttributionBackfillResult {
   scanned: number;
@@ -15,8 +16,7 @@ export async function backfillTransferSubscriptionId(churchId: string): Promise<
   let updated = 0;
   let noRawPayload = 0;
   for (const t of transfers) {
-    const raw = t.rawJsonRedacted as any;
-    const subscriptionId = raw && typeof raw === "object" && typeof raw.subscription === "string" ? raw.subscription : null;
+    const subscriptionId = getTransferSubscriptionId(t.rawJsonRedacted);
     if (!subscriptionId) {
       noRawPayload += 1;
       continue;
