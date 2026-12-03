@@ -34,12 +34,15 @@ export function canReadFundCatalog(auth: MerchantAuthContext): boolean {
 /**
  * Funds this user may assign or record gifts against. null = unrestricted
  * (owners and admins). A FUNDRAISER only gets the funds already on giving links
- * they own, so they can never attach or record against another person's fund.
+ * they own and the funds that credit them, so they can never attach or record
+ * against another person's fund.
  */
 export async function allowedFundIdsFor(auth: MerchantAuthContext): Promise<Set<string> | null> {
   if (auth.role !== "fundraiser") return null;
   const links = await prisma.givingLink.findMany({ where: { churchId: auth.churchId, ownerUserId: auth.userId }, select: { id: true } });
-  if (links.length === 0) return new Set();
-  const rows = await prisma.givingLinkFund.findMany({ where: { givingLinkId: { in: links.map((l) => l.id) } }, select: { fundId: true } });
-  return new Set(rows.map((r) => r.fundId));
+  const [rows, credited] = await Promise.all([
+    links.length ? prisma.givingLinkFund.findMany({ where: { givingLinkId: { in: links.map((l) => l.id) } }, select: { fundId: true } }) : [],
+    prisma.fund.findMany({ where: { churchId: auth.churchId, creditedUserId: auth.userId }, select: { id: true } }),
+  ]);
+  return new Set([...rows.map((r) => r.fundId), ...credited.map((f) => f.id)]);
 }

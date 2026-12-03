@@ -9,6 +9,7 @@ import { resolveScopedUserId } from "@/lib/auth/scopes";
 import { canManageFunds } from "@/lib/giving/fundPermissions";
 import { loadFundTotals } from "@/lib/giving/fundTotals";
 import { formatCents } from "@/lib/format";
+import { prisma } from "@/lib/prisma";
 import SummaryStrip from "@/components/merchant/reporting/ui/SummaryStrip";
 import FundActions, { AddFundButton } from "@/components/merchant/FundActions";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
@@ -49,6 +50,16 @@ export default async function FundsPage({ searchParams }: { searchParams: Promis
     scopedUserId: scopedUserId ?? undefined,
   });
   const canManage = canManageFunds(auth);
+  // Who a fund can credit. Only loaded for people allowed to change it.
+  const users = canManage
+    ? await prisma.user.findMany({
+        where: { churchId: auth.churchId, disabledAt: null },
+        select: { id: true, name: true, email: true },
+        orderBy: { email: "asc" },
+      })
+    : [];
+  const teamMembers = users.map((u) => ({ id: u.id, label: u.name ? `${u.name} (${u.email})` : u.email }));
+  const memberLabels = new Map(teamMembers.map((m) => [m.id, m.label]));
 
   const grandTotal = rows.reduce((s, r) => s + r.totalCents, 0);
   const giftCount = rows.reduce((s, r) => s + r.onlineCount + r.offlineCount, 0);
@@ -78,7 +89,7 @@ export default async function FundsPage({ searchParams }: { searchParams: Promis
               </Link>
             ))}
           </nav>
-          {canManage && <AddFundButton />}
+          {canManage && <AddFundButton teamMembers={teamMembers} />}
         </div>
       </header>
 
@@ -137,6 +148,11 @@ export default async function FundsPage({ searchParams }: { searchParams: Promis
                       )}
                     </div>
                     {r.description && <p className="mt-0.5 text-xs text-slate-500">{r.description}</p>}
+                    {canManage && r.creditedUserId && (
+                      <p className="mt-0.5 text-xs text-indigo-600">
+                        {memberLabels.has(r.creditedUserId) ? `Credited to ${memberLabels.get(r.creditedUserId)}` : "Credited fundraiser is no longer active"}
+                      </p>
+                    )}
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums text-slate-700">
                     {formatCents(r.onlineCents)}
@@ -167,7 +183,7 @@ export default async function FundsPage({ searchParams }: { searchParams: Promis
                         </Link>
                       )}
                       {canManage && r.inCatalog && r.fundId && (
-                        <FundActions fundId={r.fundId} name={r.name} description={r.description} isActive={r.isActive} />
+                        <FundActions fundId={r.fundId} name={r.name} description={r.description} isActive={r.isActive} creditedUserId={r.creditedUserId} teamMembers={teamMembers} />
                       )}
                     </div>
                   </td>

@@ -1345,6 +1345,10 @@ model Fund {
   // Church-wide catalog ordering (e.g. the org's "Manage Funds" list).
   // Per-giving-link dropdown order is separate — see GivingLinkFund.displayOrder.
   displayOrder Int      @default(0)
+  // Team member who gets the fundraiser credit for gifts a donor gives to this
+  // fund through a giving link. Null = the giving link's owner, as before.
+  // Plain string FK to User.id, like Payment.attributedUserId.
+  creditedUserId String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

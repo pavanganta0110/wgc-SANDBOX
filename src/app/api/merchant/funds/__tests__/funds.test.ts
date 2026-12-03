@@ -8,6 +8,8 @@ vi.mock("@/lib/auth/requireMerchantSession", () => ({
 const mockPrisma = {
   fund: { findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), aggregate: vi.fn() },
   payment: { update: vi.fn(), findMany: vi.fn() },
+  user: { findFirst: vi.fn() },
+  auditLog: { create: vi.fn() },
 };
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
@@ -106,5 +108,40 @@ describe("PATCH /api/merchant/funds/[fundId] — archive instead of delete, and 
 
     expect(res.status).toBe(200);
     expect(mockPrisma.payment.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("credited fundraiser on a fund", () => {
+  const owner = { userId: "owner-1", churchId: "church-a", role: "owner", rawRole: "owner", email: "owner@a.com" };
+  const params = { params: Promise.resolve({ fundId: "fund-1" }) };
+
+  it("assigns an active team member of the same organization and logs the change", async () => {
+    mockAuth.mockResolvedValue(owner);
+    mockPrisma.fund.findFirst.mockResolvedValue({ id: "fund-1", churchId: "church-a", creditedUserId: null });
+    mockPrisma.user.findFirst.mockResolvedValue({ id: "staff-b" });
+    mockPrisma.fund.update.mockResolvedValue({ id: "fund-1" });
+    const { PATCH } = await loadDetailRoute();
+    const res = await PATCH(req({ creditedUserId: "staff-b" }, "PATCH"), params);
+    expect(res.status).toBe(200);
+    expect(mockPrisma.fund.update).toHaveBeenCalledWith(expect.objectContaining({ data: { creditedUserId: "staff-b" } }));
+    expect(mockPrisma.auditLog.create).toHaveBeenCalled();
+  });
+
+  it("rejects a user who is not an active member of the organization", async () => {
+    mockAuth.mockResolvedValue(owner);
+    mockPrisma.fund.findFirst.mockResolvedValue({ id: "fund-1", churchId: "church-a", creditedUserId: null });
+    mockPrisma.user.findFirst.mockResolvedValue(null);
+    const { PATCH } = await loadDetailRoute();
+    const res = await PATCH(req({ creditedUserId: "outsider" }, "PATCH"), params);
+    expect(res.status).toBe(400);
+    expect(mockPrisma.fund.update).not.toHaveBeenCalled();
+  });
+
+  it("a fundraiser cannot assign credit to themselves", async () => {
+    mockAuth.mockResolvedValue({ userId: "fund-1", churchId: "church-a", role: "fundraiser", rawRole: "fundraiser", email: "f@a.com" });
+    const { PATCH } = await loadDetailRoute();
+    const res = await PATCH(req({ creditedUserId: "fund-1" }, "PATCH"), params);
+    expect(res.status).toBe(401);
+    expect(mockPrisma.fund.update).not.toHaveBeenCalled();
   });
 });

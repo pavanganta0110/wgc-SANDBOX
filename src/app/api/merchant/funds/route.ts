@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { allowedFundIdsFor, canManageFunds, canReadFundCatalog } from "@/lib/giving/fundPermissions";
+import { findCreditableUser } from "@/lib/giving/fundCredit";
 
 /** The church's full Gift Designation catalog — active and archived. Read
  * access is shared by the "Manage Funds" admin UI and any external-donation
@@ -49,6 +50,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Fund name is required" }, { status: 400 });
   }
 
+  const creditedUserId = typeof body.creditedUserId === "string" && body.creditedUserId ? body.creditedUserId : null;
+  if (creditedUserId && !(await findCreditableUser(auth.churchId, creditedUserId))) {
+    return NextResponse.json({ error: "That team member can't be credited" }, { status: 400 });
+  }
+
   const existing = await prisma.fund.findUnique({ where: { churchId_name: { churchId: auth.churchId, name } } });
   if (existing) {
     return NextResponse.json({ error: "A fund with this name already exists" }, { status: 409 });
@@ -61,6 +67,7 @@ export async function POST(req: Request) {
       churchId: auth.churchId,
       name,
       description: description || null,
+      creditedUserId,
       displayOrder: (maxOrder._max.displayOrder ?? 0) + 1,
     },
   });

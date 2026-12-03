@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { canManageFunds } from "@/lib/giving/fundPermissions";
+import { findCreditableUser } from "@/lib/giving/fundCredit";
+import { createAuditLog } from "@/lib/audit";
 
 /**
  * Edit a fund's name/description, reorder it (displayOrder), or archive/
@@ -33,7 +35,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ fundId
   }
 
   const body = await req.json().catch(() => ({}));
-  const data: { name?: string; description?: string | null; isActive?: boolean; displayOrder?: number } = {};
+  const data: { name?: string; description?: string | null; isActive?: boolean; displayOrder?: number; creditedUserId?: string | null } = {};
 
   if (body.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -47,6 +49,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ fundId
   if (body.description !== undefined) {
     data.description = typeof body.description === "string" ? body.description.trim() || null : null;
   }
+  if (body.creditedUserId !== undefined) {
+    const creditedUserId = typeof body.creditedUserId === "string" && body.creditedUserId ? body.creditedUserId : null;
+    // Re-saving a fund whose fundraiser has since been disabled must still work.
+    if (creditedUserId && creditedUserId !== fund.creditedUserId && !(await findCreditableUser(auth.churchId, creditedUserId))) {
+      return NextResponse.json({ error: "That team member can't be credited" }, { status: 400 });
+    }
+    data.creditedUserId = creditedUserId;
+  }
   if (body.isActive !== undefined) {
     data.isActive = !!body.isActive;
   }
@@ -55,5 +65,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ fundId
   }
 
   const updated = await prisma.fund.update({ where: { id: fundId }, data });
+  if (data.creditedUserId !== undefined && data.creditedUserId !== (fund.creditedUserId ?? null)) {
+    await createAuditLog({
+      action: "FUND_CREDITED_USER_CHANGED",
+      actorEmail: auth.email,
+      metadata: { churchId: auth.churchId, fundId, from: fund.creditedUserId ?? null, to: data.creditedUserId },
+    });
+  }
   return NextResponse.json({ fund: updated });
 }

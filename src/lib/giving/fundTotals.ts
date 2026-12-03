@@ -15,6 +15,8 @@ export interface FundTotalsRow {
   name: string;
   description: string | null;
   isActive: boolean;
+  /** Team member credited for gifts to this fund; null when none is assigned. */
+  creditedUserId: string | null;
   /** False for a fund name found on gifts but no longer in the catalog. */
   inCatalog: boolean;
   onlineCents: number;
@@ -33,7 +35,7 @@ export async function loadFundTotals(params: {
   /**
    * Team member scope (a fundraiser, or an owner/admin viewing one person):
    * only gifts attributed to this user count, and only funds on giving links
-   * this user owns are listed, so nobody sees other people's funds or totals.
+   * this user owns, or that credit this user, are listed, so nobody sees other people's funds or totals.
    * Takes the place of donorIds (donor-based scoping leaked gifts a donor made
    * to other funds through other people's links).
    */
@@ -47,13 +49,14 @@ export async function loadFundTotals(params: {
     const linkFunds = links.length
       ? await prisma.givingLinkFund.findMany({ where: { givingLinkId: { in: links.map((l) => l.id) } }, select: { fundId: true } })
       : [];
-    ownFundIds = [...new Set(linkFunds.map((f) => f.fundId))];
+    const credited = await prisma.fund.findMany({ where: { churchId, creditedUserId: scopedUserId }, select: { id: true } });
+    ownFundIds = [...new Set([...linkFunds.map((f) => f.fundId), ...credited.map((f) => f.id)])];
   }
   const [catalog, online, offline] = await Promise.all([
     prisma.fund.findMany({
       where: { churchId, ...(ownFundIds ? { id: { in: ownFundIds } } : {}) },
       orderBy: [{ displayOrder: "asc" }, { createdAt: "asc" }],
-      select: { id: true, name: true, description: true, isActive: true },
+      select: { id: true, name: true, description: true, isActive: true, creditedUserId: true },
     }),
     prisma.payment.groupBy({
       by: ["fundId", "fundName"],
@@ -84,6 +87,7 @@ export async function loadFundTotals(params: {
       name: f.name,
       description: f.description,
       isActive: f.isActive,
+      creditedUserId: f.creditedUserId,
       inCatalog: true,
       onlineCents: 0,
       onlineCount: 0,
@@ -104,6 +108,7 @@ export async function loadFundTotals(params: {
         name: key === "none" ? "No fund" : fundName || "Unnamed fund",
         description: null,
         isActive: false,
+        creditedUserId: null,
         inCatalog: false,
         onlineCents: 0,
         onlineCount: 0,

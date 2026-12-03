@@ -15,11 +15,18 @@ async function send(url: string, method: "POST" | "PATCH", body: unknown) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Something went wrong.");
 }
 
-/** Add or rename a fund (name + optional description), in a modal. */
+export interface FundTeamMember {
+  id: string;
+  label: string;
+}
+
+/** Add or edit a fund (name, optional description, credited fundraiser), in a modal. */
 function FundForm({
   title,
   initialName = "",
   initialDescription = "",
+  initialCreditedUserId = "",
+  teamMembers,
   submitLabel,
   onSubmit,
   onClose,
@@ -27,14 +34,17 @@ function FundForm({
   title: string;
   initialName?: string;
   initialDescription?: string;
+  initialCreditedUserId?: string;
+  teamMembers: FundTeamMember[];
   submitLabel: string;
-  onSubmit: (name: string, description: string) => Promise<void>;
+  onSubmit: (name: string, description: string, creditedUserId: string | null) => Promise<void>;
   onClose: () => void;
 }) {
   const pw = usePaymentWording();
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
+  const [creditedUserId, setCreditedUserId] = useState(initialCreditedUserId);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -46,7 +56,7 @@ function FundForm({
     if (!name.trim()) return;
     setSaving(true);
     try {
-      await onSubmit(name.trim(), description.trim());
+      await onSubmit(name.trim(), description.trim(), creditedUserId || null);
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something went wrong.");
@@ -77,6 +87,23 @@ function FundForm({
           Description <span className="font-normal text-slate-400">{pw("(optional, shown to donors)")}</span>
           <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} className={`${input} mt-1`} />
         </label>
+        <label className="block text-xs font-semibold text-slate-600">
+          Credited fundraiser <span className="font-normal text-slate-400">(optional)</span>
+          <select value={creditedUserId} onChange={(e) => setCreditedUserId(e.target.value)} className={`${input} mt-1`}>
+            <option value="">The giving link&apos;s owner</option>
+            {teamMembers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+            {initialCreditedUserId && !teamMembers.some((m) => m.id === initialCreditedUserId) && (
+              <option value={initialCreditedUserId}>Former team member (not credited)</option>
+            )}
+          </select>
+          <span className="mt-1 block font-normal text-slate-500">
+            {pw("Gifts to this fund through a giving link are credited to this person. Earlier gifts and existing recurring gifts keep their current credit.")}
+          </span>
+        </label>
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             Cancel
@@ -95,7 +122,7 @@ function FundForm({
   );
 }
 
-export function AddFundButton() {
+export function AddFundButton({ teamMembers }: { teamMembers: FundTeamMember[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
@@ -111,10 +138,11 @@ export function AddFundButton() {
       {open && (
         <FundForm
           title="Add a fund"
+          teamMembers={teamMembers}
           submitLabel="Add fund"
           onClose={() => setOpen(false)}
-          onSubmit={async (name, description) => {
-            await send("/api/merchant/funds", "POST", { name, description });
+          onSubmit={async (name, description, creditedUserId) => {
+            await send("/api/merchant/funds", "POST", { name, description, creditedUserId });
             toast.success("Fund added.");
             router.refresh();
           }}
@@ -129,11 +157,15 @@ export default function FundActions({
   name,
   description,
   isActive,
+  creditedUserId,
+  teamMembers,
 }: {
   fundId: string;
   name: string;
   description: string | null;
   isActive: boolean;
+  creditedUserId: string | null;
+  teamMembers: FundTeamMember[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -165,7 +197,7 @@ export default function FundActions({
   return (
     <>
       {confirmDialog}
-      <button type="button" onClick={() => setEditing(true)} className={`${btn} text-slate-600 hover:bg-slate-100`} aria-label={`Rename ${name}`}>
+      <button type="button" onClick={() => setEditing(true)} className={`${btn} text-slate-600 hover:bg-slate-100`} aria-label={`Edit ${name}`}>
         <Pencil className="h-3.5 w-3.5" aria-hidden />
       </button>
       {isActive ? (
@@ -183,10 +215,12 @@ export default function FundActions({
           title="Edit fund"
           initialName={name}
           initialDescription={description ?? ""}
+          initialCreditedUserId={creditedUserId ?? ""}
+          teamMembers={teamMembers}
           submitLabel="Save"
           onClose={() => setEditing(false)}
-          onSubmit={async (newName, newDescription) => {
-            await send(`/api/merchant/funds/${fundId}`, "PATCH", { name: newName, description: newDescription });
+          onSubmit={async (newName, newDescription, newCreditedUserId) => {
+            await send(`/api/merchant/funds/${fundId}`, "PATCH", { name: newName, description: newDescription, creditedUserId: newCreditedUserId });
             toast.success("Fund updated.");
             router.refresh();
           }}

@@ -17,6 +17,7 @@ import { isGivingLinkUsable } from "@/lib/givingLinks/status";
 import { parseDonorFieldSettings, parseAllowedPaymentMethods, parseAllowedFrequencies, CUSTOM_QUESTION_DEFAULT_LABEL, CUSTOM_ANSWER_MAX } from "@/lib/givingLinks/types";
 import { toSafeErrorResponse, toSafePaymentErrorResponse } from "@/lib/utils/errorNormalizer";
 import { resolvePaymentAttributionFromGivingLink } from "@/lib/auth/attributionSnapshot";
+import { resolveFundCreditedUserId } from "@/lib/giving/fundCredit";
 import { resolveDonorSelectedFund, FundAssignmentError } from "@/lib/giving/fundAssignment";
 import { resolveStudentSelection, StudentSelectionError, type StudentSelection } from "@/lib/students/selection";
 import { resolveOrCreateDonor } from "@/lib/donors/resolveOrCreateDonor";
@@ -183,6 +184,10 @@ async function handleDonate(req: Request, slug: string) {
       }
       throw err;
     }
+
+    // Who gets the fundraiser credit: the chosen fund's fundraiser, else the
+    // link's owner. Resolved here, before any charge, and snapshotted below.
+    const attributedUserId = await resolveFundCreditedUserId(church.id, resolvedFund.fundId, resolvePaymentAttributionFromGivingLink(link, church.id));
 
     // Student Giving: "who is this gift for?" — validated server-side
     // against this link's church (and fixed by the link for a per-student
@@ -809,11 +814,11 @@ async function handleDonate(req: Request, slug: string) {
           donorId: donorRecord.id,
           givingLinkId: link.id,
           // Team-access Checkpoint 3: snapshotted once at subscription
-          // creation from the giving link's owner — see the comment on the
+          // creation from the chosen fund's fundraiser, else the link's owner — see the comment on the
           // one-time Payment.attributedUserId above for the full rationale.
           // Every recurring charge generated from this subscription later
           // (webhooks/finix/route.ts) inherits this value directly.
-          attributedUserId: resolvePaymentAttributionFromGivingLink(link, church.id),
+          attributedUserId,
           finixMerchantId: church.finixMerchantId,
           finixBuyerIdentityId: identityId,
           finixPaymentInstrumentId: instrumentId,
@@ -974,7 +979,7 @@ async function handleDonate(req: Request, slug: string) {
         // this is guaranteed same-church by construction. Stays null when
         // the link has no owner — never substituted with the church's
         // primary owner.
-        attributedUserId: resolvePaymentAttributionFromGivingLink(link, church.id),
+        attributedUserId,
         finixTransferId: transfer.id,
         finixBuyerIdentityId: identityId,
         finixPaymentInstrumentId: instrumentId,
