@@ -45,7 +45,7 @@ export default function FeesPage() {
                   <CreditCard className="w-6 h-6" />
                 </div>
                 <h3 className="text-xl font-bold text-wgc-navy-900 mb-2">Card Donations</h3>
-                <p className="text-3xl font-black text-wgc-navy-900 tracking-tight mb-2">up to 2.3%<span className="text-lg text-slate-400 font-medium ml-1">+ $0.25</span></p>
+                <p className="text-3xl font-black text-wgc-navy-900 tracking-tight mb-2">2.3%<span className="text-lg text-slate-400 font-medium ml-1">+ $0.25</span></p>
                 <p className="text-sm text-slate-500">per transaction</p>
                 <p className="text-[11px] text-slate-400 mt-3 border-t border-slate-200/50 pt-2 font-medium">American Express (AMEX) cards are processed at 3.5% + $0.25</p>
               </div>

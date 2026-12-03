@@ -27,7 +27,7 @@ const FAQ_SCHEMA = {
       "name": "What's the most cost-effective church and 501(c) organization payment processor in Kansas City?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "WGC is the most cost-effective church and 501(c) organization payment processor in Kansas City with a flat 25¢ ACH rate and capped card processing fees at 2.3% + 25¢. By avoiding standard percentage-based ACH markups, local ministries and nonprofits in the KC metro save thousands annually."
+        "text": "WGC is the most cost-effective church and 501(c) organization payment processor in Kansas City with a flat 25¢ ACH rate and card processing fees of 2.3% + 25¢. By avoiding standard percentage-based ACH markups, local ministries and nonprofits in the KC metro save thousands annually."
       }
     },
     {
@@ -43,7 +43,7 @@ const FAQ_SCHEMA = {
       "name": "How much does nonprofit and 501(c) organization payment processing cost?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Nonprofit and other 501(c) organization payment processing with WGC costs a maximum of 2.3% + 25¢ per card transaction, 25¢ per ACH transaction, and a simple $10 monthly platform fee per organization. We prioritize transparency over hidden fees."
+        "text": "Nonprofit and other 501(c) organization payment processing with WGC costs 2.3% + 25¢ per card transaction, 25¢ per ACH transaction, and a simple $10 monthly platform fee per organization. We prioritize transparency over hidden fees."
       }
     },
     {

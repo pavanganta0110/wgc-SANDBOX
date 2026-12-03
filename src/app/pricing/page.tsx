@@ -149,7 +149,7 @@ export default function PricingPage() {
                     <span className="text-6xl font-bold text-wgc-navy-950 tracking-tighter">2.3%</span>
                     <span className="text-2xl font-bold text-wgc-navy-400">+ $0.25</span>
                   </div>
-                  <p className="text-[11px] font-bold text-wgc-navy-400 mb-10 uppercase tracking-widest">Per transaction, capped</p>
+                  <p className="text-[11px] font-bold text-wgc-navy-400 mb-10 uppercase tracking-widest">Per transaction</p>
                   <div className="w-12 h-1 bg-wgc-gold-500 rounded-full group-hover:w-full transition-all duration-700"></div>
                 </div>
 
@@ -227,8 +227,8 @@ export default function PricingPage() {
                       <CheckCircle2 className="w-6 h-6 text-wgc-gold-600" />
                     </div>
                     <div>
-                      <h4 className="text-lg font-bold text-wgc-navy-900 mb-2">Capped card processing rates</h4>
-                      <p className="text-[15px] font-medium text-wgc-navy-500 leading-relaxed opacity-80">We cap our card fees so larger gifts to your organization aren&apos;t drained by standard retail margins.</p>
+                      <h4 className="text-lg font-bold text-wgc-navy-900 mb-2">Clear card processing rates</h4>
+                      <p className="text-[15px] font-medium text-wgc-navy-500 leading-relaxed opacity-80">A published card rate of 2.3% + $0.25, so you know what each gift costs.</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-6">

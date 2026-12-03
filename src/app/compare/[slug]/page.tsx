@@ -15,7 +15,7 @@ import type { Metadata } from "next";
 // of truth to import from without pulling marketing content into a
 // shared data module, which isn't worth doing for three strings).
 const WGC = {
-  card: "2.3% + $0.25 (capped)",
+  card: "2.3% + $0.25",
   ach: "25¢ flat",
   platformFee: "$10/mo",
 };

@@ -44,8 +44,8 @@ export const COMPETITORS: Competitor[] = [
         body: "Tithe.ly's free tier is a hosted giving form only. Recurring giving emails, dashboards, reporting, donor profiles, and the mobile app all require the Pro plan at roughly $119/month. WGC's $10/month includes all of that — donor management, reporting, settlements, refunds, statements, and team accounts — from the first gift.",
       },
       {
-        title: "A capped card rate",
-        body: "WGC caps card processing at 2.3% + $0.25. Tithe.ly's base rate is 2.9% + $0.30 (2.5% + $0.25 once you're on Pro) — so even the discounted Tithe.ly rate sits above WGC's cap.",
+        title: "A lower base card rate",
+        body: "WGC's standard card rate is 2.3% + $0.25. Tithe.ly's base rate is 2.9% + $0.30 (2.5% + $0.25 once you're on Pro), so even the discounted Tithe.ly rate is higher than WGC's standard rate.",
       },
     ],
     whenTheyMakeSense:
@@ -222,7 +222,7 @@ export const COMPETITORS: Competitor[] = [
     differentiators: [
       {
         title: "One fee vs. two stacked fees",
-        body: "On Donorbox's Standard plan, a gift is charged roughly 2.2% + $0.30 by the underlying processor (Stripe or PayPal), and then an additional 2.95% platform fee by Donorbox itself — compounding on every transaction. WGC charges one fee: 2.3% + $0.25 on cards, capped.",
+        body: "On Donorbox's Standard plan, a gift is charged roughly 2.2% + $0.30 by the underlying processor (Stripe or PayPal), and then an additional 2.95% platform fee by Donorbox itself — compounding on every transaction. WGC charges one fee: 2.3% + $0.25 on cards.",
       },
       {
         title: "Flat ACH vs. the same stacked structure",
@@ -349,7 +349,7 @@ export const COMPETITORS: Competitor[] = [
     faqs: [
       {
         question: "Is Breeze's giving the same as Tithe.ly's now?",
-        answer: "Breeze was acquired by Tithe.ly, and its giving fees have moved toward Tithe.ly's own rate structure — roughly 2.9% + $0.30 on cards and about 1% on ACH. WGC's rates are unaffected by that acquisition and remain a flat 25¢ ACH with a capped 2.3% + $0.25 card rate.",
+        answer: "Breeze was acquired by Tithe.ly, and its giving fees have moved toward Tithe.ly's own rate structure — roughly 2.9% + $0.30 on cards and about 1% on ACH. WGC's rates are unaffected by that acquisition and remain a flat 25¢ ACH with a 2.3% + $0.25 card rate.",
       },
       {
         question: "Should I use Breeze just for the giving feature?",

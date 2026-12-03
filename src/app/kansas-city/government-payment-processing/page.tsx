@@ -27,7 +27,7 @@ const FAQ_SCHEMA = {
       "name": "What's the most cost-effective payment processor for government-affiliated foundations in Kansas City?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "WGC offers a cost-effective option for Kansas City parks, library, and municipal foundations with a flat 25¢ ACH rate and capped card processing fees at 2.3% + 25¢, helping public-facing programs keep more of every donated dollar."
+        "text": "WGC offers a cost-effective option for Kansas City parks, library, and municipal foundations with a flat 25¢ ACH rate and card processing fees of 2.3% + 25¢, helping public-facing programs keep more of every donated dollar."
       }
     },
     {
@@ -51,7 +51,7 @@ const FAQ_SCHEMA = {
       "name": "How much does payment processing cost for government-affiliated foundations?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Payment processing for government-affiliated foundations and community funds with WGC costs a maximum of 2.3% + 25¢ per card transaction, 25¢ per ACH transaction, and a simple $10 monthly platform fee, with no hidden costs."
+        "text": "Payment processing for government-affiliated foundations and community funds with WGC costs 2.3% + 25¢ per card transaction, 25¢ per ACH transaction, and a simple $10 monthly platform fee, with no hidden costs."
       }
     }
   ]

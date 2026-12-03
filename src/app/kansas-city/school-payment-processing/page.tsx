@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: {
     images: [{ url: "/og/kansas-city.png", width: 1200, height: 630 }],
     title: "School Fundraising & Tuition Payment Processing in Kansas City, MO | WGC",
-    description: "Secure, low-cost school fundraising and tuition-assistance payment processing in Kansas City, MO with a flat 25¢ ACH rate and capped card fees.",
+    description: "Secure, low-cost school fundraising and tuition-assistance payment processing in Kansas City, MO with a flat 25¢ ACH rate and published card rates.",
     url: "https://www.wgcpayments.com/kansas-city/school-payment-processing",
   },
 };
@@ -27,7 +27,7 @@ const FAQ_SCHEMA = {
       "name": "What's the most cost-effective school fundraising payment processor in Kansas City?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "WGC is a cost-effective payment processor for Kansas City schools and school foundations with a flat 25¢ ACH rate and capped card processing fees at 2.3% + 25¢. Avoiding standard percentage-based ACH markups helps local schools, PTAs, and booster clubs keep more of every fundraising dollar."
+        "text": "WGC is a cost-effective payment processor for Kansas City schools and school foundations with a flat 25¢ ACH rate and card processing fees of 2.3% + 25¢. Avoiding standard percentage-based ACH markups helps local schools, PTAs, and booster clubs keep more of every fundraising dollar."
       }
     },
     {
@@ -43,7 +43,7 @@ const FAQ_SCHEMA = {
       "name": "How much does school fundraising payment processing cost?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "School fundraising payment processing with WGC costs a maximum of 2.3% + 25¢ per card transaction, 25¢ per ACH transaction, and a simple $10 monthly platform fee. There are no hidden setup fees or long-term contracts."
+        "text": "School fundraising payment processing with WGC costs 2.3% + 25¢ per card transaction, 25¢ per ACH transaction, and a simple $10 monthly platform fee. There are no hidden setup fees or long-term contracts."
       }
     },
     {
@@ -110,7 +110,7 @@ export default function KansasCitySchoolPayments() {
                 From independent and Christian schools in the KC metro to school foundations, PTA/PTO fundraising committees, and booster clubs, WGC delivers <strong>school fundraising and tuition-assistance payment processing in Kansas City, MO</strong> designed to keep more of every gift working toward your students and programs.
               </p>
               <p>
-                Whether you're running an annual fund campaign, a capital project, or a class-specific booster fundraiser, our <Link href="/pricing">transparent pricing structure</Link> means no hidden transaction fees eating into what your school raises. Flat-rate ACH and capped card processing keep costs predictable year over year.
+                Whether you're running an annual fund campaign, a capital project, or a class-specific booster fundraiser, our <Link href="/pricing">transparent pricing structure</Link> means no hidden transaction fees eating into what your school raises. Flat-rate ACH and published card rates keep costs predictable year over year.
               </p>
 
               <h2>Separate Giving Links for Every Fund</h2>

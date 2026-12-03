@@ -233,7 +233,7 @@ export default function DevelopersPage() {
                     <div className="p-8 rounded-3xl bg-wgc-off border border-wgc-navy-100 shadow-sm">
                       <h4 className="font-bold text-wgc-navy-900 mb-4 tracking-tight">Card Processing</h4>
                       <p className="text-[15px] text-wgc-navy-500 font-medium leading-relaxed tracking-tight opacity-90">
-                        Capped at 2.3% + $0.25 per transaction.
+                        2.3% + $0.25 per transaction.
                       </p>
                     </div>
                     <div className="p-8 rounded-3xl bg-wgc-off border border-wgc-navy-100 shadow-sm">

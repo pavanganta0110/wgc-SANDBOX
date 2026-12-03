@@ -82,10 +82,10 @@ const jsonLd = {
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "Is WGC just a payment processor?",
+          "name": "Is WGC just a gift processor?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. WGC is a fundraising, payments, and donor management platform for mission-driven organizations, not just a payment processor. Beyond accepting card, ACH, and digital wallet payments, WGC includes donor profiles and donation history, recurring giving, giving and campaign pages, invoicing, external and offline donation recording, reporting and donor analytics with CSV exports, settlements and payouts, refunds, year-end statements, team accounts with role-based permissions (Owner, Admin, Fundraiser, Viewer), and accounting integrations with QuickBooks and Aplos — all in one dashboard, instead of piecing together separate tools."
+            "text": "No. WGC is a fundraising, payments, and donor management platform for mission-driven organizations, not just a gift processor. Beyond accepting card, ACH, and digital wallet payments, WGC includes donor profiles and donation history, recurring giving, giving and campaign pages, invoicing, external and offline donation recording, reporting and donor analytics with CSV exports, settlements and payouts, refunds, year-end statements, team accounts with role-based permissions (Owner, Admin, Fundraiser, Viewer), and accounting integrations with QuickBooks and Aplos — all in one dashboard, instead of piecing together separate tools."
           }
         },
         {
@@ -101,7 +101,7 @@ const jsonLd = {
           "name": "How much does WGC cost for a nonprofit, church, or other organization?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "When a supporter chooses to cover the processing fee, the cost to the organization is $0. Organizations that choose to absorb the fee pay a maximum of 2.3% + 25¢ per card transaction and a flat 25¢ per ACH transaction. Every organization also pays a simple $10/month WGC platform fee, which includes full access to the dashboard and every platform feature — not just payment processing."
+            "text": "When a supporter chooses to cover the processing fee, the cost to the organization is $0. Organizations that choose to absorb the fee pay 2.3% + 25¢ per card transaction and a flat 25¢ per ACH transaction. Every organization also pays a simple $10/month WGC platform fee, which includes full access to the dashboard and every platform feature — not just payment processing."
           }
         },
         {
@@ -263,7 +263,7 @@ export default function Home() {
                 </div>
                 <h2 className="text-4xl md:text-6xl font-bold text-wgc-navy-950 mb-6 tracking-tight">Everything in one place</h2>
                 <p className="text-lg text-wgc-navy-500 max-w-2xl mx-auto leading-relaxed">
-                  No more jumping between a payment processor, a supporter spreadsheet, a recurring-giving app, and your accounting software. It&apos;s all here.
+                  No more jumping between a gift processor, a supporter spreadsheet, a recurring-giving app, and your accounting software. It&apos;s all here.
                 </p>
               </div>
             </ScrollFade>
@@ -512,7 +512,7 @@ export default function Home() {
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <ScrollFade>
               <div className="text-center mb-16">
-                <h2 className="text-3xl font-bold text-wgc-navy-950 tracking-tight mb-4">More Than a Payment Processor</h2>
+                <h2 className="text-3xl font-bold text-wgc-navy-950 tracking-tight mb-4">More Than a Gift Processor</h2>
                 <p className="text-lg text-wgc-navy-500 font-medium max-w-2xl mx-auto tracking-tight opacity-90">Why mission-driven organizations choose WGC over a giving page bolted onto a generic processor.</p>
               </div>
             </ScrollFade>
@@ -593,7 +593,7 @@ export default function Home() {
                 </div>
                 <div className="bg-wgc-off p-8 rounded-3xl border border-wgc-navy-50">
                   <h3 className="text-xl font-bold text-wgc-navy-950 mb-3">How much does WGC cost for a nonprofit, church, or other organization?</h3>
-                  <p className="text-wgc-navy-500 leading-relaxed font-medium">When a supporter chooses to cover the processing fee, the cost to the organization is $0. Organizations that choose to absorb the fee pay a maximum of 2.3% + 25¢ per card transaction and a flat 25¢ per ACH transaction. Every organization also pays a simple $10/month WGC platform fee, which includes full access to the dashboard and every platform feature — not just payment processing.</p>
+                  <p className="text-wgc-navy-500 leading-relaxed font-medium">When a supporter chooses to cover the processing fee, the cost to the organization is $0. Organizations that choose to absorb the fee pay 2.3% + 25¢ per card transaction and a flat 25¢ per ACH transaction. Every organization also pays a simple $10/month WGC platform fee, which includes full access to the dashboard and every platform feature — not just payment processing.</p>
                 </div>
                 <div className="bg-wgc-off p-8 rounded-3xl border border-wgc-navy-50">
                   <h3 className="text-xl font-bold text-wgc-navy-950 mb-3">Does WGC support team accounts and staff permissions?</h3>

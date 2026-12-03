@@ -47,7 +47,7 @@ const CATEGORIES: IntegrationCategory[] = [
     title: "Payments",
     description: "Accept every common way a supporter wants to give or pay.",
     items: [
-      { icon: CreditCard, title: "Cards", description: "All major credit and debit cards, capped processing rates.", status: "Available" },
+      { icon: CreditCard, title: "Cards", description: "All major credit and debit cards, with published processing rates.", status: "Available" },
       { icon: Banknote, title: "ACH Bank Transfer", description: "Flat 25¢ per transfer, ideal for large or recurring gifts.", status: "Available" },
       { icon: Smartphone, title: "Apple Pay", description: "One-tap digital wallet checkout on supported giving pages.", status: "Available" },
       { icon: Smartphone, title: "Google Pay", description: "One-tap digital wallet checkout on supported giving pages.", status: "Available" },

@@ -36,7 +36,7 @@ type Row = {
 const ROWS: Row[] = [
   {
     name: "WGC",
-    card: "2.3% + $0.25 (capped)",
+    card: "2.3% + $0.25",
     ach: "25¢ flat",
     platformFee: "$10/mo",
     note: "$0 to your org by default — supporters can cover the fee. Recurring charges add 0.1%.",
