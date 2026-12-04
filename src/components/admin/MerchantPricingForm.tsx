@@ -51,7 +51,7 @@ async function send(url: string, method: string, body?: unknown) {
   return json;
 }
 
-export default function MerchantPricingForm({ churchId, current, hasScheduled, earliestIncrease }: { churchId: string; current: FeeRates; hasScheduled: boolean; earliestIncrease: string }) {
+export default function MerchantPricingForm({ churchId, current, hasScheduled, earliestIncrease, noticeDays }: { churchId: string; current: FeeRates; hasScheduled: boolean; earliestIncrease: string; noticeDays: number }) {
   const router = useRouter();
   const [text, setText] = useState(() => toText(current));
   const [date, setDate] = useState("");
@@ -81,9 +81,9 @@ export default function MerchantPricingForm({ churchId, current, hasScheduled, e
     const parsed = fromText(text);
     if ("error" in parsed) return setMessage({ ok: false, text: parsed.error });
     const raised = raisedRates(current, parsed.rates);
-    if (raised.length && (!date || date < earliestIncrease)) {
+    if (noticeDays && raised.length && (!date || date < earliestIncrease)) {
       setDate(earliestIncrease);
-      setMessage({ ok: false, text: `A higher fee needs 30 days' notice, so the start date was set to ${earliestIncrease}. Review again.` });
+      setMessage({ ok: false, text: `A higher fee needs ${noticeDays} days' notice, so the start date was set to ${earliestIncrease}. Review again.` });
       return;
     }
     setMessage(null);
@@ -185,13 +185,13 @@ export default function MerchantPricingForm({ churchId, current, hasScheduled, e
             {finix.blocked && <p className="text-red-700">{finix.blocked}</p>}
             {!finix.upToDate && !finix.blocked && (
               <>
-                {finix.raises && (
+                {finix.raises && noticeDays > 0 && (
                   <label className="flex items-center gap-2">
                     <input type="checkbox" checked={noticeGiven} onChange={(e) => setNoticeGiven(e.target.checked)} />
-                    This raises the fee. The organization was given 30 days&apos; notice.
+                    This raises the fee. The organization was given {noticeDays} days&apos; notice.
                   </label>
                 )}
-                <button type="button" className={primary} disabled={busy || (finix.raises && !noticeGiven)}
+                <button type="button" className={primary} disabled={busy || (finix.raises && noticeDays > 0 && !noticeGiven)}
                   onClick={() => run(async () => { await send(`${url}/finix`, "POST", { action: "apply", confirm: true, noticeGiven, baseFeeProfileId: baseId, expected: finix.changes }); setFinix(null); router.refresh(); return "Finix updated."; })}>
                   Update Finix
                 </button>

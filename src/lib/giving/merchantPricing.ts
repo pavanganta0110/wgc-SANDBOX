@@ -6,10 +6,21 @@ import { getFeeRates } from "./merchantRates";
 /** Setting an organization's rates (WGC staff only; the callers check that). Rows are added, never edited. */
 
 // Terms §8: an organization gets 30 days' notice of a higher fee.
-export const NOTICE_DAYS = 30;
+const NOTICE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class PricingError extends Error {}
+
+/**
+ * Days of notice a higher fee needs. PRICING_NOTICE_DAYS can shorten it for
+ * testing, and only where Finix is its sandbox.
+ */
+export function noticeDays(): number {
+  const value = process.env.PRICING_NOTICE_DAYS?.trim();
+  const sandbox = process.env.NEXT_PUBLIC_FINIX_ENV !== "live" && (process.env.FINIX_BASE_URL || "https://api-sandbox.finix.com").includes("sandbox");
+  if (!value || !sandbox || !/^\d+$/.test(value)) return NOTICE_DAYS;
+  return Math.min(Number(value), NOTICE_DAYS);
+}
 
 /** A future date starts at midnight Central (06:00 UTC); no date, or today, starts now. */
 export function effectiveAtFor(date: string | null | undefined, now: Date): Date {
@@ -22,7 +33,8 @@ export function effectiveAtFor(date: string | null | undefined, now: Date): Date
 }
 
 export function earliestIncreaseDate(now: Date): string {
-  return new Date(now.getTime() + (NOTICE_DAYS + 1) * DAY_MS).toISOString().slice(0, 10);
+  const days = noticeDays();
+  return new Date(now.getTime() + (days ? days + 1 : 0) * DAY_MS).toISOString().slice(0, 10);
 }
 
 export async function saveMerchantPricing(input: {
@@ -39,8 +51,9 @@ export async function saveMerchantPricing(input: {
   const scheduled = await prisma.merchantPricing.count({ where: { churchId: input.churchId, cancelledAt: null, effectiveAt: { gt: now } } });
   if (!scheduled && RATE_FIELDS.every((f) => current[f.key] === input.rates[f.key])) throw new PricingError("Nothing changed.");
   const effectiveAt = effectiveAtFor(input.effectiveDate, now);
-  if (raisedRates(current, input.rates).length && effectiveAt.getTime() < now.getTime() + NOTICE_DAYS * DAY_MS) {
-    throw new PricingError(`A higher fee needs ${NOTICE_DAYS} days' notice. Choose a start date of ${earliestIncreaseDate(now)} or later.`);
+  const days = noticeDays();
+  if (raisedRates(current, input.rates).length && effectiveAt.getTime() < now.getTime() + days * DAY_MS) {
+    throw new PricingError(`A higher fee needs ${days} days' notice. Choose a start date of ${earliestIncreaseDate(now)} or later.`);
   }
   const [, row] = await prisma.$transaction([
     // A new save replaces whatever was still waiting to start.
@@ -93,7 +106,7 @@ export async function syncRecurringPriceToFinix(churchId: string, now: Date = ne
     const plan = await planRecurringFeeProfile({ finixMerchantId: church.finixMerchantId, rates: parsed.rates, baseFeeProfileId: row.finixBaseFeeProfileId });
     let feeProfileId = plan.sourceFeeProfileId;
     if (!plan.upToDate) {
-      const hadNotice = row.effectiveAt.getTime() - row.createdAt.getTime() >= NOTICE_DAYS * DAY_MS;
+      const hadNotice = row.effectiveAt.getTime() - row.createdAt.getTime() >= noticeDays() * DAY_MS;
       if (plan.raises && !hadNotice) {
         throw new Error("This would raise what Finix charges for recurring payments today. Use “Update Finix” below and confirm the organization had notice.");
       }
@@ -134,7 +147,7 @@ export async function updateFinixNow(input: { churchId: string; baseFeeProfileId
   // Only what the person saw and confirmed is applied.
   if (JSON.stringify(plan.changes) !== JSON.stringify(input.expected)) throw new PricingError("The rates changed since you checked. Check again.");
   if (plan.upToDate) throw new PricingError("Finix already charges this.");
-  if (plan.raises && !input.noticeGiven) throw new PricingError(`This raises what Finix charges. Confirm the organization had ${NOTICE_DAYS} days' notice.`);
+  if (plan.raises && noticeDays() && !input.noticeGiven) throw new PricingError(`This raises what Finix charges. Confirm the organization had ${noticeDays()} days' notice.`);
   const { feeProfileId } = await applyRecurringFeeProfile(plan);
   const row = await prisma.merchantPricing.findFirst({
     where: { churchId: input.churchId, cancelledAt: null, effectiveAt: { lte: now } },

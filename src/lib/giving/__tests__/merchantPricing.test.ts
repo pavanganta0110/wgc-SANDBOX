@@ -51,6 +51,15 @@ describe("saving organization rates", () => {
     expect(db.merchantPricing.create).toHaveBeenCalledTimes(1);
   });
 
+  it("lets testing switch the notice off, but never where Finix is live", async () => {
+    vi.stubEnv("PRICING_NOTICE_DAYS", "0");
+    await save({ orgCardBps: 250 });
+    expect(db.merchantPricing.create).toHaveBeenCalledTimes(1);
+    vi.stubEnv("FINIX_BASE_URL", "https://finix.live-payments-api.com");
+    await expect(save({ orgCardBps: 250 })).rejects.toThrow("30 days");
+    vi.unstubAllEnvs();
+  });
+
   it("refuses a save that changes nothing, and dates in the past", async () => {
     await expect(save({})).rejects.toThrow("Nothing changed");
     expect(() => effectiveAtFor("2026-12-02", NOW)).toThrow("past");

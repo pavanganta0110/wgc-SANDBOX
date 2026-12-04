@@ -6,7 +6,7 @@ import { formatDateTimeCDT } from "@/lib/formatDateTimeCDT";
 import MerchantPricingForm from "@/components/admin/MerchantPricingForm";
 import { DEFAULT_RATES, parseFeeRates, RATE_FIELDS } from "@/lib/giving/feeRates";
 import { getFeeRates } from "@/lib/giving/merchantRates";
-import { earliestIncreaseDate } from "@/lib/giving/merchantPricing";
+import { earliestIncreaseDate, noticeDays } from "@/lib/giving/merchantPricing";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +45,10 @@ export default async function MerchantPricingPage({ params }: { params: Promise<
         <p className="mt-1 text-sm text-gray-500">What this organization is charged today: {custom ? "its own rates" : "standard rates"}.</p>
       </div>
 
+      {noticeDays() < 30 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Testing: the notice period for a higher fee is set to {noticeDays()} days here. Live always needs 30.</p>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2">
         {(["One-time", "Monthly and other recurring"] as const).map((group) => (
           <div key={group} className="rounded-xl border border-gray-200 bg-white p-5">
@@ -66,7 +70,7 @@ export default async function MerchantPricingPage({ params }: { params: Promise<
       )}
       {inForce?.finixError && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">Finix was not updated for the current rates: {inForce.finixError}</p>}
 
-      <MerchantPricingForm key={inForce?.id ?? "standard"} churchId={churchId} current={current} hasScheduled={Boolean(scheduled)} earliestIncrease={earliestIncreaseDate(now)} />
+      <MerchantPricingForm key={inForce?.id ?? "standard"} churchId={churchId} current={current} hasScheduled={Boolean(scheduled)} earliestIncrease={earliestIncreaseDate(now)} noticeDays={noticeDays()} />
 
       <Section title="History" empty="No changes yet. This organization has always been on standard rates." rows={history.map((row) => [
         formatDateTimeCDT(row.createdAt),
