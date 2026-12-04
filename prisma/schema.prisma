@@ -7488,3 +7488,22 @@ model ScorecardRateHit {
 
   @@index([key, createdAt])
 }
+
+// One custom fee at most for each donor-covered recurring charge
+// (src/lib/subscriptions/recurringCoveredFee.ts).
+model RecurringCoveredFee {
+  id              String   @id @default(cuid())
+  finixTransferId String   @unique
+  finixMerchantId String
+  churchId        String
+  paymentId       String
+  amountCents     Int
+  // CLAIMED | CREATED | NEEDS_REVIEW
+  status          String
+  finixFeeId      String?
+  error           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status])
+}

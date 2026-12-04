@@ -265,6 +265,24 @@ export class FinixClient {
     return this.fetchApi(`/fees?linked_to=${transferId}`);
   }
 
+  // A one-off fee debited from a merchant (docs.finix.com/api/fees/createfee).
+  // Finix documents no idempotency key here, so callers must make sure it is
+  // sent once (see recurringCoveredFee.ts).
+  async createCustomFee(input: { merchant: string; amountCents: number; displayName: string; tags?: Record<string, string> }) {
+    return this.fetchApi("/fees", {
+      method: "POST",
+      body: JSON.stringify({
+        merchant: input.merchant,
+        amount: input.amountCents,
+        currency: "USD",
+        fee_type: "CUSTOM",
+        fee_subtype: "CUSTOM",
+        display_name: input.displayName,
+        tags: input.tags,
+      }),
+    });
+  }
+
   // ==========================================
   // Files and Evidence
   // ==========================================

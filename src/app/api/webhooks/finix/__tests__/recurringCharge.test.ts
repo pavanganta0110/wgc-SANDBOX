@@ -18,6 +18,8 @@ vi.mock("@/lib/integrations/planningcenter/syncTrigger", () => ({ triggerPlannin
 vi.mock("@/lib/eventRegistration/paymentOutcome", () => ({ syncEventRegistrationWithPayment: vi.fn() }));
 vi.mock("@/lib/finix/sync/syncPaymentInstruments", () => ({ syncPaymentInstrument: vi.fn() }));
 vi.mock("@/lib/finix/sync/syncFees", () => ({ syncFeesForTransfer: vi.fn() }));
+const collectCoveredFee = vi.fn();
+vi.mock("@/lib/subscriptions/recurringCoveredFee", () => ({ collectRecurringCoveredFee: (...a: unknown[]) => collectCoveredFee(...a) }));
 
 type Row = Record<string, unknown> & { id: string; status: string };
 let payments: Row[] = [];
@@ -80,6 +82,16 @@ describe("recurring charge webhooks", () => {
       payments.forEach((p) => Object.assign(p, data));
       return { count: payments.length };
     });
+  });
+
+  it("offers a recurring charge for covered-fee collection after saving it, and survives a failure there", async () => {
+    collectCoveredFee.mockImplementationOnce(async () => {
+      expect(payments).toHaveLength(1);
+      throw new Error("boom");
+    });
+    await sync(transfer());
+    expect(collectCoveredFee).toHaveBeenCalledWith("TRrecurring1234", "MUx");
+    expect(payments).toHaveLength(1);
   });
 
   it("creates the Payment from tags.subscription_id, dated when Finix charged it, and sends the receipt", async () => {

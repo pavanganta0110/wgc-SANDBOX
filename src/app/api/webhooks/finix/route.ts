@@ -32,6 +32,7 @@ import { emitEvent } from "@/lib/events/emitEvent";
 import { emitRecurringPaymentOutcomeEvent } from "@/lib/events/recurringPaymentEvents";
 import { triggerRecoveryOnPaymentFailure } from "@/lib/subscriptions/recoveryAutomation";
 import { renewalDesignationFromSubscription } from "@/lib/subscriptions/renewalDesignation";
+import { collectRecurringCoveredFee } from "@/lib/subscriptions/recurringCoveredFee";
 import { withLedgerRow } from "@/lib/ledger/loadLedger";
 import { handleMerchantTermination } from "@/lib/onboarding/handleMerchantTermination";
 import { recordWebhookProcessingFailure } from "@/lib/monitoring/webhookHealth";
@@ -671,6 +672,13 @@ export async function syncFinixDataFromWebhookEvent(
         } else if (applyState) {
           // Created by a concurrent event after the status step above had already looked.
           await applyStateToExistingPayment(churchId);
+        }
+
+        // Never fails the webhook: the donation record above matters more than this fee.
+        try {
+          await collectRecurringCoveredFee(data.id, data.merchant);
+        } catch (err) {
+          console.error("Recurring covered fee collection failed:", err);
         }
       }
 
