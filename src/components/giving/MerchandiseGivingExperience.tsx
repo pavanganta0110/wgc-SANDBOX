@@ -1,5 +1,6 @@
 "use client";
 
+import UnconfirmedPaymentNotice from "@/components/giving/UnconfirmedPaymentNotice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, ShoppingBag, Trash2 } from "lucide-react";
 import { mountFinixPaymentForm } from "@/lib/finix/tokenize";
@@ -104,7 +105,7 @@ export default function MerchandiseGivingExperience({
 
   const [submitting, setSubmitting] = useState(false);
   const [walletProcessing, setWalletProcessing] = useState<"apple_pay" | "google_pay" | null>(null);
-  const [result, setResult] = useState<{ donationAmount: number; merchandiseAmount: number; shippingAmount: number; taxAmount: number; grandTotal: number } | null>(null);
+  const [result, setResult] = useState<{ donationAmount: number; merchandiseAmount: number; shippingAmount: number; taxAmount: number; grandTotal: number; unconfirmed?: boolean; finixTransferId?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [formReady, setFormReady] = useState(false);
   const [finixForm, setFinixForm] = useState<FinixPaymentFormInstance | null>(null);
@@ -425,6 +426,10 @@ export default function MerchandiseGivingExperience({
       setWalletProcessing(null);
     }
   };
+
+  if (result?.unconfirmed) {
+    return <UnconfirmedPaymentNotice organizationName={churchName} totalCents={result.grandTotal} transferId={result.finixTransferId} />;
+  }
 
   if (result) {
     return (

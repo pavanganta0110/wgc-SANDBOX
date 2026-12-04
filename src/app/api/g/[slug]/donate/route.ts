@@ -36,6 +36,7 @@ import { finalizeEventRegistration } from "@/lib/eventRegistration/registrationS
 import { gateEventPayment, type EventPaymentContext } from "@/lib/eventRegistration/paymentGate";
 import { isEventGivingLink } from "@/lib/eventRegistration/eventGivingLink";
 import crypto from "crypto";
+import { attemptBlocksNewCharge, classifyTransferState } from "@/lib/payments/transferOutcome";
 import { getFeeRates } from "@/lib/giving/merchantRates";
 
 /**
@@ -382,7 +383,7 @@ async function handleDonate(req: Request, slug: string) {
 
     const existingAttempt = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
     if (existingAttempt) {
-      if (existingAttempt.status === "SUCCEEDED" || existingAttempt.status === "PENDING") {
+      if (attemptBlocksNewCharge(existingAttempt.status)) {
         return NextResponse.json({
           success: true,
           transferId: existingAttempt.finixTransferId,
@@ -717,7 +718,7 @@ async function handleDonate(req: Request, slug: string) {
     // the decision on a fresh read narrows (though doesn't eliminate) the
     // window where two requests could both take the "update" branch.
     const currentAttempt = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
-    if (currentAttempt && (currentAttempt.status === "SUCCEEDED" || currentAttempt.status === "PENDING")) {
+    if (currentAttempt && attemptBlocksNewCharge(currentAttempt.status)) {
       return NextResponse.json({
         success: true,
         transferId: currentAttempt.finixTransferId,
@@ -756,7 +757,7 @@ async function handleDonate(req: Request, slug: string) {
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         const raced = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
-        if (raced && (raced.status === "SUCCEEDED" || raced.status === "PENDING")) {
+        if (raced && attemptBlocksNewCharge(raced.status)) {
           return NextResponse.json({ success: true, transferId: raced.finixTransferId, state: raced.status, duplicate: true });
         }
       }
@@ -1040,7 +1041,8 @@ async function handleDonate(req: Request, slug: string) {
     if (succeeded) {
       linkUpdateData.successfulDonations = { increment: 1 };
       linkUpdateData.totalCollectedCents = { increment: totalCents };
-    } else if (claimedOneTimeLinkId) {
+    } else if (claimedOneTimeLinkId && classifyTransferState(transfer.state) !== "unconfirmed") {
+      // An unconfirmed charge (e.g. UNKNOWN) may still go through, so a one-time link stays claimed.
       linkUpdateData.status = "ACTIVE";
     }
     await prisma.givingLink.update({ where: { id: link.id }, data: linkUpdateData });

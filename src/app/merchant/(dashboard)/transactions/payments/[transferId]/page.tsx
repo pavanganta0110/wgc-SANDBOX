@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { buildFinixTransferScope } from "@/lib/auth/scopes";
 import { formatCents } from "@/lib/format";
+import { isUnresolvedTransferState } from "@/lib/payments/transferOutcome";
 import { reconcilePaymentFees } from "@/lib/payments/backfill";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
@@ -52,7 +53,7 @@ export default async function PaymentFullDetailPage({
     where: { AND: [{ finixTransferId: transferId }, transferScope] },
   });
 
-  if (transfer && transfer.state === "PENDING") {
+  if (transfer && isUnresolvedTransferState(transfer.state)) {
     try {
       const { reconcilePendingTransfer } = await import("@/lib/finix/sync/paymentReconciliation");
       const result = await reconcilePendingTransfer(transferId);

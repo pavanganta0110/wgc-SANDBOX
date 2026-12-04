@@ -72,4 +72,10 @@ describe("gateEventPayment", () => {
     attempt = { status: "SUCCEEDED", finixTransferId: "TR123" };
     expect(await gateEventPayment(params)).toEqual({ ok: false, duplicate: { transferId: "TR123", state: "SUCCEEDED" } });
   });
+
+  it("reports a retry of an UNKNOWN attempt as that attempt, so it is not charged again", async () => {
+    registration = { ...registration!, status: "CONFIRMED", paymentId: "pay1" };
+    attempt = { status: "UNKNOWN", finixTransferId: "TR123" };
+    expect(await gateEventPayment(params)).toEqual({ ok: false, duplicate: { transferId: "TR123", state: "UNKNOWN" } });
+  });
 });

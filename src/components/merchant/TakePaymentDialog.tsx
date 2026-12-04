@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { X, CheckCircle, AlertCircle, ChevronDown } from "lucide-react";
+import { X, CheckCircle, AlertCircle, ChevronDown, Clock } from "lucide-react";
 import toast from "react-hot-toast";
 import { getFraudSessionId } from "@/lib/finix/fraudSession";
 import { mountFinixPaymentForm } from "@/lib/finix/tokenize";
@@ -11,6 +11,7 @@ import { validateGoodsServicesInput, computeRecordedContributionAmountCents } fr
 import { DEFAULT_NO_GOODS_SERVICES_TEXT, DEFAULT_GOODS_SERVICES_TEMPLATE } from "@/lib/settings/acknowledgmentDefaults";
 import type { FinixPaymentFormInstance } from "@/lib/finix/fraudSession";
 import PaymentReceiptActions from "@/components/merchant/PaymentReceiptActions";
+import { classifyTransferState, UNCONFIRMED_PAYMENT_HEADING } from "@/lib/payments/transferOutcome";
 import { modeLabel } from "@/lib/settings/paymentMode";
 import { usePaymentWording } from "@/components/merchant/PaymentModeContext";
 
@@ -630,7 +631,24 @@ export default function TakePaymentDialog({
 
         {step === "result" && result && (
           <div className="px-6 py-8 text-center space-y-4">
-            {result.success ? (
+            {result.success && classifyTransferState(result.state || "PENDING") === "unconfirmed" ? (
+              <>
+                <Clock className="w-12 h-12 text-amber-500 mx-auto" />
+                <h3 className="text-lg font-bold text-slate-900">{UNCONFIRMED_PAYMENT_HEADING}</h3>
+                <p role="status" className="text-sm text-slate-600">
+                  Do not charge {name} again. The processor has not said yet whether the {formatCents(totalCents)} charge went through. Check the Payments list for its final status.
+                </p>
+                {result.transferId && (
+                  <p className="text-xs text-slate-400 font-mono">{result.transferId}</p>
+                )}
+                <button
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
+                >
+                  Close
+                </button>
+              </>
+            ) : result.success && classifyTransferState(result.state || "PENDING") !== "declined" ? (
               <>
                 <CheckCircle className="w-12 h-12 text-green-500 mx-auto" />
                 <h3 className="text-lg font-bold text-slate-900">Payment Submitted</h3>
@@ -660,7 +678,7 @@ export default function TakePaymentDialog({
               <>
                 <AlertCircle className="w-12 h-12 text-red-500 mx-auto" />
                 <h3 className="text-lg font-bold text-slate-900">Payment Failed</h3>
-                <p className="text-sm text-red-600">{result.error}</p>
+                <p className="text-sm text-red-600">{result.success ? "The payment was declined and was not charged." : result.error}</p>
                 <div className="flex gap-2 justify-center pt-2">
                   <button
                     onClick={handleRetry}

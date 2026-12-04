@@ -339,7 +339,7 @@ export default function InvoicePublicView({ token }: { token: string }) {
           <Loader2 className="w-12 h-12 mx-auto mb-3 animate-spin" style={{ color: pAccent }} />
           <h1 className="text-xl font-bold text-slate-900 mb-2">Payment Processing</h1>
           <p className="text-sm text-slate-500">
-            Your {state.result.method.replace(/_/g, " ").toLowerCase()} payment of {formatCents(state.result.totalCents)} is being confirmed. This page will update automatically.
+            Your {state.result.method.replace(/_/g, " ").toLowerCase()} payment of {formatCents(state.result.totalCents)} is being confirmed. Please do not pay again. This page will update automatically.
           </p>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
 import { redactFinixPayload } from "@/lib/finix/redact";
 import { syncFeesForTransfer } from "@/lib/finix/sync/syncFees";
+import { UNRESOLVED_TRANSFER_STATES } from "@/lib/payments/transferOutcome";
 
 /**
  * Webhooks must not be the only synchronization method for payment state —
@@ -119,7 +120,7 @@ export async function reconcilePendingTransfer(finixTransferId: string): Promise
 }
 
 /**
- * Bounded, throttled reconciliation pass for a church's pending payments —
+ * Bounded, throttled reconciliation pass for a church's unresolved (PENDING or UNKNOWN) payments —
  * called from page loads (Payments list, payment detail) rather than an
  * unbounded background sweep. Only payments old enough that "still
  * processing" is no longer the likely explanation are re-checked.
@@ -129,7 +130,7 @@ export async function reconcilePendingPayments(churchId: string, limit = 25): Pr
   const pending = await prisma.finixTransfer.findMany({
     where: {
       churchId,
-      state: "PENDING",
+      state: { in: UNRESOLVED_TRANSFER_STATES },
       finixTransferId: { not: undefined },
       createdAtFinix: { lte: cutoff },
       OR: [{ lastReconciledAt: null }, { lastReconciledAt: { lt: new Date(Date.now() - PAYMENT_RECONCILE_THROTTLE_MS) } }],

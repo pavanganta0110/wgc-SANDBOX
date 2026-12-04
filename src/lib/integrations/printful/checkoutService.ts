@@ -4,6 +4,8 @@ import { finixClient } from "@/lib/finix/client";
 import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMerchant";
 import { resolveProcessingMerchant, buildIdempotencyKey } from "@/lib/billing/paymentRouting";
 import { resolveOrCreateDonor } from "@/lib/donors/resolveOrCreateDonor";
+import { classifyTransferState } from "@/lib/payments/transferOutcome";
+import { sendWgcAdminEmail } from "@/lib/email";
 import { sendDonationReceipt } from "@/lib/giving/generateReceipt";
 import { priceCartServerSide, getShippingQuote, createMerchandiseOrder, type CartItemInput } from "./orderService";
 import { OrderSubmissionError } from "./errors";
@@ -275,10 +277,13 @@ export async function processCombinedCheckout(input: CheckoutInput) {
     throw new CheckoutValidationError(err?.message || "We couldn't complete your payment. No charge was made.");
   }
 
-  const succeeded = (transfer.state || "").toUpperCase() === "SUCCEEDED" || (transfer.state || "").toUpperCase() === "PENDING";
-  if (!succeeded) {
+  const outcome = classifyTransferState(transfer.state);
+  if (outcome === "declined") {
     throw new CheckoutValidationError("Payment was not successful. No order was created.");
   }
+  // Neither accepted nor declined (e.g. UNKNOWN): the charge may still go through. It is recorded below so the
+  // webhook and reconciliation can settle it, but no order is placed and nothing is counted as collected.
+  const unconfirmed = outcome === "unconfirmed";
 
   // Was missing entirely on this checkout path — the real Finix transfer
   // above always carried the correct grandTotal, but nothing synced a
@@ -360,7 +365,7 @@ export async function processCombinedCheckout(input: CheckoutInput) {
 
   // --- Merchandise order for the merchandise portion ONLY ---
   let merchandiseOrder = null;
-  if (pricedCart.items.length > 0) {
+  if (pricedCart.items.length > 0 && !unconfirmed) {
     try {
       merchandiseOrder = await createMerchandiseOrder({
         churchId: input.churchId,
@@ -396,8 +401,7 @@ export async function processCombinedCheckout(input: CheckoutInput) {
     where: { id: link.id },
     data: {
       totalAttempts: { increment: 1 },
-      successfulDonations: { increment: 1 },
-      totalCollectedCents: { increment: grandTotal },
+      ...(!unconfirmed && { successfulDonations: { increment: 1 }, totalCollectedCents: { increment: grandTotal } }),
       lastUsedAt: new Date(),
     },
   });
@@ -414,12 +418,28 @@ export async function processCombinedCheckout(input: CheckoutInput) {
       processingFeeAmount: feeStrategy.supplementalFeeCents,
       grandTotal,
       finixTransferId: transfer.id,
-      paymentStatus: "SUCCEEDED",
+      paymentStatus: unconfirmed ? "UNKNOWN" : "SUCCEEDED",
       paymentId,
       merchandiseOrderId: merchandiseOrder?.id ?? null,
       clientAttemptId: input.clientAttemptId,
     },
   });
+
+  if (unconfirmed && pricedCart.items.length > 0) {
+    // Nothing places this order later on its own, so a person has to.
+    const items = pricedCart.items.map((i) => `${i.quantity} x ${i.productName} (${i.variantName})`).join(", ");
+    console.error(`Merchandise checkout ${checkout.id}: transfer ${transfer.id} is unconfirmed (${transfer.state}); no order created. Items: ${items}`);
+    await sendWgcAdminEmail({
+      merchantName: church.name,
+      contactEmail: church.primaryContactEmail || "unknown",
+      finixMerchantId: resolved.merchantId,
+      newStatus: "UNCONFIRMED_MERCHANDISE_PAYMENT",
+      whatHappened: `Finix transfer ${transfer.id} came back as ${transfer.state} for merchandise checkout ${checkout.id} (${grandTotal} cents). No merchandise order was created. Items: ${items}. Customer: ${input.donor.email}.`,
+      actionNeeded: "Check the transfer's final state in Finix. If it succeeded, place the order for the customer; if it failed, nothing is owed.",
+      adminDashboardLink: `${process.env.NEXT_PUBLIC_APP_URL || "https://www.wgcpayments.com"}/admin/merchants`,
+      customSubject: `[Action Needed] Unconfirmed merchandise payment for ${church.name}`,
+    }).catch((err) => console.error("Failed to send unconfirmed merchandise payment alert:", err));
+  }
 
   return checkout;
 }

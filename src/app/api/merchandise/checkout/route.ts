@@ -73,6 +73,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
+      // True when the processor has not said whether the charge went through; the page must not offer to pay again.
+      unconfirmed: checkout.paymentStatus === "UNKNOWN",
       checkoutId: checkout.id,
       finixTransferId: checkout.finixTransferId,
       donationAmount: checkout.donationAmount,

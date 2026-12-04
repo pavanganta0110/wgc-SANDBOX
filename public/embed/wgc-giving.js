@@ -872,7 +872,26 @@
           showValidation(state, (result.data && (result.data.message || result.data.error)) || "We couldn't complete your donation. Please try again.");
           return;
         }
-        renderSuccess(state);
+        // success: true only means a transfer was created; its state says whether money moved. A recurring
+        // gift has no transfer state yet. Mirrors classifyTransferState() in src/lib/payments/transferOutcome.ts.
+        var transferState = String(result.data.state || "").toUpperCase();
+        if (result.data.recurring || transferState === "SUCCEEDED") {
+          renderSuccess(state);
+        } else if (transferState === "PENDING") {
+          renderNotice(state, "Donation Received — Processing", "Your donation is being processed. Bank transfers can take a few business days to complete.");
+        } else if (transferState === "FAILED" || transferState === "CANCELED") {
+          // A new attempt id, or the server would see the same one and Finix would refuse it as a duplicate.
+          state.clientAttemptId = generateId();
+          showValidation(state, "Your payment was declined and you have not been charged. Please try a different card or payment method.");
+          mountFinixForCurrentMethod(state);
+        } else {
+          renderNotice(
+            state,
+            "We Are Confirming Your Payment",
+            "Please do not pay again. We have not received a final answer from the payment processor yet. If you have questions, contact " +
+              state.config.organization.name + " and quote the reference " + (result.data.transferId || "unavailable") + "."
+          );
+        }
       })
       .catch(function () {
         setSubmitting(state, false);
@@ -957,6 +976,17 @@
     }
 
     return null;
+  }
+
+  /** Replaces the form with a message and no way to submit again. */
+  function renderNotice(state, heading, message) {
+    var form = q(state, '[data-role="form"]');
+    var notice = q(state, '[data-role="success"]');
+    if (form) form.hidden = true;
+    if (!notice) return;
+    notice.querySelector("h3").textContent = heading;
+    q(state, '[data-role="success-message"]').textContent = message;
+    notice.hidden = false;
   }
 
   function renderSuccess(state) {

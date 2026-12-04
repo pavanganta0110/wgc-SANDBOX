@@ -19,6 +19,7 @@ import { assertNonprofitApproved } from "@/lib/onboarding/nonprofitVerificationG
 import { resolvePaymentTerm } from "@/lib/settings/paymentMode";
 import crypto from "crypto";
 import { getFeeRates } from "@/lib/giving/merchantRates";
+import { attemptBlocksNewCharge } from "@/lib/payments/transferOutcome";
 
 export async function POST(req: Request) {
   // Team-access Checkpoint 4C: migrated off getSession() to
@@ -119,7 +120,7 @@ export async function POST(req: Request) {
 
     const existing = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
     if (existing) {
-      if (existing.status === "SUCCEEDED" || existing.status === "PENDING") {
+      if (attemptBlocksNewCharge(existing.status)) {
         return NextResponse.json({
           success: true,
           transferId: existing.finixTransferId,

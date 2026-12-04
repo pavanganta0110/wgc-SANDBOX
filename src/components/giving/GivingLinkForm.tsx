@@ -8,6 +8,8 @@ import { getFraudSessionId } from "@/lib/finix/fraudSession";
 import { mountFinixPaymentForm } from "@/lib/finix/tokenize";
 import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
 import { formatCents } from "@/lib/format";
+import { resultForDonateTransfer } from "@/components/giving/donateResult";
+import UnconfirmedPaymentNotice from "@/components/giving/UnconfirmedPaymentNotice";
 import type { FinixPaymentFormInstance } from "@/lib/finix/fraudSession";
 import type { DonorFieldSettings, FrequencyKey, PaymentMethodKey, BrandingModeSettings } from "@/lib/givingLinks/types";
 import { resolveThankYouVideoEmbed, CUSTOM_QUESTION_DEFAULT_LABEL, CUSTOM_ANSWER_MAX } from "@/lib/givingLinks/types";
@@ -70,6 +72,7 @@ export type ResultState =
   | { step: "processing" }
   | { step: "success"; totalCents: number; feeCoveredCents: number; donationAmountCents: number; transferId?: string; recurring?: boolean; frequency?: string }
   | { step: "pending"; totalCents: number; transferId?: string }
+  | { step: "confirming"; totalCents: number; transferId?: string }
   | { step: "failed"; error: string };
 
 export default function GivingLinkForm({
@@ -567,32 +570,15 @@ export default function GivingLinkForm({
       }
 
       setWalletProcessing(null);
-      // /donate returns `success: true` for any transfer it managed to create,
-      // including one Finix immediately declined — `state` is the only field
-      // that says whether money actually moved. This previously treated every
-      // non-PENDING state as success, so a FAILED wallet transfer (e.g. a
-      // closed card account) showed the donor a completed-donation screen for
-      // a gift the church never received. Only SUCCEEDED is success; PENDING
-      // keeps its ACH-style processing screen; everything else is a failure.
-      const state = (data.state || "").toUpperCase();
-      if (state === "PENDING") {
-        setResult({ step: "pending", totalCents: data.totalCents, transferId: data.transferId });
-      } else if (state === "SUCCEEDED") {
-        setResult({
-          step: "success",
-          totalCents: data.totalCents,
-          feeCoveredCents: data.feeCoveredCents,
-          donationAmountCents: data.donationAmountCents,
-          transferId: data.transferId,
-        });
-      } else {
-        walletLog(`${method}: transfer did not succeed`, { state, transferId: data.transferId });
-        setResult({
-          step: "failed",
-          error: "Your payment was declined and you have not been charged. Please try a different card or payment method.",
-        });
-        return { success: false };
+      // Only FAILED/CANCELED is a decline. An unconfirmed result (e.g. UNKNOWN)
+      // may still be charged, so it also counts as success for the wallet
+      // sheet, whose failure state invites another go.
+      const next = resultForDonateTransfer(data, "Your payment was declined and you have not been charged. Please try a different card or payment method.");
+      setResult(next);
+      if (next.step === "failed" || next.step === "confirming") {
+        walletLog(`${method}: transfer did not complete`, { state: data.state, transferId: data.transferId });
       }
+      if (next.step === "failed") return { success: false };
       return { success: true };
     } catch (err) {
       // Previously a bare `catch {}` — swallowed the real error (e.g. a
@@ -1095,31 +1081,9 @@ export default function GivingLinkForm({
             return;
           }
 
-          // Same rule as the wallet path: /donate returns success: true for
-          // any transfer it managed to create, including one Finix declined
-          // outright, so `state` is the only field that says whether money
-          // actually moved. Treating every non-PENDING state as success showed
-          // the donor a completed-donation screen for a declined card.
-          // PENDING is the normal ACH/bank case and keeps its processing
-          // screen; only SUCCEEDED is a completed gift.
-          const state = (data.state || "").toUpperCase();
+          // Same rule as the wallet path: the transfer's state decides the screen.
           setSubmitting(false);
-          if (state === "PENDING") {
-            setResult({ step: "pending", totalCents: data.totalCents, transferId: data.transferId });
-          } else if (state === "SUCCEEDED") {
-            setResult({
-              step: "success",
-              totalCents: data.totalCents,
-              feeCoveredCents: data.feeCoveredCents,
-              donationAmountCents: data.donationAmountCents,
-              transferId: data.transferId,
-            });
-          } else {
-            setResult({
-              step: "failed",
-              error: "Your payment was declined and you have not been charged. Please check your details or try a different payment method.",
-            });
-          }
+          setResult(resultForDonateTransfer(data, "Your payment was declined and you have not been charged. Please check your details or try a different payment method."));
         } catch {
           setSubmitting(false);
           setResult({ step: "failed", error: w("Something went wrong submitting your gift. Please try again.") });
@@ -1209,6 +1173,10 @@ export default function GivingLinkForm({
         {result.transferId && <p className="text-xs text-slate-300 font-mono">{result.transferId}</p>}
       </div>
     );
+  }
+
+  if (result.step === "confirming") {
+    return <UnconfirmedPaymentNotice organizationName={churchName} headingColor={light.headingColor} bodyTextColor={light.bodyTextColor} totalCents={result.totalCents} transferId={result.transferId} />;
   }
 
   if (result.step === "failed") {

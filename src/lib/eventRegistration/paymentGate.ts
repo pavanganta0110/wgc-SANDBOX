@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { computeBenefitValueCents } from "@/lib/eventRegistration/pricing";
+import { attemptBlocksNewCharge } from "@/lib/payments/transferOutcome";
 
 /**
  * The checks the shared donate route runs when a payment claims to pay for
@@ -44,7 +45,7 @@ export async function gateEventPayment(params: {
     // went through must read as the original success, not as an
     // "already completed" failure.
     const prior = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId: params.clientAttemptId } });
-    if (prior && (prior.status === "SUCCEEDED" || prior.status === "PENDING")) {
+    if (prior && attemptBlocksNewCharge(prior.status)) {
       return { ok: false, duplicate: { transferId: prior.finixTransferId ?? null, state: prior.status } };
     }
     return { ok: false, status: 409, message: "This registration has already been completed.", retryable: false };

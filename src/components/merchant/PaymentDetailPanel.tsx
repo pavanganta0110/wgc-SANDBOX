@@ -3,6 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { platformFeeCents } from "@/lib/payments/platformFee";
 import { formatCents } from "@/lib/format";
+import { isUnresolvedTransferState } from "@/lib/payments/transferOutcome";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import ClosePanelButton from "@/components/merchant/ClosePanelButton";
 import {
@@ -42,7 +43,7 @@ export default async function PaymentDetailPanel({
   // signal a merchant cares about its current status right now, so a
   // PENDING payment gets reconciled directly against Finix here too, not
   // just on the list page.
-  if (transfer && transfer.state === "PENDING") {
+  if (transfer && isUnresolvedTransferState(transfer.state)) {
     try {
       const { reconcilePendingTransfer } = await import("@/lib/finix/sync/paymentReconciliation");
       const result = await reconcilePendingTransfer(transferId);
