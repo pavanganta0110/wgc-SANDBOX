@@ -51,7 +51,7 @@ interface EmbedConfig {
       borderColor: string;
     };
   };
-  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
 }
 
 // On production, generated embed code must point at the canonical

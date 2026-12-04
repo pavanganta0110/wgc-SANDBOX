@@ -2,7 +2,8 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { formatCents } from "@/lib/format";
-import { calculateWgcFeeAmounts, WGC_PRICING } from "@/lib/giving/feeCalculator";
+import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 
 export default async function FeesSettingsPage() {
@@ -11,9 +12,10 @@ export default async function FeesSettingsPage() {
   const churchId = session!.churchId!;
   const pricing = await prisma.churchPricing.findUnique({ where: { churchId } });
 
-  const cardPct = (WGC_PRICING.organizationPaid.nonAmexCardBasisPoints / 100);
-  const cardFixed = WGC_PRICING.organizationPaid.cardFixedFeeCents;
-  const achFixed = WGC_PRICING.organizationPaid.achFixedFeeCents;
+  const rates = await getFeeRates(churchId);
+  const cardPct = rates.orgCardBps / 100;
+  const cardFixed = rates.orgCardFixedCents;
+  const achFixed = rates.orgAchFixedCents;
 
   const exampleDonationCents = 10000;
   
@@ -22,6 +24,7 @@ export default async function FeesSettingsPage() {
     paymentMethod: "CARD",
     cardBrand: null,
     donorCoversFee: true,
+    rates,
   });
 
   const totalCents = feeResult.amountToChargeCents;
@@ -36,7 +39,7 @@ export default async function FeesSettingsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="p-4 rounded-xl border border-slate-100">
-          <p className="text-xs text-slate-500 mb-1">Card Percentage Fee</p>
+          <p className="text-xs text-slate-500 mb-1">Card Percentage Fee (one-time)</p>
           <p className="text-lg font-bold text-slate-900">{cardPct}%</p>
         </div>
         <div className="p-4 rounded-xl border border-slate-100">
@@ -52,6 +55,11 @@ export default async function FeesSettingsPage() {
           <p className="text-lg font-bold text-slate-900">{pricing?.pricingPlanName || "Standard"}</p>
         </div>
       </div>
+
+      <p className="text-xs text-slate-500 mb-6">
+        Monthly card gifts: {rates.recurringCardBps / 100}% + {formatCents(rates.recurringCardFixedCents)}. American Express one-time gifts: {rates.orgAmexBps / 100}% + {formatCents(cardFixed)}.
+        {rates.orgMastercardBps !== rates.orgCardBps && <> Mastercard one-time gifts: {rates.orgMastercardBps / 100}% + {formatCents(cardFixed)}.</>}
+      </p>
 
       <div className="p-4 rounded-xl bg-slate-50 mb-6">
         <p className="text-xs font-semibold text-slate-500 mb-3">Example Calculation (Estimate)</p>

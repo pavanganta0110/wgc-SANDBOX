@@ -34,7 +34,7 @@ export default function TakePaymentDialog({
 }: {
   finixMerchantId: string;
   churchName: string;
-  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
   onClose: () => void;
   /** Opened from a student's page: that student is pre-selected. */
   initialStudent?: { id: string; name: string } | null;
@@ -139,6 +139,7 @@ export default function TakePaymentDialog({
     paymentMethod: paymentMethod === "bank" ? "ACH" : "CARD",
     cardBrand: null,
     donorCoversFee: coverFees,
+    rates: pricing.rates,
   });
   
   const totalCents = coverFees ? feeResult.amountToChargeCents : (amountCents || 0);

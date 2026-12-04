@@ -6,6 +6,7 @@ import GivingLinkBuilderForm from "@/components/merchant/GivingLinkBuilderForm";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 export default async function CreateGivingLinkPage() {
   const { pw } = await getPaymentWording();
@@ -44,7 +45,7 @@ export default async function CreateGivingLinkPage() {
         pricing={{
           cardPercentageFee: pricing?.cardPercentageFee ?? null,
           cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
-          achFixedFeeCents: pricing?.achFixedFeeCents ?? null,
+          achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: await getFeeRates(auth.churchId),
         }}
         ownerOptions={canAssignOwner ? teamMembers : undefined}
         initialOwnerUserId={auth.userId}

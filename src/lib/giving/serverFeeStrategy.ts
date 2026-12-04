@@ -1,7 +1,10 @@
 import { calculateWgcFeeAmounts, FeeCalculationInput, FeeCalculationResult } from "./feeCalculator";
+import { DEFAULT_RATES, hasOwnOrganizationPaidRates } from "./feeRates";
 
 export type TransferFeeStrategyResult = FeeCalculationResult & {
   feeProfileId: string;
+  // What the Finix transfer must carry as supplemental_fee (0 = none).
+  transferSupplementalFeeCents: number;
 };
 
 /**
@@ -25,8 +28,14 @@ export function resolveWgcTransferFeeStrategy(input: FeeCalculationInput): Trans
   // Let's just fail if not set, we did check them manually.
   
   let feeProfileId: string;
+  let transferSupplementalFeeCents = 0;
   if (result.feePaidBy === "DONOR") {
     feeProfileId = zeroProfileId;
+    transferSupplementalFeeCents = result.supplementalFeeCents;
+  } else if (hasOwnOrganizationPaidRates(input.rates ?? DEFAULT_RATES)) {
+    // The shared profile only knows the standard rates, so charge nothing from it and send this one's fee.
+    feeProfileId = zeroProfileId;
+    transferSupplementalFeeCents = result.expectedFeeCents;
   } else {
     feeProfileId = orgPaidProfileId;
   }
@@ -34,5 +43,6 @@ export function resolveWgcTransferFeeStrategy(input: FeeCalculationInput): Trans
   return {
     ...result,
     feeProfileId,
+    transferSupplementalFeeCents,
   };
 }

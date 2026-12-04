@@ -1,11 +1,19 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
+import { syncFeesForTransfer } from "@/lib/finix/sync/syncFees";
+import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
+import { HIGHEST_RATES } from "@/lib/giving/feeRates";
 
 /**
- * When a donor covers the fee on a monthly card gift, they pay more than the
- * Finix subscription rate takes. This collects the difference for WGC as a
- * Finix custom fee on the merchant, so the organization nets the donation.
+ * When a donor covers the fee on a monthly card gift, WGC's fee is the whole
+ * amount they added. Finix takes only the merchant's subscription rate, so the
+ * rest is collected as a Finix custom fee on the merchant: what the donor added
+ * minus what Finix actually billed. The organization then nets the donation.
+ *
+ * Finix posts the subscription fee many hours after the charge (14-17 hours on
+ * live), so this runs from a daily job on charges at least a day old, and takes
+ * nothing until that fee line exists.
  *
  * Finix documents no idempotency key for POST /fees, so each charge is claimed
  * in the database first (unique finixTransferId) and the fee is attempted at
@@ -13,77 +21,122 @@ import { finixClient } from "@/lib/finix/client";
  * retried: collecting too little is acceptable, collecting twice is not.
  *
  * Off unless FINIX_RECURRING_COVERED_FEE_SINCE holds a date; charges made
- * before that date are never touched, even if their webhooks are replayed.
+ * before that date are never touched.
  */
-
-// The subscription card rate on the merchant's fee profile
-// (scripts/finix-recurring-fee-profile.mjs).
-const SUBSCRIPTION_CARD_BASIS_POINTS = 240;
-const SUBSCRIPTION_CARD_FIXED_CENTS = 25;
-// The highest donor-covered card rate. A larger gap between the charge and the
-// donation means the stored amounts do not belong together.
-const MAX_COVERED_BASIS_POINTS = 350;
+const MIN_AGE_HOURS = 24;
+const MAX_AGE_DAYS = 30;
+const MAX_PAYMENTS_PER_RUN = 500;
 
 export function recurringCoveredFeeCents(input: { chargedCents: number; donationCents: number; billedSubscriptionFeeCents: number }): number {
   const { chargedCents, donationCents, billedSubscriptionFeeCents } = input;
   const coveredCents = chargedCents - donationCents;
-  if (donationCents <= 0 || coveredCents <= 0) return 0;
-  if (coveredCents > Math.round((donationCents * MAX_COVERED_BASIS_POINTS) / 10000) + 1) return 0;
-  // Finix may not have posted every fee line yet, so never assume it took less than the agreed rate.
-  const agreedCents = Math.round((chargedCents * SUBSCRIPTION_CARD_BASIS_POINTS) / 10000) + SUBSCRIPTION_CARD_FIXED_CENTS;
-  return Math.max(0, Math.round(coveredCents - Math.max(billedSubscriptionFeeCents, agreedCents)));
+  if (donationCents <= 0 || coveredCents <= 0 || billedSubscriptionFeeCents <= 0) return 0;
+  // No organization's rates can charge a donor more than this, so a larger
+  // charge means the stored donation does not belong to it (e.g. the amount was
+  // changed). Deliberately not today's rates: older gifts keep older prices.
+  const highestCharge = calculateWgcFeeAmounts({ donationAmountCents: donationCents, donorCoversFee: true, paymentMethod: "CARD", isRecurring: true, rates: HIGHEST_RATES }).amountToChargeCents;
+  if (chargedCents > highestCharge + 1) return 0;
+  return Math.max(0, Math.round(coveredCents - billedSubscriptionFeeCents));
 }
 
-export async function collectRecurringCoveredFee(finixTransferId: string, finixMerchantId: string | null | undefined): Promise<void> {
-  const since = new Date(process.env.FINIX_RECURRING_COVERED_FEE_SINCE || "");
-  if (Number.isNaN(since.getTime()) || !finixMerchantId) return;
+export type CoveredFeeOutcome = "collected" | "needs_review" | "waiting_for_finix_fee" | "skipped";
 
-  const payment = await prisma.payment.findFirst({ where: { finixTransferId } });
-  if (
-    !payment ||
-    !payment.churchId ||
-    !payment.finixSubscriptionId ||
-    !payment.donorCoversFee ||
-    payment.status !== "SUCCEEDED" ||
-    payment.paymentMethodType !== "PAYMENT_CARD" ||
-    payment.createdAt < since
-  ) {
-    return;
-  }
+type ChargePayment = {
+  id: string;
+  churchId: string | null;
+  finixTransferId: string | null;
+  amountCents: number | null;
+  donationAmountCents: number | null;
+};
 
+async function collectForCharge(payment: ChargePayment): Promise<CoveredFeeOutcome> {
+  const finixTransferId = payment.finixTransferId;
+  if (!finixTransferId || !payment.churchId) return "skipped";
+
+  // Nothing is taken from a gift that has since been refunded, returned or disputed.
+  if (await prisma.finixRefundOrReversal.findFirst({ where: { finixOriginalTransferId: finixTransferId }, select: { id: true } })) return "skipped";
+  if (await prisma.finixDispute.findFirst({ where: { finixTransferId }, select: { id: true } })) return "skipped";
+
+  const transfer = await prisma.finixTransfer.findUnique({ where: { finixTransferId }, select: { finixMerchantId: true } });
+  if (!transfer?.finixMerchantId) return "skipped";
+
+  await syncFeesForTransfer(finixTransferId, payment.churchId);
   const billed = await prisma.finixFee.findMany({
-    where: { linkedToId: finixTransferId, feeSubtype: "PLATFORM_FEE", feeType: { startsWith: "SUBSCRIPTION_" } },
+    where: { linkedToId: finixTransferId, feeType: { startsWith: "SUBSCRIPTION_" } },
     select: { amountCents: true },
   });
+  const billedCents = billed.reduce((sum, fee) => sum + (fee.amountCents ?? 0), 0);
+  if (billedCents <= 0) return "waiting_for_finix_fee";
+
   const amountCents = recurringCoveredFeeCents({
     chargedCents: payment.amountCents ?? 0,
     donationCents: payment.donationAmountCents ?? 0,
-    billedSubscriptionFeeCents: billed.reduce((sum, fee) => sum + (fee.amountCents ?? 0), 0),
+    billedSubscriptionFeeCents: billedCents,
   });
-  if (amountCents < 1) return;
+  if (amountCents < 1) return "skipped";
 
   try {
     await prisma.recurringCoveredFee.create({
-      data: { finixTransferId, finixMerchantId, churchId: payment.churchId, paymentId: payment.id, amountCents, status: "CLAIMED" },
+      data: { finixTransferId, finixMerchantId: transfer.finixMerchantId, churchId: payment.churchId, paymentId: payment.id, amountCents, status: "CLAIMED" },
     });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return;
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return "skipped";
     throw err;
   }
 
   try {
     const fee = await finixClient.createCustomFee({
-      merchant: finixMerchantId,
+      merchant: transfer.finixMerchantId,
       amountCents,
       displayName: "Donor-covered recurring fee",
       tags: { wgc_transfer_id: finixTransferId, wgc_payment_id: payment.id },
     });
     await prisma.recurringCoveredFee.update({ where: { finixTransferId }, data: { status: "CREATED", finixFeeId: fee.id } });
+    return "collected";
   } catch (err) {
     console.error(`Recurring covered fee for ${finixTransferId} needs review:`, err);
     await prisma.recurringCoveredFee.update({
       where: { finixTransferId },
       data: { status: "NEEDS_REVIEW", error: String(err instanceof Error ? err.message : err).slice(0, 500) },
     });
+    return "needs_review";
   }
+}
+
+export async function collectDueRecurringCoveredFees(now: Date = new Date()) {
+  const counts = { checked: 0, collected: 0, needs_review: 0, waiting_for_finix_fee: 0, skipped: 0, failed: 0 };
+  const since = new Date(process.env.FINIX_RECURRING_COVERED_FEE_SINCE || "");
+  if (Number.isNaN(since.getTime())) return counts;
+
+  const oldest = new Date(now.getTime() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
+  const payments = await prisma.payment.findMany({
+    where: {
+      status: "SUCCEEDED",
+      finixSubscriptionId: { not: null },
+      finixTransferId: { not: null },
+      donorCoversFee: true,
+      paymentMethodType: "PAYMENT_CARD",
+      createdAt: { gte: since > oldest ? since : oldest, lte: new Date(now.getTime() - MIN_AGE_HOURS * 60 * 60 * 1000) },
+    },
+    select: { id: true, churchId: true, finixTransferId: true, amountCents: true, donationAmountCents: true },
+    orderBy: { createdAt: "asc" },
+    take: MAX_PAYMENTS_PER_RUN,
+  });
+  const claimed = await prisma.recurringCoveredFee.findMany({
+    where: { finixTransferId: { in: payments.map((p) => p.finixTransferId as string) } },
+    select: { finixTransferId: true },
+  });
+  const done = new Set(claimed.map((row) => row.finixTransferId));
+
+  for (const payment of payments) {
+    if (done.has(payment.finixTransferId as string)) continue;
+    counts.checked++;
+    try {
+      counts[await collectForCharge(payment)]++;
+    } catch (err) {
+      counts.failed++;
+      console.error("Recurring covered fee collection failed for payment", payment.id, err);
+    }
+  }
+  return counts;
 }

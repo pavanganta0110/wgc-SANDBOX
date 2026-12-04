@@ -18,6 +18,7 @@ import SummaryStrip from "@/components/merchant/reporting/ui/SummaryStrip";
 import StatusBadge from "@/components/merchant/students/StatusBadge";
 import { SetChargeForm, StudentGivingLinkButton } from "@/components/merchant/students/StudentActions";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 export default async function StudentDetailPage({
   params,
@@ -87,7 +88,7 @@ export default async function StudentDetailPage({
             <TakePaymentAction
               finixMerchantId={church.finixMerchantId as string}
               churchName={church.name}
-              pricing={{ cardPercentageFee: pricing?.cardPercentageFee ?? null, cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null, achFixedFeeCents: pricing?.achFixedFeeCents ?? null }}
+              pricing={{ cardPercentageFee: pricing?.cardPercentageFee ?? null, cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null, achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: await getFeeRates(auth.churchId) }}
               initialStudent={{ id: student.id, name: `${name} (${student.studentNumber})` }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
             >

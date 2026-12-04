@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("@/lib/giving/merchantRates", async () => {
+  const { DEFAULT_RATES } = await import("@/lib/giving/feeRates");
+  return { getFeeRates: vi.fn(async () => DEFAULT_RATES) };
+});
+
 function makePrismaMock() {
   const subscriptions = new Map<string, any>();
   subscriptions.set("old-1", {

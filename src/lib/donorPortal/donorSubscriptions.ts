@@ -6,6 +6,7 @@ import { resolveSubscriptionDisplayStatus } from "@/lib/subscriptions/subscripti
 import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
 import { emitEvent } from "@/lib/events/emitEvent";
 import { findPortalDonorsByEmail } from "@/lib/donorPortal/donorAuth";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 const MIN_AMOUNT_CENTS = 100;
 
@@ -108,6 +109,8 @@ export async function donorUpdateSubscriptionAmount(ctx: DonorActionContext, new
     donorCoversFee,
     paymentMethod: isBankInstrumentType(instrument?.paymentMethodType) ? "ACH" : "CARD",
     cardBrand: instrument?.cardBrand || null,
+    isRecurring: true,
+    rates: await getFeeRates(ctx.churchId),
   });
   const finalAmountCents = donorCoversFee ? fee.amountToChargeCents : newDonationAmountCents;
 
@@ -204,11 +207,9 @@ export async function loadDonorCardUpdateContext(ctx: Pick<DonorActionContext, "
   };
 }
 
-function assertCardUpdatable(subscription: { finixBuyerIdentityId: string | null; donorCoversFee: boolean | null; donationAmountCents: number | null }, status: string) {
+function assertCardUpdatable(subscription: { finixBuyerIdentityId: string | null }, status: string) {
   if (status !== "ACTIVE" && status !== "PAST_DUE") throw new DonorSubscriptionError("Only an active recurring gift's card can be updated.", 400);
   if (!subscription.finixBuyerIdentityId) throw new DonorSubscriptionError("This recurring gift can't be changed online. Please contact the organization.", 400);
-  // A covered fee depends on the card brand, so the donation amount must be known to recompute it.
-  if (subscription.donorCoversFee && subscription.donationAmountCents == null) throw new DonorSubscriptionError("This recurring gift can't be changed online. Please contact the organization.", 400);
 }
 
 /**
@@ -216,8 +217,7 @@ function assertCardUpdatable(subscription: { finixBuyerIdentityId: string | null
  * the browser by Finix.js (raw numbers never reach us), saved on the donor's
  * existing Finix identity, then PUT onto the same subscription. No new
  * subscription, no cancel, no new donor record, and the billing schedule is
- * untouched. When the donor covers fees and the new card's brand has a
- * different fee, the amount is recomputed in the same PUT.
+ * untouched, and so is the amount.
  */
 export async function donorUpdateSubscriptionCard(ctx: DonorActionContext, finixToken: string) {
   if (typeof finixToken !== "string" || finixToken.length < 5 || finixToken.length > 200) throw new DonorSubscriptionError("Please re-enter your card details.", 400);
@@ -248,18 +248,12 @@ export async function donorUpdateSubscriptionCard(ctx: DonorActionContext, finix
   if (!instrument?.id) return fail("We couldn't save that card. Please check the details and try again.", 502, "No instrument id returned");
   if (instrument.type && instrument.type !== "PAYMENT_CARD") return fail("Please enter a credit or debit card.", 400, `Unsupported instrument type ${instrument.type}`);
 
-  // 2. A covered fee follows the card brand — recompute so the donor is charged exactly donation + fee.
-  const donorCoversFee = subscription.donorCoversFee ?? false;
-  let newAmountCents = subscription.amountCents;
-  if (donorCoversFee) {
-    const fee = calculateWgcFeeAmounts({ donationAmountCents: subscription.donationAmountCents!, donorCoversFee: true, paymentMethod: "CARD", cardBrand: instrument.brand ?? null });
-    newAmountCents = fee.amountToChargeCents;
-  }
-  const amountChanged = newAmountCents != null && newAmountCents !== subscription.amountCents;
+  // 2. A monthly gift costs the same on every card (see feeCalculator.ts), so a new card keeps the donor's
+  // amount, including after the organization's rate changes. Bank-funded gifts were refused above.
 
   // 3. Swap on Finix first (external HTTP, outside any transaction); the DB follows only after Finix confirms.
   try {
-    await finixClient.updateSubscription(subscription.finixSubscriptionId, { buyer_details: { instrument_id: instrument.id }, ...(amountChanged ? { amount: newAmountCents! } : {}) });
+    await finixClient.updateSubscription(subscription.finixSubscriptionId, { buyer_details: { instrument_id: instrument.id } });
   } catch (err) {
     const reason = err instanceof Error ? err.message : "updateSubscription failed";
     // Finix authorizes a new card before attaching it, so a declined card is a donor-fixable problem, not an outage.
@@ -273,11 +267,11 @@ export async function donorUpdateSubscriptionCard(ctx: DonorActionContext, finix
     console.error("Failed to snapshot the new payment instrument:", err);
   }
 
-  const result = { id: subscription.id, last4: instrument.last_four ?? null, brand: instrument.brand ?? null, amountCents: newAmountCents };
+  const result = { id: subscription.id, last4: instrument.last_four ?? null, brand: instrument.brand ?? null, amountCents: subscription.amountCents };
   await prisma.$transaction([
     prisma.finixSubscription.update({
       where: { id: subscription.id },
-      data: { finixPaymentInstrumentId: instrument.id, ...(amountChanged ? { amountCents: newAmountCents! } : {}), lastSyncedAt: new Date() },
+      data: { finixPaymentInstrumentId: instrument.id, lastSyncedAt: new Date() },
     }),
     prisma.subscriptionAction.update({
       where: { idempotencyKey: ctx.idempotencyKey },

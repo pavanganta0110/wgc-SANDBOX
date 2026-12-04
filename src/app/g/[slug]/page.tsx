@@ -83,6 +83,7 @@ export default async function GivingLinkPublicPage({
             serverAvailability={serverAvailability}
             feeCoverEnabled={link.feeCoverEnabled}
             feeCoverDefaultOn={link.feeCoverDefaultOn}
+            rates={pricing.rates}
           />
         ) : (
           <GivingLinkForm

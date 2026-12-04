@@ -5,6 +5,8 @@ import { getPaymentMethodAvailability } from "@/lib/payments/paymentMethodAvaila
 import { parseCustomFields, type CustomFieldDefinition } from "@/lib/eventRegistration/customFields";
 import { getDoorSaleState, getRegistrationState, REGISTRATION_CLOSED_MESSAGES } from "@/lib/eventRegistration/eventConfig";
 import { formatEventDate, formatEventTime } from "@/lib/eventRegistration/timezone";
+import { getFeeRates } from "@/lib/giving/merchantRates";
+import { donorFacingRates } from "@/lib/giving/feeRates";
 
 /**
  * Everything the public /event/[slug] page needs, resolved server-side and
@@ -58,7 +60,7 @@ export interface PublicEventData {
   checkout: null | {
     givingLinkSlug: string;
     donorFieldSettings: ReturnType<typeof parseDonorFieldSettings>;
-    pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+    pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
     feeCoverEnabled: boolean;
     feeCoverDefaultOn: boolean;
     allowedPaymentMethods: PaymentMethodKey[];
@@ -175,7 +177,7 @@ export async function loadPublicEvent(slug: string, now: Date = new Date(), opts
           pricing: {
             cardPercentageFee: pricing?.cardPercentageFee ?? null,
             cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
-            achFixedFeeCents: pricing?.achFixedFeeCents ?? null,
+            achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: donorFacingRates(await getFeeRates(church.id)),
           },
           feeCoverEnabled: link.feeCoverEnabled,
           feeCoverDefaultOn: link.feeCoverDefaultOn,

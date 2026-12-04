@@ -226,7 +226,7 @@ export default function GivingLinkBuilderForm({
   initial?: Partial<BuilderState> & { publicSlug?: string };
   churchName: string;
   churchLogoUrl?: string | null;
-  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
   /** Active same-church team members eligible to own a giving link. Omit to hide the ownership section entirely. */
   ownerOptions?: { id: string; email: string; role: string }[];
   initialOwnerUserId?: string;

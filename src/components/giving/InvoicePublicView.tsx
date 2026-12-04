@@ -54,6 +54,7 @@ interface InvoiceData {
   minimumPartialPaymentCents: number | null;
   feeCoveredBy: string;
   allowFeeCoverage: boolean;
+  feeRates?: import("@/lib/giving/feeRates").FeeRates | null;
   paymentHistory: { date: string; method: string; grossAmountCents: number; feeContributionCents: number; totalChargedCents: number; customerCoveredFee: boolean; refundedCents: number; status: string }[];
   branding: {
     logoUrl: string | null;
@@ -405,6 +406,7 @@ export default function InvoicePublicView({ token }: { token: string }) {
     paymentMethod: payMethod === "bank" ? "ACH" : "CARD",
     cardBrand: null,
     donorCoversFee: data.allowFeeCoverage && coverFee,
+    rates: data.feeRates,
   });
   const estimatedTotalCents = feeEstimate.amountToChargeCents;
   const estimatedFeeContributionCents = data.allowFeeCoverage && coverFee ? feeEstimate.supplementalFeeCents : 0;

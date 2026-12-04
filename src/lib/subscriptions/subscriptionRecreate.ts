@@ -3,6 +3,7 @@ import { finixClient } from "@/lib/finix/client";
 import { parseFinixDate } from "@/lib/finix/parseFinixDate";
 import { formatPersonName } from "@/lib/formatPersonName";
 import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 const TERMS_VERSION = "2026-01-recurring-admin-update-v1";
 
@@ -48,6 +49,8 @@ export async function recreateSubscriptionWithChange(params: {
     paymentMethod: instrument.paymentMethodType === "bank" ? "ACH" : "CARD",
     cardBrand: instrument.cardBrand || null,
     donorCoversFee,
+    isRecurring: true,
+    rates: await getFeeRates(churchId),
   });
   const finalAmountCents = donorCoversFee ? feeRes.amountToChargeCents : baseAmountCents;
 

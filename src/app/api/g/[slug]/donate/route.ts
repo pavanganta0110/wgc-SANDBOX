@@ -36,6 +36,7 @@ import { finalizeEventRegistration } from "@/lib/eventRegistration/registrationS
 import { gateEventPayment, type EventPaymentContext } from "@/lib/eventRegistration/paymentGate";
 import { isEventGivingLink } from "@/lib/eventRegistration/eventGivingLink";
 import crypto from "crypto";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 /**
  * Public donation endpoint — used both by the hosted /g/[slug] page
@@ -624,6 +625,8 @@ async function handleDonate(req: Request, slug: string) {
         cardBrand,
         donorCoversFee: link.feeCoverEnabled && coverFees,
         isWallet,
+        isRecurring: Boolean(isRecurring),
+        rates: await getFeeRates(church.id),
       });
       logEvent("6_FEE_PROFILE_VALIDATION_PASSED", {
         feeProfileCategory: feeStrategy.feePaidBy === "DONOR" ? "ZERO" : "ORGANIZATION_PAID",
@@ -923,8 +926,8 @@ async function handleDonate(req: Request, slug: string) {
       },
     };
 
-    if (feeStrategy.feePaidBy === "DONOR" && feeStrategy.supplementalFeeCents > 0) {
-      transferPayload.supplemental_fee = feeStrategy.supplementalFeeCents;
+    if (feeStrategy.transferSupplementalFeeCents > 0) {
+      transferPayload.supplemental_fee = feeStrategy.transferSupplementalFeeCents;
     }
 
     logEvent("7_FINIX_TRANSFER_REQUEST_START", {

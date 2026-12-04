@@ -12,6 +12,7 @@ import { FEE_CALCULATION_VERSION } from "@/lib/giving/feeCalculator";
 import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { toSafePaymentErrorResponse } from "@/lib/utils/errorNormalizer";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 /**
  * Public, unauthenticated invoice payment submission — the payer is never
@@ -230,6 +231,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       // payer covering the fee) at the non-Amex rate.
       cardBrand: instrument.brand,
       donorCoversFee: effectiveCoverFee,
+      rates: await getFeeRates(church.id),
     });
   } catch (err) {
     return toSafePaymentErrorResponse(err, "PAYMENT_CONFIGURATION_ERROR", "Pricing configuration error for this organization.", true, { action: "resolveFeeStrategy" });
@@ -301,8 +303,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       fee_calculation_version: FEE_CALCULATION_VERSION,
     },
   };
-  if (feeStrategy.feePaidBy === "DONOR" && feeStrategy.supplementalFeeCents > 0) {
-    transferPayload.supplemental_fee = feeStrategy.supplementalFeeCents;
+  if (feeStrategy.transferSupplementalFeeCents > 0) {
+    transferPayload.supplemental_fee = feeStrategy.transferSupplementalFeeCents;
   }
 
   let transfer;

@@ -9,6 +9,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  */
 
 const mockResolveWgcTransferFeeStrategy = vi.fn();
+vi.mock("@/lib/giving/merchantRates", async () => {
+  const { DEFAULT_RATES } = await import("@/lib/giving/feeRates");
+  return { getFeeRates: vi.fn(async () => DEFAULT_RATES) };
+});
 vi.mock("@/lib/giving/serverFeeStrategy", () => ({ resolveWgcTransferFeeStrategy: mockResolveWgcTransferFeeStrategy }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -110,6 +114,7 @@ describe("processCombinedCheckout — WGC processing fee", () => {
       amountToChargeCents: BASE_TOTAL + SUPPLEMENTAL_FEE,
       expectedFeeCents: SUPPLEMENTAL_FEE,
       supplementalFeeCents: SUPPLEMENTAL_FEE,
+      transferSupplementalFeeCents: SUPPLEMENTAL_FEE,
       percentageBasisPoints: 300,
       fixedFeeCents: 0,
       normalizedCardBrand: "VISA",

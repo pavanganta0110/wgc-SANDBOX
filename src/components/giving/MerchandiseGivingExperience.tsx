@@ -73,6 +73,7 @@ export default function MerchandiseGivingExperience({
   serverAvailability,
   feeCoverEnabled = false,
   feeCoverDefaultOn = false,
+  rates = null,
 }: {
   slug: string;
   finixMerchantId: string;
@@ -84,6 +85,7 @@ export default function MerchandiseGivingExperience({
   serverAvailability?: { APPLE_PAY?: { enabledForOrganization: boolean }; GOOGLE_PAY?: { enabledForOrganization: boolean } };
   feeCoverEnabled?: boolean;
   feeCoverDefaultOn?: boolean;
+  rates?: import("@/lib/giving/feeRates").FeeRates | null;
 }) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [donationAmount, setDonationAmount] = useState<number | null>(SUGGESTED_AMOUNTS[1]);
@@ -157,7 +159,7 @@ export default function MerchandiseGivingExperience({
   // server always recomputes this itself before charging, so a stale or
   // manipulated client value here can never change what's actually
   // charged, only what's displayed before submission.
-  const donorCoveredFeeResult = calculateWgcFeeAmounts({ donationAmountCents: baseTotal, paymentMethod: paymentMethod === "bank" ? "ACH" : "CARD", cardBrand: null, donorCoversFee: true });
+  const donorCoveredFeeResult = calculateWgcFeeAmounts({ donationAmountCents: baseTotal, paymentMethod: paymentMethod === "bank" ? "ACH" : "CARD", cardBrand: null, donorCoversFee: true, rates });
   const feeCoveredCents = donorCoveredFeeResult.supplementalFeeCents;
   const grandTotal = feeCoverEnabled && coverFees ? baseTotal + feeCoveredCents : baseTotal;
 

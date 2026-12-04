@@ -68,6 +68,7 @@ import { resolveViewScope } from "@/lib/auth/viewScope";
 import { buildFinixTransferScope, buildRefundScope, buildPaymentScope, resolveScopedUserId } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 const CENTRAL_TIME_ZONE = "America/Chicago";
 
@@ -539,7 +540,7 @@ export default async function MerchantDashboardPage({
         pricing={{
           cardPercentageFee: pricing?.cardPercentageFee ?? null,
           cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
-          achFixedFeeCents: pricing?.achFixedFeeCents ?? null,
+          achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: await getFeeRates(churchId),
         }}
       />
     </div>

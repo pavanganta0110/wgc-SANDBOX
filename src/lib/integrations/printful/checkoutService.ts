@@ -11,6 +11,7 @@ import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { FEE_CALCULATION_VERSION } from "@/lib/giving/feeCalculator";
 import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
 import type { WgcAddress } from "./types";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 /**
  * The ONLY place donation + merchandise + shipping + tax combine into one
@@ -224,6 +225,7 @@ export async function processCombinedCheckout(input: CheckoutInput) {
       paymentMethod: input.paymentMethod === "bank" ? "ACH" : "CARD",
       cardBrand,
       donorCoversFee: Boolean(link.feeCoverEnabled && input.coverFees),
+      rates: await getFeeRates(input.churchId),
     });
   } catch (err: any) {
     throw new CheckoutValidationError(err?.message || "Pricing configuration error for this organization.");
@@ -261,8 +263,8 @@ export async function processCombinedCheckout(input: CheckoutInput) {
       fee_calculation_version: FEE_CALCULATION_VERSION,
     },
   };
-  if (feeStrategy.feePaidBy === "DONOR" && feeStrategy.supplementalFeeCents > 0) {
-    transferPayload.supplemental_fee = feeStrategy.supplementalFeeCents;
+  if (feeStrategy.transferSupplementalFeeCents > 0) {
+    transferPayload.supplemental_fee = feeStrategy.transferSupplementalFeeCents;
   }
 
   let transfer;

@@ -11,6 +11,10 @@ const { prismaMock, finixMock, emitEventMock } = vi.hoisted(() => ({
   finixMock: { updateSubscription: vi.fn(), cancelSubscription: vi.fn(), createPaymentInstrument: vi.fn() },
   emitEventMock: vi.fn(),
 }));
+vi.mock("@/lib/giving/merchantRates", async () => {
+  const { DEFAULT_RATES } = await import("@/lib/giving/feeRates");
+  return { getFeeRates: vi.fn(async () => DEFAULT_RATES) };
+});
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/finix/client", () => ({ finixClient: finixMock }));
 vi.mock("@/lib/events/emitEvent", () => ({ emitEvent: emitEventMock }));
@@ -177,14 +181,13 @@ describe("donorUpdateSubscriptionCard", () => {
     expect(r).toMatchObject({ last4: "4242", brand: "VISA" });
   });
 
-  it("recomputes the covered fee in the same PUT when the new card's brand changes it", async () => {
+  it("keeps a covered donor's amount when only the card changes", async () => {
     prismaMock.finixSubscription.findFirst.mockResolvedValue({ ...sub, donorCoversFee: true, amountCents: 5180, donationAmountCents: 5000 });
     finixMock.createPaymentInstrument.mockResolvedValue({ id: "PIamex", type: "PAYMENT_CARD", brand: "AMERICAN_EXPRESS", last_four: "0005" });
     const r = (await donorUpdateSubscriptionCard(ctx, "TKN12345")) as { amountCents: number };
     const put = finixMock.updateSubscription.mock.calls[0][1];
-    expect(put.buyer_details).toEqual({ instrument_id: "PIamex" });
-    expect(put.amount).toBe(r.amountCents);
-    expect(put.amount).toBeGreaterThan(5000);
+    expect(put).toEqual({ buyer_details: { instrument_id: "PIamex" } });
+    expect(r.amountCents).toBe(5180);
   });
 
   it("does not touch the subscription when Finix rejects the card", async () => {
@@ -221,12 +224,6 @@ describe("donorUpdateSubscriptionCard", () => {
     prismaMock.finixPaymentInstrumentSnapshot.findFirst.mockResolvedValue({ paymentMethodType: "BANK_ACCOUNT", cardBrand: null });
     prismaMock.donor.findMany.mockResolvedValue([{ id: "d1", name: "Ann", email: "ann@example.com", normalizedEmail: "ann@example.com" }]);
     prismaMock.donor.findFirst.mockResolvedValue({ id: "d1", email: "ann@example.com" });
-    await expect(donorUpdateSubscriptionCard(ctx, "TKN12345")).rejects.toMatchObject({ status: 400 });
-    expect(finixMock.createPaymentInstrument).not.toHaveBeenCalled();
-  });
-
-  it("refuses a covered-fee gift whose donation amount is unknown (the fee can't be recomputed)", async () => {
-    prismaMock.finixSubscription.findFirst.mockResolvedValue({ ...sub, donorCoversFee: true, donationAmountCents: null });
     await expect(donorUpdateSubscriptionCard(ctx, "TKN12345")).rejects.toMatchObject({ status: 400 });
     expect(finixMock.createPaymentInstrument).not.toHaveBeenCalled();
   });

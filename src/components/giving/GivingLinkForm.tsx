@@ -134,7 +134,7 @@ export default function GivingLinkForm({
   donorFieldSettings: DonorFieldSettings;
   /** Shows the collapsed "Add mailing address (optional)" accordion when true. Defaults to true so a page rendered from stale/incomplete config still shows it — the actual default lives on GivingLink.collectMailingAddress. */
   collectMailingAddress?: boolean;
-  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
   thankYouMessage: string;
   /** Optional video (YouTube, Vimeo, TikTok, Instagram, Facebook, or a direct .mp4/.webm/.ogg file) shown on the success screen after a donation completes. Unrecognized URLs are silently ignored by resolveThankYouVideoEmbed. */
   thankYouVideoUrl?: string;
@@ -473,6 +473,7 @@ export default function GivingLinkForm({
     cardBrand: null,
     donorCoversFee: feeCoverEnabled ? coverFees : false,
     isWallet: true,
+    rates: pricing.rates,
   });
   const walletTotalCents = (feeCoverEnabled && coverFees) ? walletFeeResult.amountToChargeCents : (effectiveAmountCents || 0);
 
@@ -921,6 +922,8 @@ export default function GivingLinkForm({
     paymentMethod: paymentMethod === "bank" ? "ACH" : "CARD",
     cardBrand: paymentMethod === "card" ? detectedCardBrand : null,
     donorCoversFee: feeCoverEnabled ? coverFees : false,
+    isRecurring: recurringEnabled && isRecurring,
+    rates: pricing.rates,
   });
 
   const donorCoveredFeeResult = calculateWgcFeeAmounts({
@@ -928,6 +931,8 @@ export default function GivingLinkForm({
     paymentMethod: paymentMethod === "bank" ? "ACH" : "CARD",
     cardBrand: paymentMethod === "card" ? detectedCardBrand : null,
     donorCoversFee: true,
+    isRecurring: recurringEnabled && isRecurring,
+    rates: pricing.rates,
   });
   
   const totalCents = (feeCoverEnabled && coverFees) ? feeResult.amountToChargeCents : (effectiveAmountCents || 0);

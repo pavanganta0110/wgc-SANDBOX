@@ -1,3 +1,5 @@
+import { DEFAULT_RATES, FeeRates } from "./feeRates";
+
 export const WGC_PRICING = {
   donorCovered: {
     nonAmexCardBasisPoints: 300,
@@ -42,6 +44,12 @@ export type FeeCalculationInput = {
   // real underlying card. Org-paid wallet fees are unaffected — this only
   // changes what a donor who checks "I'll cover the fee" actually pays.
   isWallet?: boolean;
+  // A Finix subscription payment. Finix prices it from the merchant's fee
+  // profile (one rate for every card brand); anything more that a covering
+  // donor adds is collected afterwards (recurringCoveredFee.ts).
+  isRecurring?: boolean;
+  // This organization's rates; DEFAULT_RATES when omitted.
+  rates?: FeeRates | null;
 };
 
 export type FeeCalculationResult = {
@@ -56,71 +64,55 @@ export type FeeCalculationResult = {
 
 /**
  * Pure function. Safe for frontend previews and backend payload generation.
- * Follows the WGC Pricing Matrix exactly.
  */
 export function calculateWgcFeeAmounts(input: FeeCalculationInput): FeeCalculationResult {
-  const { donationAmountCents, donorCoversFee, paymentMethod, cardBrand, isWallet } = input;
+  const { donationAmountCents, donorCoversFee, paymentMethod, cardBrand, isWallet, isRecurring } = input;
+  const rates = input.rates ?? DEFAULT_RATES;
   const isAch = paymentMethod === "ACH";
   const normalizedCardBrand = isAch ? "NONE" : normalizeCardBrand(cardBrand);
   const isAmex = normalizedCardBrand === "AMERICAN_EXPRESS";
   const isMastercard = normalizedCardBrand === "MASTERCARD";
 
+  // The donor pays `charged - donation` on top, and all of it is the fee.
+  const covered = (chargedCents: number, bps: number, fixedCents: number): FeeCalculationResult => ({
+    feePaidBy: "DONOR",
+    amountToChargeCents: chargedCents,
+    expectedFeeCents: chargedCents - donationAmountCents,
+    supplementalFeeCents: chargedCents - donationAmountCents,
+    percentageBasisPoints: bps,
+    fixedFeeCents: fixedCents,
+    normalizedCardBrand,
+  });
+  const organizationPaid = (bps: number, fixedCents: number): FeeCalculationResult => ({
+    feePaidBy: "ORGANIZATION",
+    amountToChargeCents: donationAmountCents,
+    expectedFeeCents: Math.round((donationAmountCents * bps) / 10000) + fixedCents,
+    supplementalFeeCents: 0,
+    percentageBasisPoints: bps,
+    fixedFeeCents: fixedCents,
+    normalizedCardBrand,
+  });
+
   if (isAch) {
-    if (donorCoversFee) {
-      return {
-        feePaidBy: "DONOR",
-        amountToChargeCents: donationAmountCents + WGC_PRICING.donorCovered.achFixedFeeCents,
-        expectedFeeCents: WGC_PRICING.donorCovered.achFixedFeeCents,
-        supplementalFeeCents: WGC_PRICING.donorCovered.achFixedFeeCents,
-        percentageBasisPoints: 0,
-        fixedFeeCents: WGC_PRICING.donorCovered.achFixedFeeCents,
-        normalizedCardBrand,
-      };
-    } else {
-      return {
-        feePaidBy: "ORGANIZATION",
-        amountToChargeCents: donationAmountCents,
-        expectedFeeCents: WGC_PRICING.organizationPaid.achFixedFeeCents,
-        supplementalFeeCents: 0,
-        percentageBasisPoints: 0,
-        fixedFeeCents: WGC_PRICING.organizationPaid.achFixedFeeCents,
-        normalizedCardBrand,
-      };
-    }
+    const fixed = isRecurring ? rates.recurringAchFixedCents : donorCoversFee ? rates.coveredAchFixedCents : rates.orgAchFixedCents;
+    return donorCoversFee ? covered(donationAmountCents + fixed, 0, fixed) : organizationPaid(0, fixed);
   }
 
-  // Card
-  if (donorCoversFee) {
-    const percentageBasisPoints = isWallet
-      ? WGC_PRICING.donorCovered.walletBasisPoints
-      : isAmex
-        ? WGC_PRICING.donorCovered.amexCardBasisPoints
-        : isMastercard
-          ? WGC_PRICING.donorCovered.mastercardBasisPoints
-          : WGC_PRICING.donorCovered.nonAmexCardBasisPoints;
-    const feeCents = Math.round((donationAmountCents * percentageBasisPoints) / 10000);
-    return {
-      feePaidBy: "DONOR",
-      amountToChargeCents: donationAmountCents + feeCents,
-      expectedFeeCents: feeCents,
-      supplementalFeeCents: feeCents,
-      percentageBasisPoints,
-      fixedFeeCents: 0,
-      normalizedCardBrand,
-    };
-  } else {
-    const percentageBasisPoints = isAmex ? WGC_PRICING.organizationPaid.amexCardBasisPoints : WGC_PRICING.organizationPaid.nonAmexCardBasisPoints;
-    const percentageFeeCents = Math.round((donationAmountCents * percentageBasisPoints) / 10000);
-    const fixedFeeCents = WGC_PRICING.organizationPaid.cardFixedFeeCents;
-    const feeCents = percentageFeeCents + fixedFeeCents;
-    return {
-      feePaidBy: "ORGANIZATION",
-      amountToChargeCents: donationAmountCents,
-      expectedFeeCents: feeCents,
-      supplementalFeeCents: 0,
-      percentageBasisPoints,
-      fixedFeeCents,
-      normalizedCardBrand,
-    };
+  if (isRecurring) {
+    const bps = rates.recurringCardBps;
+    const fixed = rates.recurringCardFixedCents;
+    if (!donorCoversFee) return organizationPaid(bps, fixed);
+    // The donor adds the covered rate, but never less than it takes for
+    // (charged - subscription fee) to land on the donation (small gifts).
+    const grossedUp = Math.ceil(((donationAmountCents + fixed) * 10000) / (10000 - bps));
+    const atCoveredRate = donationAmountCents + Math.round((donationAmountCents * rates.recurringCoveredBps) / 10000);
+    return atCoveredRate >= grossedUp ? covered(atCoveredRate, rates.recurringCoveredBps, 0) : covered(grossedUp, bps, fixed);
   }
+
+  if (donorCoversFee) {
+    const bps = isWallet ? rates.coveredCardBps : isAmex ? rates.coveredAmexBps : isMastercard ? rates.coveredMastercardBps : rates.coveredCardBps;
+    return covered(donationAmountCents + Math.round((donationAmountCents * bps) / 10000), bps, 0);
+  }
+  const bps = isAmex ? rates.orgAmexBps : isMastercard ? rates.orgMastercardBps : rates.orgCardBps;
+  return organizationPaid(bps, rates.orgCardFixedCents);
 }

@@ -14,7 +14,7 @@ export default function TakePaymentAction({
 }: {
   finixMerchantId: string;
   churchName: string;
-  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
   className: string;
   children: ReactNode;
   /** Pre-selects a student in the dialog (used from the Students pages). */

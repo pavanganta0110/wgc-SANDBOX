@@ -7,6 +7,10 @@ const mockPrisma = {
   // Event checkout links aren't embeddable; none of these links belong to an event.
   event: { findFirst: vi.fn().mockResolvedValue(null) },
 };
+vi.mock("@/lib/giving/merchantRates", async () => {
+  const { DEFAULT_RATES } = await import("@/lib/giving/feeRates");
+  return { getFeeRates: vi.fn(async () => DEFAULT_RATES) };
+});
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
 vi.mock("@/lib/payments/paymentMethodAvailability", () => ({

@@ -8,6 +8,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * reports "Donation = $131".
  */
 
+vi.mock("@/lib/giving/merchantRates", async () => {
+  const { DEFAULT_RATES } = await import("@/lib/giving/feeRates");
+  return { getFeeRates: vi.fn(async () => DEFAULT_RATES) };
+});
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     church: { findUnique: vi.fn() },

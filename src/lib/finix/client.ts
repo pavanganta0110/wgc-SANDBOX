@@ -458,6 +458,16 @@ export class FinixClient {
     return this.fetchApi(`/fee_profiles/${feeProfileId}`);
   }
 
+  // Fee profiles cannot be edited on Finix: a price change is a new profile
+  // attached to the merchant profile (see merchantPricingFinix.ts).
+  async createFeeProfile(payload: Record<string, unknown>) {
+    return this.fetchApi("/fee_profiles", { method: "POST", body: JSON.stringify(payload) });
+  }
+
+  async updateMerchantProfile(merchantProfileId: string, payload: { fee_profile: string }) {
+    return this.fetchApi(`/merchant_profiles/${merchantProfileId}`, { method: "PUT", body: JSON.stringify(payload) });
+  }
+
   /**
    * Read-only. `merchant_profile.payout_profile` (confirmed present via a
    * real GET /merchant_profiles/{id} response — see syncFeeProfiles.ts) is

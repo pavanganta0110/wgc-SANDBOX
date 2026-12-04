@@ -9,6 +9,7 @@ import { isAuthError } from "@/lib/auth/errors";
 import { loadAllAssignedFunds } from "@/lib/giving/fundAssignment";
 import { parseDefaultDonationType } from "@/lib/givingLinks/defaultDonationSettings";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 export default async function EditGivingLinkPage({ params }: { params: Promise<{ id: string }> }) {
   const { pw } = await getPaymentWording();
@@ -99,7 +100,7 @@ export default async function EditGivingLinkPage({ params }: { params: Promise<{
         pricing={{
           cardPercentageFee: pricing?.cardPercentageFee ?? null,
           cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
-          achFixedFeeCents: pricing?.achFixedFeeCents ?? null,
+          achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: await getFeeRates(churchId),
         }}
         ownerOptions={canAssignOwner ? teamMembers : undefined}
         initialOwnerUserId={link.ownerUserId || auth.userId}

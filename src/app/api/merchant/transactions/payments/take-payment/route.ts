@@ -18,6 +18,7 @@ import { resolveOrCreateDonor } from "@/lib/donors/resolveOrCreateDonor";
 import { assertNonprofitApproved } from "@/lib/onboarding/nonprofitVerificationGuard";
 import { resolvePaymentTerm } from "@/lib/settings/paymentMode";
 import crypto from "crypto";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 export async function POST(req: Request) {
   // Team-access Checkpoint 4C: migrated off getSession() to
@@ -181,6 +182,7 @@ export async function POST(req: Request) {
         // the non-Amex fee rate.
         cardBrand: instrument.brand,
         donorCoversFee: coverFees,
+        rates: await getFeeRates(church.id),
       });
     } catch (err) {
       return toSafePaymentErrorResponse(err, "PAYMENT_CONFIGURATION_ERROR", "Pricing configuration error for this organization.", true, { action: "resolveFeeStrategy" });
@@ -254,8 +256,8 @@ export async function POST(req: Request) {
       },
     };
 
-    if (feeStrategy.feePaidBy === "DONOR" && feeStrategy.supplementalFeeCents > 0) {
-      transferPayload.supplemental_fee = feeStrategy.supplementalFeeCents;
+    if (feeStrategy.transferSupplementalFeeCents > 0) {
+      transferPayload.supplemental_fee = feeStrategy.transferSupplementalFeeCents;
     }
 
     let transfer;

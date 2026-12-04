@@ -16,6 +16,8 @@ import type { Church, GivingLink } from "@prisma/client";
 import type { FrequencyKey, PaymentMethodKey } from "@/lib/givingLinks/types";
 import { isEventGivingLink } from "@/lib/eventRegistration/eventGivingLink";
 import { loadAssignedActiveFunds, type AssignedActiveFund } from "@/lib/giving/fundAssignment";
+import { getFeeRates } from "@/lib/giving/merchantRates";
+import { donorFacingRates } from "@/lib/giving/feeRates";
 
 export type PublicGivingPageData =
   | { ok: false; notFound: true }
@@ -26,7 +28,7 @@ export type PublicGivingPageData =
       church: Church;
       branding: BrandingSettings;
       light: BrandingSettings["light"];
-      pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+      pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
       donorFieldSettings: DonorFieldSettings;
       /** After the organization-wide address rule (Church.requireDonorAddress) is applied. */
       collectMailingAddress: boolean;
@@ -164,7 +166,7 @@ export async function loadPublicGivingPageData(slug: string): Promise<PublicGivi
     pricing: {
       cardPercentageFee: pricing?.cardPercentageFee ?? null,
       cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
-      achFixedFeeCents: pricing?.achFixedFeeCents ?? null,
+      achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: donorFacingRates(await getFeeRates(church.id)),
     },
     donorFieldSettings,
     collectMailingAddress,

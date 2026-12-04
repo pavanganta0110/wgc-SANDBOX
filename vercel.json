@@ -2,6 +2,10 @@
   "regions": ["pdx1"],
   "crons": [
     {
+      "path": "/api/cron/apply-merchant-pricing",
+      "schedule": "15 6 * * *"
+    },
+    {
       "path": "/api/cron/reconcile",
       "schedule": "0 13 * * *"
     },
@@ -44,6 +48,10 @@
     {
       "path": "/api/cron/resync-monthly-transfer-fees",
       "schedule": "0 18 16 * *"
+    },
+    {
+      "path": "/api/cron/collect-covered-fees",
+      "schedule": "30 18 * * *"
     },
     {
       "path": "/api/cron/release-settlement-queue",

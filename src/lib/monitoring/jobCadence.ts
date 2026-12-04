@@ -117,6 +117,24 @@ export const JOB_CONFIGS: Record<string, JobConfig> = {
     critical: false,
     retrySafe: true, // syncFeesForTransfer upserts on finixFeeId — re-running can only fill in missing fee rows, never double-charge
   },
+  "apply-merchant-pricing": {
+    jobName: "apply-merchant-pricing",
+    jobType: "finix",
+    label: "Scheduled Organization Pricing",
+    expectedIntervalMs: DAY,
+    staleAfterMs: DAY + 6 * HOUR,
+    critical: false,
+    retrySafe: true, // only creates and attaches fee profiles; moves no money
+  },
+  "collect-covered-fees": {
+    jobName: "collect-covered-fees",
+    jobType: "finix",
+    label: "Donor-Covered Fee Collection",
+    expectedIntervalMs: DAY,
+    staleAfterMs: DAY + 6 * HOUR,
+    critical: false,
+    retrySafe: false, // debits merchants: at most once per charge by database claim, but never re-run by hand without looking
+  },
   "resync-monthly-transfer-fees": {
     jobName: "resync-monthly-transfer-fees",
     jobType: "finix",

@@ -8,7 +8,7 @@ import StateBadge from "@/components/merchant/StateBadge";
 import ComingSoon from "@/components/merchant/ComingSoon";
 import { formatDateCDT, formatDateTimeCDT, formatCalendarDateUTC } from "@/lib/formatDateTimeCDT";
 import RefreshPricingButton from "@/components/merchant/RefreshPricingButton";
-import { WGC_PRICING } from "@/lib/giving/feeCalculator";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 import CancelSubscriptionButton from "@/components/billing/CancelSubscriptionButton";
 import ActivationForm from "@/components/billing/ActivationForm";
 import SmsAddonCard from "@/components/billing/SmsAddonCard";
@@ -49,6 +49,7 @@ export default async function SubscriptionPage() {
   const canCancel = hasPermission(auth, "canCancelSubscription");
   const canViewHistory = hasPermission(auth, "canViewBillingHistory");
   const churchId = auth.churchId;
+  const rates = await getFeeRates(churchId);
 
   const [church, subscription, billingAccount, entitlement, pricing, charges] = await Promise.all([
     prisma.church.findUnique({ where: { id: churchId } }),
@@ -259,11 +260,15 @@ export default async function SubscriptionPage() {
             <div className="space-y-3">
               <RateRow
                 label="Card fee charged to organization"
-                rate={`${(WGC_PRICING.organizationPaid.nonAmexCardBasisPoints / 100).toFixed(1)}% + ${formatCents(WGC_PRICING.organizationPaid.cardFixedFeeCents)}`}
+                rate={`${(rates.orgCardBps / 100).toFixed(1)}% + ${formatCents(rates.orgCardFixedCents)}`}
+              />
+              <RateRow
+                label="Monthly card fee charged to organization"
+                rate={`${(rates.recurringCardBps / 100).toFixed(1)}% + ${formatCents(rates.recurringCardFixedCents)}`}
               />
               <RateRow
                 label="ACH Fee charged to organization"
-                rate={`${formatCents(WGC_PRICING.organizationPaid.achFixedFeeCents)}`}
+                rate={formatCents(rates.orgAchFixedCents)}
               />
             </div>
             <p className="text-xs text-slate-400 mt-3">

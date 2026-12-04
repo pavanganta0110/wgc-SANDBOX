@@ -5,6 +5,8 @@ import { checkInvoiceViewRateLimit } from "@/lib/invoices/invoicePublicRateLimit
 import { computeDerivedInvoiceStatus, type InvoiceStatus } from "@/lib/invoices/invoiceStatus";
 import { resolveInvoiceBranding, applyInvoiceOverrides } from "@/lib/invoices/invoiceBranding";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { getFeeRates } from "@/lib/giving/merchantRates";
+import { donorFacingRates } from "@/lib/giving/feeRates";
 
 /**
  * Public, unauthenticated — resolves an invoice payment token to display
@@ -115,6 +117,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     minimumPartialPaymentCents: invoice.minimumPartialPaymentCents,
     feeCoveredBy: invoice.feeCoveredBy,
     allowFeeCoverage: invoice.allowFeeCoverage,
+    feeRates: donorFacingRates(await getFeeRates(invoice.churchId)),
     paymentHistory: payments.map((p) => ({
       date: p.createdAt,
       method: p.method,

@@ -37,6 +37,7 @@ export default async function MerchantDetailLayout(props: {
     { name: "Settlements", href: `/admin/merchants/${churchId}/settlements` },
     { name: "Donors", href: `/admin/merchants/${churchId}/donors` },
     { name: "Recurring", href: `/admin/merchants/${churchId}/recurring` },
+    { name: "Pricing", href: `/admin/merchants/${churchId}/pricing` },
     { name: "Migration", href: `/admin/merchants/${churchId}/migration` },
     { name: "Giving Pages", href: `/admin/merchants/${churchId}/giving-pages` },
     { name: "Aplos", href: `/admin/merchants/${churchId}/aplos` },
@@ -57,7 +58,7 @@ export default async function MerchantDetailLayout(props: {
           <div className="ml-3">
             <p className="text-sm font-semibold text-amber-700">
               WGC Support View — payment routing changes are disabled. The Settlement Queue on the Settlements tab
-              is the one exception (wgc_super_admin only) — everything else here is read-only.
+              (wgc_super_admin only) and the Pricing tab are the exceptions — everything else here is read-only.
             </p>
           </div>
         </div>

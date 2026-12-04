@@ -18,7 +18,7 @@ export default function PaymentsHeaderActions({
   openOnLoad: boolean;
   finixMerchantId: string;
   churchName: string;
-  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null };
+  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null; rates?: import("@/lib/giving/feeRates").FeeRates | null };
 }) {
   const router = useRouter();
   const [showTakePayment, setShowTakePayment] = useState(openOnLoad);

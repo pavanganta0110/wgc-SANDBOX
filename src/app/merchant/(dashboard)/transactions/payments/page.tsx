@@ -22,6 +22,7 @@ import { PaymentInstrumentCell, InstrumentTypeCell } from "@/components/merchant
 import { intersectIdSets, normalizeSearchQuery, resolveSearchMatchedTransferIds } from "@/lib/payments/search";
 import { modeLabel } from "@/lib/settings/paymentMode";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { getFeeRates } from "@/lib/giving/merchantRates";
 
 const REFUND_DERIVED_STATES = new Set(["REFUNDED", "PARTIALLY_REFUNDED", "REFUND_PENDING"]);
 
@@ -227,7 +228,7 @@ export default async function PaymentsListPage({
           pricing={{
             cardPercentageFee: pricing?.cardPercentageFee ?? null,
             cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
-            achFixedFeeCents: pricing?.achFixedFeeCents ?? null,
+            achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: await getFeeRates(churchId),
           }}
         />
       </div>

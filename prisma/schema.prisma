@@ -7507,3 +7507,26 @@ model RecurringCoveredFee {
 
   @@index([status])
 }
+
+// An organization's own rates, set by WGC staff. Rows are never edited: a
+// change adds a row, so the history stays (src/lib/giving/merchantRates.ts).
+model MerchantPricing {
+  id                String    @id @default(cuid())
+  churchId          String
+  ratesJson         Json
+  effectiveAt       DateTime
+  note              String?
+  createdByUserId   String
+  createdByEmail    String?
+  createdAt         DateTime  @default(now())
+  cancelledAt       DateTime?
+  // Recurring payments are priced by Finix, so a recurring price change also
+  // needs a new Finix fee profile (src/lib/giving/merchantPricingFinix.ts).
+  // finixBaseFeeProfileId: what to copy for a merchant with no profile of its own.
+  finixBaseFeeProfileId String?
+  finixFeeProfileId     String?
+  finixAppliedAt        DateTime?
+  finixError            String?
+
+  @@index([churchId, effectiveAt])
+}
