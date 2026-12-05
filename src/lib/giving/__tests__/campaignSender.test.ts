@@ -26,7 +26,7 @@ vi.mock("@/lib/giving/emailOptOut", () => ({ isEmailOptedOut: (...a: unknown[]) 
 vi.mock("@/lib/email", () => ({ sendWgcEmail: (...a: unknown[]) => sendEmail(...a) }));
 vi.mock("@/lib/sms/sendText", () => ({ sendText: vi.fn() }));
 
-import { sendCampaignChunk, unsubscribeFooterHtml } from "@/lib/giving/campaignSender";
+import { retryRefusedCampaignEmails, sendCampaignChunk, unsubscribeFooterHtml } from "@/lib/giving/campaignSender";
 
 const campaign = { id: "c1", churchId: "churchA", channel: "EMAIL", status: "DRAFT", emailSubject: "Update for {{firstName}}", emailBodyTemplate: "Hi {{firstName}}, give: {{link}}", textBodyTemplate: null };
 const recipient = (over: Record<string, unknown> = {}) => ({ id: "r1", campaignId: "c1", donorId: "d1", recipientEmail: "pat@example.com", recipientName: "Pat Lee", trackingToken: "abc123def456abc123def456", ...over });
@@ -98,5 +98,32 @@ describe("sendCampaignChunk", () => {
 
   it("escapes the organization name in the footer", () => {
     expect(unsubscribeFooterHtml('<b>Bad</b> & Co', "https://x.test/u/1")).not.toContain("<b>Bad</b>");
+  });
+});
+
+describe("retryRefusedCampaignEmails", () => {
+  const sendError = "rate_limit_exceeded: Too many requests";
+  const refused = recipient({ churchId: "churchA", sendError });
+  const run = () => retryRefusedCampaignEmails(new Date(), 2_000, 0);
+
+  beforeEach(() => recipientFindMany.mockReset().mockResolvedValueOnce([refused]).mockResolvedValue([]));
+
+  it("claims and resends only emails refused for being over a limit", async () => {
+    expect(await run()).toEqual({ checked: 1, sent: 1, failed: 0 });
+    expect(recipientFindMany.mock.calls[0][0].where.OR.map((o: { sendError: { startsWith: string } }) => o.sendError.startsWith)).toEqual(["rate_limit_exceeded", "daily_quota_exceeded", "monthly_quota_exceeded"]);
+    expect(recipientUpdateMany).toHaveBeenCalledWith({ where: { id: "r1", sendStatus: "FAILED", sendError }, data: { sendStatus: "SENDING", sendError: null, sentAt: expect.any(Date) } });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing when someone else claimed the recipient", async () => {
+    recipientUpdateMany.mockResolvedValue({ count: 0 });
+    expect(await run()).toEqual({ checked: 0, sent: 0, failed: 0 });
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("keeps the kind of refusal, so it can be tried again", async () => {
+    sendEmail.mockResolvedValue({ success: false, error: { name: "daily_quota_exceeded", message: "Quota used up" } });
+    await run();
+    expect(recipientUpdate).toHaveBeenCalledWith({ where: { id: "r1" }, data: { sendStatus: "FAILED", sendError: "daily_quota_exceeded: Quota used up", sentAt: null } });
   });
 });

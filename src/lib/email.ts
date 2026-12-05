@@ -1,6 +1,7 @@
 import { Resend } from 'resend';
 import { prisma } from '@/lib/prisma';
 import { recordResendTechnicalFailure } from '@/lib/monitoring/resendHealth';
+import { LIMIT_REFUSALS, describeSendFailure } from '@/lib/emailLimits';
 
 // Lazy — constructing Resend eagerly at module load time throws whenever
 // RESEND_API_KEY is unset/empty (confirmed: this crashes locally today),
@@ -308,7 +309,12 @@ async function writeOrgEmailLog(options: WgcEmailOptions, result: { success: boo
         subject: options.subject,
         status: result.success ? "SENT" : "FAILED",
         providerMessageId: result.success ? (result.data?.id ?? null) : null,
-        failureReason: result.success ? null : String(result.error?.message ?? result.error ?? "Email send failed"),
+        // A refusal for being over a limit keeps its name, so the daily resend job can find it.
+        failureReason: result.success
+          ? null
+          : LIMIT_REFUSALS.includes(result.error?.name)
+            ? describeSendFailure(result.error)
+            : String(result.error?.message ?? result.error ?? "Email send failed"),
         resendCount: isResend ? 1 : 0,
         sentAt: result.success ? new Date() : null,
         createdByUserId: createdByUserId ?? null,

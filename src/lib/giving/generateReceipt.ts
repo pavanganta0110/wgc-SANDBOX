@@ -1,3 +1,4 @@
+import { describeSendFailure } from "@/lib/emailLimits";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { loadPdfImage } from "@/lib/pdf/pdfImage";
@@ -185,14 +186,6 @@ export async function renderDonationReceiptPdfForPayment(paymentId: string, chur
   const { props } = await buildDonationReceiptPdfProps(payment, churchId, snapshot);
   const pdf = (await renderToBuffer(DonationReceiptPdf(props))) as unknown as Buffer;
   return { pdf, fileName };
-}
-
-/** "rate_limit_exceeded: Too many requests" — the name first, so the receipt retry job can tell why it failed. */
-function describeSendFailure(error: unknown): string {
-  const e = error as { name?: string; message?: string } | string | null | undefined;
-  if (!e) return "Email send failed";
-  if (typeof e === "string") return e;
-  return [e.name, e.message].filter(Boolean).join(": ") || "Email send failed";
 }
 
 export async function sendDonationReceipt(
