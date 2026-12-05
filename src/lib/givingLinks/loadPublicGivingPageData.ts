@@ -55,6 +55,23 @@ export type PublicStudentGiving =
   | { mode: "PICKER"; termLabel: string | null; defaultGivenFor: "SPONSOR" | "SELF" | "GENERAL" }
   | { mode: "LOCKED"; studentName: string; termLabel: string | null };
 
+async function donorPricing(
+  churchId: string,
+  pricing: { cardPercentageFee: number | null; cardFixedFeeCents: number | null; achFixedFeeCents: number | null } | null
+) {
+  return {
+    cardPercentageFee: pricing?.cardPercentageFee ?? null,
+    cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
+    achFixedFeeCents: pricing?.achFixedFeeCents ?? null,
+    rates: donorFacingRates(await getFeeRates(churchId)),
+  };
+}
+
+/** The prices a giving page shows, read now. */
+export async function loadDonorPricing(churchId: string) {
+  return donorPricing(churchId, await prisma.churchPricing.findUnique({ where: { churchId } }));
+}
+
 export async function loadPublicGivingPageData(slug: string): Promise<PublicGivingPageData> {
   const link = await prisma.givingLink.findUnique({ where: { publicSlug: slug } });
   if (!link) return { ok: false, notFound: true };
@@ -163,11 +180,7 @@ export async function loadPublicGivingPageData(slug: string): Promise<PublicGivi
     church,
     branding,
     light,
-    pricing: {
-      cardPercentageFee: pricing?.cardPercentageFee ?? null,
-      cardFixedFeeCents: pricing?.cardFixedFeeCents ?? null,
-      achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: donorFacingRates(await getFeeRates(church.id)),
-    },
+    pricing: await donorPricing(church.id, pricing),
     donorFieldSettings,
     collectMailingAddress,
     allowedPaymentMethods,

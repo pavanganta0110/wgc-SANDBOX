@@ -4,7 +4,7 @@ import GivingLinkForm from "@/components/giving/GivingLinkForm";
 import MerchandiseGivingExperience from "@/components/giving/MerchandiseGivingExperience";
 import OrganizationBrandHeader from "@/components/merchant/OrganizationBrandHeader";
 import PoweredByWgc from "@/components/merchant/PoweredByWgc";
-import { loadPublicGivingPageData } from "@/lib/givingLinks/loadPublicGivingPageData";
+import { loadPublicGivingPageDataCached } from "@/lib/givingLinks/cachedPublicGivingPageData";
 import { recordGivingLinkShareOpened } from "@/lib/givingLinks/recordShareOpened";
 
 export default async function GivingLinkPublicPage({
@@ -17,7 +17,7 @@ export default async function GivingLinkPublicPage({
   const { slug } = await params;
   const { pledgeId, share, give, amount } = await searchParams;
 
-  const data = await loadPublicGivingPageData(slug);
+  const data = await loadPublicGivingPageDataCached(slug);
 
   if (data.ok && share) {
     // Best-effort, never blocks the page render — a failed/slow tracking
