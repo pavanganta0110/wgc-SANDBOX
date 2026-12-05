@@ -495,7 +495,7 @@ export default function RecordExternalDonationForm() {
               <input value={externalTransactionId} onChange={(e) => setExternalTransactionId(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Last four digits (optional)</label>
               <input maxLength={4} value={lastFourDigits} onChange={(e) => setLastFourDigits(e.target.value.replace(/\D/g, ""))} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
@@ -556,7 +556,7 @@ export default function RecordExternalDonationForm() {
         )}
         {donorMode === "new" && (
           <>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <input placeholder={pw("Donor name")} value={donorName} onChange={(e) => setDonorName(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
               <input placeholder={pw("Donor email (optional)")} value={donorEmail} onChange={(e) => setDonorEmail(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
               <input placeholder={pw("Donor phone (optional)")} value={donorPhone} onChange={(e) => setDonorPhone(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
@@ -682,7 +682,7 @@ export default function RecordExternalDonationForm() {
           <p className="text-xs text-slate-400">{pw("This donor has no open pledges to link this donation to.")}</p>
         )}
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label htmlFor="ext-donation-fr-campaign" className="block text-xs font-medium text-slate-600 mb-1">
               Fundraising campaign

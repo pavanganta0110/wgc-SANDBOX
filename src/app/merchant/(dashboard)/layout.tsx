@@ -143,9 +143,12 @@ export default async function MerchantDashboardLayout({
     <div
       className="flex flex-col min-h-screen bg-slate-50"
       style={
-        brand
-          ? ({ "--brand-primary": brand.primaryColor ?? undefined, "--brand-accent": brand.accentColor ?? undefined } as React.CSSProperties)
-          : undefined
+        {
+          "--brand-primary": brand?.primaryColor ?? undefined,
+          "--brand-accent": brand?.accentColor ?? undefined,
+          // Height of the pinned "Admin View" banner, so the header and sidebar pin underneath it.
+          "--wgc-pinned-top": auth.impersonation ? "3rem" : "0px",
+        } as React.CSSProperties
       }
     >
       {brand?.primaryColor && <div aria-hidden="true" style={{ height: 4, backgroundColor: brand.primaryColor }} />}
@@ -155,25 +158,33 @@ export default async function MerchantDashboardLayout({
       <div className="flex-grow flex">
         <Sidebar role={auth.role ?? undefined} access={navAccess} />
         <div className="flex-grow flex flex-col min-w-0">
-          <div className="flex items-center justify-between px-4 md:px-10 py-6 border-b border-slate-100 bg-white">
-            <div className="flex items-center gap-2">
+          <header className="sticky top-[var(--wgc-pinned-top,0px)] z-40 flex items-center justify-between gap-3 border-b border-slate-200/70 bg-white px-4 py-3 md:px-10">
+            <div className="flex min-w-0 items-center gap-2">
               <MobileSidebar role={auth.role ?? undefined} access={navAccess} />
-              <Link href="/merchant/dashboard" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
-                {brand?.logoUrl && !isDemoMode && (
+              <Link href="/merchant/dashboard" className="flex min-w-0 items-center gap-3 rounded-xl outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-indigo-400">
+                {brand?.logoUrl && !isDemoMode ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={brand.logoUrl} alt={church.name} className="h-9 w-auto max-w-[160px] object-contain" />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold uppercase text-white shadow-sm shadow-indigo-600/30 sm:flex"
+                    style={{ backgroundColor: brand?.primaryColor ?? undefined }}
+                  >
+                    {(isDemoMode ? "Grace Community Church" : church.name).trim().charAt(0)}
+                  </span>
                 )}
-                <div>
-                <h1 className="text-lg font-bold text-slate-900" style={{ color: brand?.primaryColor ?? undefined }}>
-                  {isDemoMode ? "Grace Community Church" : church.name}
-                </h1>
-                <p className="text-[11px] text-slate-500">Powered by WGC Payments</p>
-              </div>
+                <div className="min-w-0">
+                  <h1 className="truncate text-[15px] font-bold leading-tight text-slate-900" style={{ color: brand?.primaryColor ?? undefined }}>
+                    {isDemoMode ? "Grace Community Church" : church.name}
+                  </h1>
+                  <p className="truncate text-[11px] text-slate-500">Powered by WGC Payments</p>
+                </div>
               </Link>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex shrink-0 items-center gap-2 md:gap-3">
               {scopeSelector}
-              <span className="text-sm text-slate-600 hidden md:inline">
+              <span className="hidden max-w-[240px] truncate border-l border-slate-200 pl-3 text-sm text-slate-500 lg:inline">
                 {isDemoMode ? "admin@gracecommunity.org" : auth.email}
               </span>
               {/* The impersonation banner's own "Exit Merchant View" button
@@ -182,8 +193,8 @@ export default async function MerchantDashboardLayout({
                   the intent while returning from a merchant view. */}
               {!isDemoMode && !auth.impersonation && <LogoutButton embedded={Boolean(auth.embedded)} />}
             </div>
-          </div>
-          <main className="flex-grow px-6 md:px-10 py-8">
+          </header>
+          <main className="wgc-fit flex-grow px-4 sm:px-6 md:px-10 py-8">
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>
         </div>

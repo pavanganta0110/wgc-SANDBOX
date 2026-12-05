@@ -72,13 +72,13 @@ export default function RecurringDonorsFilterBar({ exportHref }: { exportHref: s
         placeholder="Search name, email, phone, subscription ID"
         value={searchInput}
         onChange={(e) => setSearchInput(e.target.value)}
-        className="px-4 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none w-72"
+        className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none focus:border-indigo-500 w-72"
       />
 
       <div className="relative">
         <button
           onClick={() => setIsStatusOpen((o) => !o)}
-          className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${isStatusOpen ? "border-slate-900" : "border-slate-200"}`}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${isStatusOpen ? "border-indigo-500" : "border-slate-200"}`}
         >
           {status ? STATUSES.find((s) => s.value === status)?.label : "Recurring Status"}
           <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isStatusOpen ? "rotate-180" : ""}`} />
@@ -103,7 +103,7 @@ export default function RecurringDonorsFilterBar({ exportHref }: { exportHref: s
       <div className="relative">
         <button
           onClick={() => setIsFreqOpen((o) => !o)}
-          className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${isFreqOpen ? "border-slate-900" : "border-slate-200"}`}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${isFreqOpen ? "border-indigo-500" : "border-slate-200"}`}
         >
           {frequency ? FREQUENCIES.find((f) => f.value === frequency)?.label : "Frequency"}
           <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isFreqOpen ? "rotate-180" : ""}`} />
@@ -128,7 +128,7 @@ export default function RecurringDonorsFilterBar({ exportHref }: { exportHref: s
       <div className="relative">
         <button
           onClick={() => setIsMoreOpen((o) => !o)}
-          className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${isMoreOpen ? "border-slate-900" : "border-slate-200"}`}
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${isMoreOpen ? "border-indigo-500" : "border-slate-200"}`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           Additional Filters

@@ -89,7 +89,7 @@ export default function DonorMailingAddressSection({
           <p className="text-xs text-slate-400">Use this address for mailed receipts and annual statements.</p>
           <input placeholder="Street address" value={value.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
           <input placeholder="Apartment, suite, or unit" value={value.addressLine2} onChange={(e) => set("addressLine2", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input placeholder="City" value={value.city} onChange={(e) => set("city", e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
             <input placeholder="State" value={value.state} onChange={(e) => set("state", e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />
             <input placeholder="ZIP / postal code" value={value.postalCode} onChange={(e) => set("postalCode", e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm" />

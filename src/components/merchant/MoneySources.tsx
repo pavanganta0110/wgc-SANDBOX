@@ -23,7 +23,7 @@ function Bar({ percent, color }: { percent: number; color: string }) {
 
 function ViewLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className="text-xs font-semibold text-blue-600 hover:underline whitespace-nowrap" aria-label={`View ${label}`}>
+    <Link href={href} className="text-xs font-semibold text-indigo-600 hover:underline whitespace-nowrap" aria-label={`View ${label}`}>
       View
     </Link>
   );
@@ -42,7 +42,7 @@ async function SummaryCard({
 }) {
   const { pw } = await getPaymentWording();
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 relative overflow-hidden">
+    <div className="wgc-card p-5 relative overflow-hidden">
       <span className={`absolute left-0 top-0 h-full w-1 ${accent}`} aria-hidden />
       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{title}</p>
       <p className={`mt-1 text-2xl font-bold text-slate-900 ${num}`}>{formatCents(totalCents)}</p>
@@ -69,7 +69,7 @@ function SectionShell({
   children: React.ReactNode;
 }) {
   return (
-    <section className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+    <section className="wgc-card overflow-hidden">
       <div className="flex items-baseline justify-between gap-4 px-5 sm:px-6 py-4 border-b border-slate-100">
         <div>
           <h3 className="text-sm font-bold text-slate-900">{title}</h3>
@@ -146,7 +146,7 @@ async function WhoPaid({ transactions, total, label }: { transactions: SourceTra
                 <td className="px-4 py-2 text-right">
                   <Link
                     href={`/merchant/transactions/payments?id=${encodeURIComponent(t.transferId)}`}
-                    className="text-xs font-semibold text-blue-600 hover:underline whitespace-nowrap"
+                    className="text-xs font-semibold text-indigo-600 hover:underline whitespace-nowrap"
                   >
                     Details
                   </Link>

@@ -1,3 +1,4 @@
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, ArrowUpRight } from "lucide-react";
@@ -32,7 +33,7 @@ const PAYMENTS_PAGE_SIZE = 25;
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+    <div className="wgc-card p-6">
       <h3 className="text-sm font-bold text-slate-900 mb-4">{title}</h3>
       {children}
     </div>
@@ -81,13 +82,9 @@ export default async function SubscriptionDetailPage({
 
   return (
     <div>
-      <div className="mb-6">
-        <Link href="/merchant/subscriptions" className="text-sm font-semibold text-blue-600 hover:underline">
-          ← All Subscriptions
-        </Link>
-      </div>
+      <div><BackLink href="/merchant/subscriptions">All Subscriptions</BackLink></div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 mb-6">
+      <div className="wgc-card p-6 mb-6">
         <div className="flex items-start justify-between mb-4">
           <div>
             <p className="text-xs text-slate-400 mb-1">Subscription</p>
@@ -113,7 +110,7 @@ export default async function SubscriptionDetailPage({
           <div>
             <p className="text-xs text-slate-500">{pw("Donor")}</p>
             {s.donorId ? (
-              <Link href={`/merchant/donors/${s.donorId}`} className="text-sm font-bold text-blue-600 hover:underline">
+              <Link href={`/merchant/donors/${s.donorId}`} className="text-sm font-bold text-indigo-600 hover:underline">
                 {s.donorName}
               </Link>
             ) : (
@@ -123,15 +120,15 @@ export default async function SubscriptionDetailPage({
           </div>
           <div>
             <p className="text-xs text-slate-500">Amount</p>
-            <p className="text-lg font-bold text-slate-900">{formatCents(s.amountCents)}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{formatCents(s.amountCents)}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Frequency</p>
-            <p className="text-lg font-bold text-slate-900">{frequencyLabel(s.billingInterval)}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{frequencyLabel(s.billingInterval)}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Monthly Value</p>
-            <p className="text-lg font-bold text-slate-900">{formatCents(s.monthlyValueCents)}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{formatCents(s.monthlyValueCents)}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Start Date</p>
@@ -147,7 +144,7 @@ export default async function SubscriptionDetailPage({
           </div>
           <div>
             <p className="text-xs text-slate-500">Lifetime Collected</p>
-            <p className="text-lg font-bold text-slate-900">{formatCents(s.lifetimeCollectedCents)}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{formatCents(s.lifetimeCollectedCents)}</p>
           </div>
         </div>
       </div>
@@ -165,7 +162,7 @@ export default async function SubscriptionDetailPage({
             key={t.key}
             href={tabLink(t.key)}
             className={`px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px ${
-              tab === t.key ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700"
+              tab === t.key ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-700"
             }`}
           >
             {t.label}
@@ -209,15 +206,15 @@ async function OverviewTab({ s }: { s: Sub }) {
           </div>
         </Card>
         <Card title="Payment Performance">
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div><p className="text-slate-500">Failed Attempts</p><p className="text-lg font-bold text-slate-900">{s.failedAttempts}</p></div>
-            <div><p className="text-slate-500">Lifetime Collected</p><p className="text-lg font-bold text-slate-900">{formatCents(s.lifetimeCollectedCents)}</p></div>
+          <div className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
+            <div><p className="text-slate-500">Failed Attempts</p><p className="text-lg font-bold tabular-nums text-slate-900">{s.failedAttempts}</p></div>
+            <div><p className="text-slate-500">Lifetime Collected</p><p className="text-lg font-bold tabular-nums text-slate-900">{formatCents(s.lifetimeCollectedCents)}</p></div>
           </div>
         </Card>
       </div>
       <div className="space-y-6">
         <Card title={pw("Donor")}>
-          <Link href={`/merchant/donors/${s.donorId}`} className="text-sm font-semibold text-blue-600 hover:underline flex items-center gap-1">
+          <Link href={`/merchant/donors/${s.donorId}`} className="text-sm font-semibold text-indigo-600 hover:underline flex items-center gap-1">
             {s.donorName} <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
           <p className="text-xs text-slate-500 mt-1">{s.donorEmail || "No email on file"}</p>
@@ -231,8 +228,8 @@ async function OverviewTab({ s }: { s: Sub }) {
         </Card>
         <Card title="Related Resources">
           <div className="flex flex-col gap-1.5 text-sm">
-            <Link href={`/merchant/recurring-donors/${s.donorId}`} className="text-blue-600 hover:underline">{pw("Recurring Donor")}</Link>
-            {s.givingLinkId && <Link href={`/merchant/giving-links/${s.givingLinkId}`} className="text-blue-600 hover:underline">{pw("Giving Link")}</Link>}
+            <Link href={`/merchant/recurring-donors/${s.donorId}`} className="text-indigo-600 hover:underline">{pw("Recurring Donor")}</Link>
+            {s.givingLinkId && <Link href={`/merchant/giving-links/${s.givingLinkId}`} className="text-indigo-600 hover:underline">{pw("Giving Link")}</Link>}
           </div>
         </Card>
       </div>
@@ -252,32 +249,32 @@ async function PaymentsTab({ s, churchId, page }: { s: Sub; churchId: string; pa
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[1000px]">
+            <table className="wgc-table min-w-[1000px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                  <th className="py-2 pr-4">Payment ID</th>
-                  <th className="py-2 pr-4">Created</th>
-                  <th className="py-2 pr-4 text-right">Amount</th>
-                  <th className="py-2 pr-4">State</th>
-                  <th className="py-2 pr-4">Refund</th>
-                  <th className="py-2 pr-4">ACH Return</th>
-                  <th className="py-2">Dispute</th>
+                <tr>
+                  <th>Payment ID</th>
+                  <th>Created</th>
+                  <th className="text-right">Amount</th>
+                  <th>State</th>
+                  <th>Refund</th>
+                  <th>ACH Return</th>
+                  <th>Dispute</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(({ transfer, refunded, achReturned, disputed }) => (
-                  <tr key={transfer.id} className="border-t border-slate-50">
-                    <td className="py-2 pr-4">
-                      <Link href={`/merchant/transactions/payments?id=${transfer.finixTransferId}`} className="text-blue-600 hover:underline text-xs font-semibold">
+                  <tr key={transfer.id}>
+                    <td>
+                      <Link href={`/merchant/transactions/payments?id=${transfer.finixTransferId}`} className="text-indigo-600 hover:underline text-xs font-semibold">
                         {transfer.finixTransferId}
                       </Link>
                     </td>
-                    <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{formatDateTime(transfer.createdAtFinix)}</td>
-                    <td className="py-2 pr-4 text-right font-semibold text-slate-900">{formatCents(transfer.amountCents ?? 0)}</td>
-                    <td className="py-2 pr-4"><StateBadge state={transfer.state} /></td>
-                    <td className="py-2 pr-4 text-slate-500">{refunded ? "Yes" : "—"}</td>
-                    <td className="py-2 pr-4 text-slate-500">{achReturned ? "Yes" : "—"}</td>
-                    <td className="py-2 text-slate-500">{disputed ? "Yes" : "—"}</td>
+                    <td className="text-slate-600 whitespace-nowrap">{formatDateTime(transfer.createdAtFinix)}</td>
+                    <td className="text-right font-semibold text-slate-900">{formatCents(transfer.amountCents ?? 0)}</td>
+                    <td><StateBadge state={transfer.state} /></td>
+                    <td className="text-slate-500">{refunded ? "Yes" : "—"}</td>
+                    <td className="text-slate-500">{achReturned ? "Yes" : "—"}</td>
+                    <td className="text-slate-500">{disputed ? "Yes" : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -332,7 +329,7 @@ async function GivingLinkTab({ s }: { s: Sub }) {
   return (
     <Card title={pw("Giving Link")}>
       {s.givingLinkId ? (
-        <Link href={`/merchant/giving-links/${s.givingLinkId}`} className="text-sm font-semibold text-blue-600 hover:underline">
+        <Link href={`/merchant/giving-links/${s.givingLinkId}`} className="text-sm font-semibold text-indigo-600 hover:underline">
           {s.givingLinkName || pw("View Giving Link")}
         </Link>
       ) : (
@@ -387,7 +384,7 @@ async function ActivityTab({ s, churchId }: { s: Sub; churchId: string }) {
               </div>
               <div className="pb-1">
                 {e.href ? (
-                  <Link href={e.href} className="text-sm font-semibold text-blue-600 hover:underline">{e.label}</Link>
+                  <Link href={e.href} className="text-sm font-semibold text-indigo-600 hover:underline">{e.label}</Link>
                 ) : (
                   <p className="text-sm font-semibold text-slate-800">{e.label}</p>
                 )}

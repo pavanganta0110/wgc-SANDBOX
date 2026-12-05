@@ -131,7 +131,7 @@ export default function DonorImportModal({ onClose }: { onClose: () => void }) {
             <div>
               <p className="text-sm text-slate-600 mb-3">{fileName}</p>
               {summary && (
-                <div className="grid grid-cols-4 gap-2 mb-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
                   <SummaryChip label="Ready" value={summary.valid} color="text-emerald-700" />
                   <SummaryChip label="Errors" value={summary.error} color="text-red-700" />
                   <SummaryChip label="Dup. in file" value={summary.duplicateInFile} color="text-amber-700" />

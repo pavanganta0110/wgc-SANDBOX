@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import { getSession } from "@/lib/auth/session";
 import { formatCents } from "@/lib/format";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
@@ -25,9 +24,7 @@ export default async function BankReturnFullDetailPage({
   if (!detail) {
     return (
       <div>
-        <Link href="/merchant/transactions/bank-returns" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" /> All Bank Returns
-        </Link>
+        <BackLink href="/merchant/transactions/bank-returns">All Bank Returns</BackLink>
         <p className="text-sm text-slate-500">This bank return could not be found.</p>
       </div>
     );
@@ -38,14 +35,12 @@ export default async function BankReturnFullDetailPage({
 
   return (
     <div>
-      <Link href="/merchant/transactions/bank-returns" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" /> All Bank Returns
-      </Link>
+      <BackLink href="/merchant/transactions/bank-returns">All Bank Returns</BackLink>
 
-      <div className="grid grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left column */}
-        <div className="col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <div className="wgc-card p-6">
             <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
               <span>Bank Return · {formatDateTimeCDT(bankReturn.createdAtFinix)}</span>
               <div className="flex items-center gap-1.5">
@@ -53,7 +48,7 @@ export default async function BankReturnFullDetailPage({
                 {bankReturn.traceId && <CopyableIdBadge id={bankReturn.traceId} label="Trace ID" />}
               </div>
             </div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">{formatCents(bankReturn.amountCents ?? 0)}</span>
                 <span className="text-sm font-semibold text-slate-400">{bankReturn.currency || "USD"}</span>
@@ -71,7 +66,7 @@ export default async function BankReturnFullDetailPage({
           </div>
 
           {/* Transaction Flow */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Transaction Flow</h3>
             <div className="space-y-4">
               <FlowStep
@@ -99,7 +94,7 @@ export default async function BankReturnFullDetailPage({
           </div>
 
           {/* Bank Return Details */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Bank Return Details</h3>
             <Row label="Return Code" value={bankReturn.reasonCode || "—"} />
             <Row label="Return Description" value={bankReturn.reasonDescription || "—"} />
@@ -116,7 +111,7 @@ export default async function BankReturnFullDetailPage({
           </div>
 
           {/* Original Payment */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Original Payment</h3>
             {transfer ? (
               <>
@@ -134,7 +129,7 @@ export default async function BankReturnFullDetailPage({
         {/* Right column */}
         <div className="space-y-6">
           {/* Buyer */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Buyer</h3>
             <Row label="Name" value={<DonorNameLink donorId={donor?.id} name={formatPersonName(donor?.name, instrument?.accountHolderName)} />} />
             <Row label="Email" value={donor?.email || "—"} />
@@ -142,7 +137,7 @@ export default async function BankReturnFullDetailPage({
           </div>
 
           {/* Payment Instrument */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Payment Instrument</h3>
             <Row label="Masked Account Number" value={instrument?.bankLast4 ? `•••• ${instrument.bankLast4}` : "—"} />
             <Row label="Account Holder Name" value={instrument?.accountHolderName || "—"} />
@@ -152,7 +147,7 @@ export default async function BankReturnFullDetailPage({
           </div>
 
           {/* Related Resources */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Related Resources</h3>
             <Row label="Organization" value={church?.name || "—"} />
             <Row
@@ -161,7 +156,7 @@ export default async function BankReturnFullDetailPage({
                 bankReturn.originalTransferId ? (
                   <a
                     href={`/merchant/transactions/payments?id=${bankReturn.originalTransferId}`}
-                    className="text-blue-600 hover:underline font-mono text-xs"
+                    className="text-indigo-600 hover:underline font-mono text-xs"
                   >
                     {bankReturn.originalTransferId.slice(0, 12)}…
                   </a>
@@ -178,7 +173,7 @@ export default async function BankReturnFullDetailPage({
 
           {/* Tags */}
           {transfer?.tagsJson && Object.keys(transfer.tagsJson as Record<string, string>).length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Tags</h3>
               {Object.entries(transfer.tagsJson as Record<string, string>).map(([key, value]) => (
                 <Row key={key} label={titleCase(key)} value={String(value)} />

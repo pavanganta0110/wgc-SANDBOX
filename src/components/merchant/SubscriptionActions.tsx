@@ -202,7 +202,7 @@ export default function SubscriptionActions({
                   {pw("I confirm the donor authorized this new amount.")}
                 </label>
                 <div className="flex gap-2">
-                  <button disabled={busy || !consentConfirmed} onClick={doUpdateAmount} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold disabled:opacity-50">
+                  <button disabled={busy || !consentConfirmed} onClick={doUpdateAmount} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50">
                     {busy ? "Updating…" : "Confirm Update"}
                   </button>
                   <button onClick={close} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700">Never Mind</button>
@@ -223,7 +223,7 @@ export default function SubscriptionActions({
                   {pw("I confirm the donor authorized this new frequency.")}
                 </label>
                 <div className="flex gap-2">
-                  <button disabled={busy || !consentConfirmed} onClick={doUpdateFrequency} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold disabled:opacity-50">
+                  <button disabled={busy || !consentConfirmed} onClick={doUpdateFrequency} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50">
                     {busy ? "Updating…" : "Confirm Update"}
                   </button>
                   <button onClick={close} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700">Never Mind</button>
@@ -235,7 +235,7 @@ export default function SubscriptionActions({
               <div className="space-y-3">
                 <p className="text-sm text-slate-600">{pw("Sends the donor a secure, single-use link to provide a new payment method. Completing it cancels this subscription and creates a replacement.")}</p>
                 <div className="flex gap-2">
-                  <button disabled={busy} onClick={doSendPaymentUpdateLink} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold disabled:opacity-50">
+                  <button disabled={busy} onClick={doSendPaymentUpdateLink} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold disabled:opacity-50">
                     {busy ? "Sending…" : "Send Link"}
                   </button>
                   <button onClick={close} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700">Never Mind</button>

@@ -1,3 +1,6 @@
+import { ShieldCheck } from "lucide-react";
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
@@ -152,9 +155,18 @@ export default async function AuthorizationsListPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-6">
-        <h2 className="text-lg font-bold text-slate-900">Authorizations</h2>
+      <div className="mb-6">
+        <PageHeader
+          parent={{ label: "Transactions", href: "/merchant/transactions/payments" }}
+          current="Authorizations"
+          title="Authorizations"
+          subtitle="Card and bank authorizations, and whether each one was captured."
+          actions={
+            <>
         <PinButton />
+            </>
+          }
+        />
       </div>
 
       <AuthorizationFilterBar
@@ -164,25 +176,23 @@ export default async function AuthorizationsListPage({
       />
 
       <div className="flex items-start gap-6">
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-visible">
+        <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
           {rows.length === 0 ? (
-            <p className="px-6 py-10 text-center text-sm text-slate-500">
-              No authorizations match these filters. Use "Sync Authorizations" above to import the latest records.
-            </p>
+            <EmptyState icon={<ShieldCheck className="h-5 w-5" />} title="No authorizations found" body={'No authorizations match these filters. Use "Sync Authorizations" above to import the latest records.'} />
           ) : (
-            <table className="w-full text-sm">
+            <table className="wgc-table">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide bg-slate-50">
-                  <th className="px-6 py-3">ID</th>
-                  <th className="px-6 py-3">Created</th>
-                  <th className="px-6 py-3">Organization</th>
-                  <th className="px-6 py-3">{pw("Donor")}</th>
-                  <th className="px-6 py-3 text-right">Amount</th>
-                  <th className="px-6 py-3">State</th>
-                  <th className="px-6 py-3">Payment Instrument</th>
-                  <th className="px-6 py-3">Instrument Type</th>
-                  <th className="px-6 py-3">Captured Status</th>
-                  <th className="px-6 py-3">Updated</th>
+                <tr>
+                  <th>ID</th>
+                  <th>Created</th>
+                  <th>Organization</th>
+                  <th>{pw("Donor")}</th>
+                  <th className="text-right">Amount</th>
+                  <th>State</th>
+                  <th>Payment Instrument</th>
+                  <th>Instrument Type</th>
+                  <th>Captured Status</th>
+                  <th>Updated</th>
                 </tr>
               </thead>
               <tbody>
@@ -197,40 +207,40 @@ export default async function AuthorizationsListPage({
                     <ClickableTableRow
                       key={a.id}
                       id={a.finixAuthorizationId}
-                      className={`border-t border-slate-50 hover:bg-slate-50 ${isSelected ? "bg-slate-50" : ""}`}
+                      className={isSelected ? "bg-indigo-50" : ""}
                     >
-                      <td className="px-6 py-3">
+                      <td>
                         <CopyableIdBadge id={a.finixAuthorizationId} />
                       </td>
-                      <td className="px-6 py-3 text-slate-600 whitespace-nowrap">
+                      <td className="text-slate-600 whitespace-nowrap">
                         {formatDateTime(a.createdAtFinix)}
                       </td>
-                      <td className="px-6 py-3 text-slate-700">{church?.name || "—"}</td>
-                      <td className="px-6 py-3 text-slate-700">
+                      <td className="text-slate-700">{church?.name || "—"}</td>
+                      <td className="text-slate-700">
                         {formatPersonName(donor?.name, instrument?.accountHolderName)}
                       </td>
-                      <td className="px-6 py-3 text-right font-semibold text-slate-900">
+                      <td className="text-right font-semibold text-slate-900">
                         {formatCents(a.amountCents ?? 0)}
                       </td>
-                      <td className="px-6 py-3">
+                      <td>
                         <StateBadge state={effectiveStatus} />
                         {a.failureCode && (
                           <p className="text-xs text-slate-400 mt-0.5">{a.failureCode}</p>
                         )}
                       </td>
-                      <td className="px-6 py-3 text-slate-600">
+                      <td className="text-slate-600">
                         {instrument
                           ? `${instrument.cardBrand || "Bank"} •••• ${instrument.cardLast4 || instrument.bankLast4 || "----"}`
                           : "—"}
                       </td>
-                      <td className="px-6 py-3 text-slate-600">
+                      <td className="text-slate-600">
                         {instrument?.paymentMethodType === "BANK_ACCOUNT" || instrument?.bankLast4
                           ? "Bank Account"
                           : instrument
                           ? "Card"
                           : "—"}
                       </td>
-                      <td className="px-6 py-3">
+                      <td>
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                             captured ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-500"
@@ -239,7 +249,7 @@ export default async function AuthorizationsListPage({
                           {captured ? "Captured" : "Not Captured"}
                         </span>
                       </td>
-                      <td className="px-6 py-3 text-slate-500 text-xs whitespace-nowrap">
+                      <td className="text-slate-500 text-xs whitespace-nowrap">
                         {formatDateTime(a.updatedAtFinix)}
                       </td>
                     </ClickableTableRow>

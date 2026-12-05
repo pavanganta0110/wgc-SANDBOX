@@ -41,6 +41,7 @@ import {
 import { cn } from "@/lib/utils";
 import GatewayIcon from "@/components/ui/GatewayIcon";
 import { toPaymentWording } from "@/lib/settings/paymentMode";
+import { NAV_CHILD_LIST, NAV_SECTION_LABEL, navChild, navIconTile, navRow } from "./navStyles";
 
 export interface NavItem {
   name: string;
@@ -249,11 +250,11 @@ export default function Sidebar({ role, access }: { role?: string; access?: NavA
   return (
     <aside
       className={cn(
-        "shrink-0 bg-white border-r border-slate-100 min-h-screen pt-6 pb-8 px-3 hidden md:block transition-all",
+        "sticky top-[var(--wgc-pinned-top,0px)] hidden h-[calc(100vh-var(--wgc-pinned-top,0px))] shrink-0 self-start overflow-y-auto border-r border-slate-200/70 bg-white px-3 pb-8 pt-5 transition-all [scrollbar-width:thin] md:block",
         collapsed ? "w-20" : "w-64"
       )}
     >
-      <div className={cn("flex items-center mb-6 px-1", collapsed ? "justify-center" : "gap-2.5 px-2")}>
+      <div className={cn("mb-2 flex items-center border-b border-slate-100 pb-4", collapsed ? "flex-col gap-3" : "justify-between gap-2 pl-2")}>
         <Link href="/merchant/dashboard" className="flex items-center gap-2.5 shrink-0">
           <GatewayIcon className="h-8 w-auto shrink-0" />
           {!collapsed && (
@@ -263,28 +264,27 @@ export default function Sidebar({ role, access }: { role?: string; access?: NavA
             </div>
           )}
         </Link>
-      </div>
-
-      <div className={cn("flex mb-4 px-1", collapsed ? "justify-center" : "justify-end")}>
         <button
           onClick={toggle}
           title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-          className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors"
+          className="rounded-lg p-2 text-slate-400 outline-none transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-indigo-400"
         >
           {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
         </button>
       </div>
 
-      <nav className="space-y-1">
+      <nav aria-label="Main" className="space-y-0.5">
         {visibleItems.map((item, index) => {
           const Icon = item.icon;
           const showSectionHeader = index === 0 || visibleItems[index - 1].section !== item.section;
-          const sectionHeader = showSectionHeader && !collapsed && (
-            <p className="px-4 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 first:pt-1">
-              {item.section}
-            </p>
-          );
+          const sectionHeader =
+            showSectionHeader &&
+            (collapsed ? (
+              index > 0 && <div aria-hidden className="mx-3 my-2 border-t border-slate-100" />
+            ) : (
+              <p className={NAV_SECTION_LABEL}>{item.section}</p>
+            ));
 
           if (item.children) {
             const isGroupActive = item.children.some((child) => pathname === child.href);
@@ -298,26 +298,22 @@ export default function Sidebar({ role, access }: { role?: string; access?: NavA
                   title={collapsed ? item.name : undefined}
                   aria-expanded={isOpen}
                   aria-controls={`nav-group-${item.name}`}
-                  className={cn(
-                    "w-full flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold transition-colors border-l-2",
-                    collapsed ? "justify-center px-2 border-transparent" : "pl-[14px] pr-4",
-                    isGroupActive
-                      ? "bg-wgc-gold-500/10 text-wgc-navy-950 border-wgc-gold-500"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-transparent"
-                  )}
+                  className={cn(navRow(isGroupActive), collapsed && "justify-center")}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className={navIconTile(isGroupActive)}>
+                    <Icon className="w-4 h-4" />
+                  </span>
                   {!collapsed && (
                     <>
                       <span className="flex-grow text-left">{item.name}</span>
                       <ChevronDown
-                        className={cn("w-4 h-4 transition-transform", isOpen && "rotate-180")}
+                        className={cn("mr-1 w-4 h-4 opacity-50 transition-transform", isOpen && "rotate-180")}
                       />
                     </>
                   )}
                 </button>
                 {!collapsed && isOpen && (
-                  <div id={`nav-group-${item.name}`} className="ml-4 mt-1 space-y-1 border-l border-slate-100 pl-4">
+                  <div id={`nav-group-${item.name}`} className={NAV_CHILD_LIST}>
                     {item.children.map((child) => {
                       const isActive = pathname === child.href;
                       return (
@@ -325,12 +321,8 @@ export default function Sidebar({ role, access }: { role?: string; access?: NavA
                           key={child.href}
                           href={child.href}
                           prefetch={false}
-                          className={cn(
-                            "block py-2 rounded-lg text-sm transition-colors",
-                            isActive
-                              ? "font-bold text-wgc-navy-950"
-                              : "text-slate-500 hover:text-slate-900"
-                          )}
+                          aria-current={isActive ? "page" : undefined}
+                          className={cn(navChild(isActive), "py-1.5")}
                         >
                           {child.name}
                         </Link>
@@ -351,15 +343,11 @@ export default function Sidebar({ role, access }: { role?: string; access?: NavA
                 title={collapsed ? item.name : undefined}
                 prefetch={false}
                 aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold transition-colors border-l-2",
-                  collapsed ? "justify-center px-2 border-transparent" : "pl-[14px] pr-4",
-                  isActive
-                    ? "bg-wgc-gold-500/10 text-wgc-navy-950 border-wgc-gold-500"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-transparent"
-                )}
+                className={cn(navRow(isActive), collapsed && "justify-center")}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <span className={navIconTile(isActive)}>
+                  <Icon className="w-4 h-4" />
+                </span>
                 {!collapsed && item.name}
               </Link>
             </div>

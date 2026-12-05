@@ -64,7 +64,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
           <div className="text-xs text-slate-500">Total</div>
           <div className="text-lg font-bold text-slate-900">{formatCents(invoice.totalCents)}</div>
@@ -83,7 +83,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 text-sm space-y-2">
           <h4 className="text-sm font-bold text-slate-900 mb-2">Details</h4>
           <div className="flex justify-between"><span className="text-slate-500">Issue date</span><span>{formatCalendarDateUTC(invoice.issueDate)}</span></div>

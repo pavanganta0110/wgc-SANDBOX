@@ -1,3 +1,5 @@
+import Avatar from "@/components/merchant/reporting/ui/Avatar";
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, ArrowUpRight } from "lucide-react";
@@ -35,7 +37,7 @@ const PAYMENTS_PAGE_SIZE = 25;
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+    <div className="wgc-card p-6">
       <h3 className="text-sm font-bold text-slate-900 mb-4">{title}</h3>
       {children}
     </div>
@@ -99,37 +101,36 @@ export default async function RecurringDonorDetailPage({
 
   return (
     <div>
-      <div className="mb-6">
-        <Link href="/merchant/recurring-donors" className="text-sm font-semibold text-blue-600 hover:underline">
-          {pw("← All Recurring Donors")}
-        </Link>
-      </div>
+      <div><BackLink href="/merchant/recurring-donors">{pw("All Recurring Donors")}</BackLink></div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 mb-6">
+      <div className="wgc-card p-6 mb-6">
         <div className="flex items-start justify-between mb-4">
-          <div>
-            <p className="text-xs text-slate-400 mb-1">{pw("Recurring Donor")}</p>
-            <h1 className="text-2xl font-bold text-slate-900">{donorName}</h1>
-            <p className="text-sm text-slate-500">{donor.email || "No email on file"}{donor.phone ? ` · ${donor.phone}` : ""}</p>
+          <div className="flex items-start gap-3">
+            <Avatar name={donorName} />
+            <div>
+              <p className="text-xs text-slate-400 mb-1">{pw("Recurring Donor")}</p>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">{donorName}</h1>
+              <p className="text-sm text-slate-500">{donor.email || "No email on file"}{donor.phone ? ` · ${donor.phone}` : ""}</p>
+            </div>
           </div>
           <StateBadge state={overallStatus} />
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-slate-100">
           <div>
             <p className="text-xs text-slate-500">Monthly Recurring Value</p>
-            <p className="text-lg font-bold text-slate-900">{formatCents(monthlyValueCents)}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{formatCents(monthlyValueCents)}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Annualized Value</p>
-            <p className="text-lg font-bold text-slate-900">{formatCents(monthlyValueCents * 12)}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{formatCents(monthlyValueCents * 12)}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Active Subscriptions</p>
-            <p className="text-lg font-bold text-slate-900">{active.length}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{active.length}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Next Billing Date</p>
-            <p className="text-lg font-bold text-slate-900">{nextBillingDate ? formatCalendarDateUTC(nextBillingDate) : "—"}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{nextBillingDate ? formatCalendarDateUTC(nextBillingDate) : "—"}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">Last Payment</p>
@@ -137,7 +138,7 @@ export default async function RecurringDonorDetailPage({
           </div>
           <div>
             <p className="text-xs text-slate-500">{pw("Lifetime Recurring Donated")}</p>
-            <p className="text-lg font-bold text-slate-900">{formatCents(lifetimeCents)}</p>
+            <p className="text-lg font-bold tabular-nums text-slate-900">{formatCents(lifetimeCents)}</p>
           </div>
         </div>
       </div>
@@ -155,7 +156,7 @@ export default async function RecurringDonorDetailPage({
             key={t.key}
             href={tabLink(t.key)}
             className={`px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px ${
-              tab === t.key ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700"
+              tab === t.key ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-700"
             }`}
           >
             {t.label}
@@ -260,7 +261,7 @@ async function OverviewTab({ subscriptions, donor }: { subscriptions: Awaited<Re
           )}
         </Card>
         <Card title={pw("Related Donor Profile")}>
-          <Link href={`/merchant/donors/${donor.id}`} className="text-sm font-semibold text-blue-600 hover:underline flex items-center gap-1">
+          <Link href={`/merchant/donors/${donor.id}`} className="text-sm font-semibold text-indigo-600 hover:underline flex items-center gap-1">
             {pw("View Full Donor Profile")} <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
         </Card>
@@ -276,38 +277,38 @@ function SubscriptionsTab({ subscriptions }: { subscriptions: Awaited<ReturnType
         <p className="text-sm text-slate-500">No subscriptions</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[1200px]">
+          <table className="wgc-table min-w-[1200px]">
             <thead>
-              <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <th className="py-2 pr-4">Subscription ID</th>
-                <th className="py-2 pr-4">Created</th>
-                <th className="py-2 pr-4 text-right">Amount</th>
-                <th className="py-2 pr-4">Frequency</th>
-                <th className="py-2 pr-4 text-right">Monthly Value</th>
-                <th className="py-2 pr-4">Status</th>
-                <th className="py-2 pr-4">Next Billing</th>
-                <th className="py-2 pr-4 text-right">Failed</th>
-                <th className="py-2 pr-4 text-right">Lifetime Collected</th>
-                <th className="py-2">Updated</th>
+              <tr>
+                <th>Subscription ID</th>
+                <th>Created</th>
+                <th className="text-right">Amount</th>
+                <th>Frequency</th>
+                <th className="text-right">Monthly Value</th>
+                <th>Status</th>
+                <th>Next Billing</th>
+                <th className="text-right">Failed</th>
+                <th className="text-right">Lifetime Collected</th>
+                <th>Updated</th>
               </tr>
             </thead>
             <tbody>
               {subscriptions.map((s) => (
-                <tr key={s.id} className="border-t border-slate-50 hover:bg-slate-50">
-                  <td className="py-2 pr-4">
-                    <Link href={`/merchant/subscriptions/${s.id}`} className="text-blue-600 hover:underline">
+                <tr key={s.id}>
+                  <td>
+                    <Link href={`/merchant/subscriptions/${s.id}`} className="text-indigo-600 hover:underline">
                       <CopyableIdBadge id={s.finixSubscriptionId} />
                     </Link>
                   </td>
-                  <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{formatDateTime(s.createdAt)}</td>
-                  <td className="py-2 pr-4 text-right font-semibold text-slate-900">{formatCents(s.amountCents)}</td>
-                  <td className="py-2 pr-4 text-slate-600">{frequencyLabel(s.billingInterval)}</td>
-                  <td className="py-2 pr-4 text-right text-slate-600">{formatCents(s.monthlyValueCents)}</td>
-                  <td className="py-2 pr-4"><StateBadge state={s.displayStatus} /></td>
-                  <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{s.nextBillingDate ? formatCalendarDateUTC(s.nextBillingDate) : "—"}</td>
-                  <td className="py-2 pr-4 text-right text-slate-600">{s.failedAttempts}</td>
-                  <td className="py-2 pr-4 text-right font-semibold text-slate-900">{formatCents(s.lifetimeCollectedCents)}</td>
-                  <td className="py-2 text-slate-600 whitespace-nowrap">{formatDateTime(s.updatedAt)}</td>
+                  <td className="text-slate-600 whitespace-nowrap">{formatDateTime(s.createdAt)}</td>
+                  <td className="text-right font-semibold text-slate-900">{formatCents(s.amountCents)}</td>
+                  <td className="text-slate-600">{frequencyLabel(s.billingInterval)}</td>
+                  <td className="text-right text-slate-600">{formatCents(s.monthlyValueCents)}</td>
+                  <td><StateBadge state={s.displayStatus} /></td>
+                  <td className="text-slate-600 whitespace-nowrap">{s.nextBillingDate ? formatCalendarDateUTC(s.nextBillingDate) : "—"}</td>
+                  <td className="text-right text-slate-600">{s.failedAttempts}</td>
+                  <td className="text-right font-semibold text-slate-900">{formatCents(s.lifetimeCollectedCents)}</td>
+                  <td className="text-slate-600 whitespace-nowrap">{formatDateTime(s.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -347,34 +348,34 @@ async function PaymentsTab({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[1100px]">
+              <table className="wgc-table min-w-[1100px]">
                 <thead>
-                  <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                    <th className="py-2 pr-4">Payment ID</th>
-                    <th className="py-2 pr-4">Subscription ID</th>
-                    <th className="py-2 pr-4">Created</th>
-                    <th className="py-2 pr-4 text-right">Amount</th>
-                    <th className="py-2 pr-4">State</th>
-                    <th className="py-2 pr-4">Refund</th>
-                    <th className="py-2 pr-4">ACH Return</th>
-                    <th className="py-2">Dispute</th>
+                  <tr>
+                    <th>Payment ID</th>
+                    <th>Subscription ID</th>
+                    <th>Created</th>
+                    <th className="text-right">Amount</th>
+                    <th>State</th>
+                    <th>Refund</th>
+                    <th>ACH Return</th>
+                    <th>Dispute</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map(({ transfer, refunded, achReturned, disputed }) => (
-                    <tr key={transfer.id} className="border-t border-slate-50">
-                      <td className="py-2 pr-4">
-                        <Link href={`/merchant/transactions/payments?id=${transfer.finixTransferId}`} className="text-blue-600 hover:underline text-xs font-semibold">
+                    <tr key={transfer.id}>
+                      <td>
+                        <Link href={`/merchant/transactions/payments?id=${transfer.finixTransferId}`} className="text-indigo-600 hover:underline text-xs font-semibold">
                           {transfer.finixTransferId}
                         </Link>
                       </td>
-                      <td className="py-2 pr-4"><CopyableIdBadge id={transfer.finixSubscriptionId!} /></td>
-                      <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{formatDateTime(transfer.createdAtFinix)}</td>
-                      <td className="py-2 pr-4 text-right font-semibold text-slate-900">{formatCents(transfer.amountCents ?? 0)}</td>
-                      <td className="py-2 pr-4"><StateBadge state={transfer.state} /></td>
-                      <td className="py-2 pr-4 text-slate-500">{refunded ? "Yes" : "—"}</td>
-                      <td className="py-2 pr-4 text-slate-500">{achReturned ? "Yes" : "—"}</td>
-                      <td className="py-2 text-slate-500">{disputed ? "Yes" : "—"}</td>
+                      <td><CopyableIdBadge id={transfer.finixSubscriptionId!} /></td>
+                      <td className="text-slate-600 whitespace-nowrap">{formatDateTime(transfer.createdAtFinix)}</td>
+                      <td className="text-right font-semibold text-slate-900">{formatCents(transfer.amountCents ?? 0)}</td>
+                      <td><StateBadge state={transfer.state} /></td>
+                      <td className="text-slate-500">{refunded ? "Yes" : "—"}</td>
+                      <td className="text-slate-500">{achReturned ? "Yes" : "—"}</td>
+                      <td className="text-slate-500">{disputed ? "Yes" : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -391,20 +392,20 @@ async function PaymentsTab({
             These transfers are tagged by Finix as subscription-originated but have no verified link to a specific subscription. They are not included in confirmed recurring totals.
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[700px]">
+            <table className="wgc-table min-w-[700px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                  <th className="py-2 pr-4">Payment ID</th>
-                  <th className="py-2 pr-4">Created</th>
-                  <th className="py-2 text-right">Amount</th>
+                <tr>
+                  <th>Payment ID</th>
+                  <th>Created</th>
+                  <th className="text-right">Amount</th>
                 </tr>
               </thead>
               <tbody>
                 {unattributed.map((t) => (
-                  <tr key={t.id} className="border-t border-slate-50">
-                    <td className="py-2 pr-4 text-xs">{t.finixTransferId}</td>
-                    <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{formatDateTime(t.createdAtFinix)}</td>
-                    <td className="py-2 text-right font-semibold text-slate-900">{formatCents(t.amountCents ?? 0)}</td>
+                  <tr key={t.id}>
+                    <td className="text-xs">{t.finixTransferId}</td>
+                    <td className="text-slate-600 whitespace-nowrap">{formatDateTime(t.createdAtFinix)}</td>
+                    <td className="text-right font-semibold text-slate-900">{formatCents(t.amountCents ?? 0)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -432,26 +433,26 @@ async function PaymentMethodsTab({ donorId, churchId }: { donorId: string; churc
         <p className="text-sm text-slate-500">{pw("Payment methods associated with this donor will appear here.")}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[900px]">
+          <table className="wgc-table min-w-[900px]">
             <thead>
-              <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <th className="py-2 pr-4">Type</th>
-                <th className="py-2 pr-4">Brand</th>
-                <th className="py-2 pr-4">Masked Number</th>
-                <th className="py-2 pr-4">Expiration</th>
-                <th className="py-2 pr-4">State</th>
-                <th className="py-2">Subscriptions Using It</th>
+              <tr>
+                <th>Type</th>
+                <th>Brand</th>
+                <th>Masked Number</th>
+                <th>Expiration</th>
+                <th>State</th>
+                <th>Subscriptions Using It</th>
               </tr>
             </thead>
             <tbody>
               {instruments.map((i) => (
-                <tr key={i.id} className="border-t border-slate-50">
-                  <td className="py-2 pr-4 text-slate-600">{i.cardLast4 ? "Card" : i.bankLast4 ? "Bank Account" : "Unknown"}</td>
-                  <td className="py-2 pr-4 text-slate-600">{i.cardBrand || "—"}</td>
-                  <td className="py-2 pr-4 text-slate-600">•••• {i.cardLast4 || i.bankLast4 || "—"}</td>
-                  <td className="py-2 pr-4 text-slate-600">{i.cardExpirationMonth ? `${i.cardExpirationMonth}/${i.cardExpirationYear}` : "—"}</td>
-                  <td className="py-2 pr-4"><StateBadge state={i.enabled === false ? "DISABLED" : i.state} /></td>
-                  <td className="py-2 text-slate-600">{subCountByInstrument.get(i.finixPaymentInstrumentId) || 0}</td>
+                <tr key={i.id}>
+                  <td className="text-slate-600">{i.cardLast4 ? "Card" : i.bankLast4 ? "Bank Account" : "Unknown"}</td>
+                  <td className="text-slate-600">{i.cardBrand || "—"}</td>
+                  <td className="text-slate-600">•••• {i.cardLast4 || i.bankLast4 || "—"}</td>
+                  <td className="text-slate-600">{i.cardExpirationMonth ? `${i.cardExpirationMonth}/${i.cardExpirationYear}` : "—"}</td>
+                  <td><StateBadge state={i.enabled === false ? "DISABLED" : i.state} /></td>
+                  <td className="text-slate-600">{subCountByInstrument.get(i.finixPaymentInstrumentId) || 0}</td>
                 </tr>
               ))}
             </tbody>
@@ -474,7 +475,7 @@ async function GivingLinksTab({ donorId, churchId, scopedUserId }: { donorId: st
         <div className="space-y-2">
           {rows.map(({ link, successful, totalCents, recurringCreated }) => (
             <div key={link.id} className="flex items-center justify-between text-sm">
-              <Link href={`/merchant/giving-links/${link.id}`} className="text-blue-600 hover:underline font-semibold">{link.publicTitle}</Link>
+              <Link href={`/merchant/giving-links/${link.id}`} className="text-indigo-600 hover:underline font-semibold">{link.publicTitle}</Link>
               <span className="text-slate-600">{successful} {pw("donations ·")} {formatCents(totalCents)} · {recurringCreated} recurring created</span>
             </div>
           ))}
@@ -571,7 +572,7 @@ async function ActivityTab({ donorId, churchId, donor, scopedUserId }: { donorId
               </div>
               <div className="pb-1">
                 {e.href ? (
-                  <Link href={e.href} className="text-sm font-semibold text-blue-600 hover:underline">{e.label}</Link>
+                  <Link href={e.href} className="text-sm font-semibold text-indigo-600 hover:underline">{e.label}</Link>
                 ) : (
                   <p className="text-sm font-semibold text-slate-800">{e.label}</p>
                 )}

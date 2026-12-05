@@ -168,3 +168,20 @@ textarea:not(:placeholder-shown):invalid:focus {
 [data-campaign-font] :is(h1, h2, h3, h4, h5, h6) {
   font-family: var(--campaign-font) !important;
 }
+
+/* Merchant list pages: the same card and table treatment as the Reporting tables.
+   In the components layer so per-cell utilities (alignment, color) still win. */
+@layer components {
+  .wgc-card { @apply rounded-2xl border border-slate-200/70 bg-white shadow-sm; }
+  .wgc-table { @apply w-full text-sm; }
+  .wgc-table thead tr { @apply border-b border-slate-200 bg-slate-50 text-left; }
+  .wgc-table th { @apply whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .wgc-table td { @apply px-4 py-3.5 tabular-nums; }
+  .wgc-table tbody tr { @apply border-b border-slate-100 transition-colors last:border-0 hover:bg-indigo-50/60 motion-reduce:transition-none; }
+}
+
+/* Keeps dashboard text inside its card: grid cells may shrink, and a word too long for its box wraps. */
+@layer base {
+  .wgc-fit { overflow-wrap: break-word; }
+  .wgc-fit .grid > * { min-width: 0; }
+}

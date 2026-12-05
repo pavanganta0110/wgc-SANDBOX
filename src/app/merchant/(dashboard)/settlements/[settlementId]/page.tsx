@@ -1,6 +1,5 @@
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import { Suspense } from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { formatCents, formatSignedCents } from "@/lib/format";
@@ -46,9 +45,7 @@ export default async function SettlementFullDetailPage({
   if (!detail) {
     return (
       <div>
-        <Link href="/merchant/settlements" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" /> All Settlements
-        </Link>
+        <BackLink href="/merchant/settlements">All Settlements</BackLink>
         <p className="text-sm text-slate-500">This settlement could not be found.</p>
       </div>
     );
@@ -109,19 +106,17 @@ export default async function SettlementFullDetailPage({
 
   return (
     <div>
-      <Link href="/merchant/settlements" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" /> All Settlements
-      </Link>
+      <BackLink href="/merchant/settlements">All Settlements</BackLink>
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2 space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           {/* Summary */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
               <span>Settlement · {formatDateTime(settlement.createdAtFinix)}</span>
               <CopyableIdBadge id={settlement.finixSettlementId} />
             </div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">{formatCents(settlement.totalAmountCents ?? 0)}</span>
                 <span className="text-sm font-semibold text-slate-400">{settlement.currency || "USD"}</span>
@@ -134,15 +129,15 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Transaction Flow */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Transaction Flow</h3>
             <TransactionTimeline events={timeline} />
           </div>
 
           {/* Settlement Details */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Settlement Details</h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
               <Row label="Status" value={getSettlementStatusLabel(displayStatus)} />
               <Row label="Gross Amount" value={formatCents(settlement.totalAmountCents ?? 0)} />
               <Row label="Fee Amount" value={formatSignedCents(-(settlement.feeAmountCents ?? 0))} />
@@ -160,26 +155,26 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Included Payments */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Included Payments ({paymentRows.length})</h3>
             {paymentRows.length === 0 ? (
               <p className="text-sm text-slate-500">No payments linked yet.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[900px]">
+                <table className="wgc-table min-w-[900px]">
                   <thead>
-                    <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                      <th className="py-2 pr-4">Payment ID</th>
-                      <th className="py-2 pr-4">Created</th>
-                      <th className="py-2 pr-4">{pw("Donor")}</th>
-                      <th className="py-2 pr-4 text-right">Gross</th>
-                      <th className="py-2 pr-4 text-right">Fees</th>
-                      <th className="py-2 pr-4 text-right">Refunds</th>
-                      <th className="py-2 pr-4 text-right">Bank Returns</th>
-                      <th className="py-2 pr-4 text-right">Net</th>
-                      <th className="py-2 pr-4">State</th>
-                      <th className="py-2 pr-4">Method</th>
-                      <th className="py-2">Last Four</th>
+                    <tr>
+                      <th>Payment ID</th>
+                      <th>Created</th>
+                      <th>{pw("Donor")}</th>
+                      <th className="text-right">Gross</th>
+                      <th className="text-right">Fees</th>
+                      <th className="text-right">Refunds</th>
+                      <th className="text-right">Bank Returns</th>
+                      <th className="text-right">Net</th>
+                      <th>State</th>
+                      <th>Method</th>
+                      <th>Last Four</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -191,22 +186,22 @@ export default async function SettlementFullDetailPage({
                       const gross = payment.amountCents ?? 0;
                       const net = gross - feeTotal - refundTotal - returnTotal;
                       return (
-                        <tr key={payment.id} className="border-t border-slate-50">
-                          <td className="py-2 pr-4">
+                        <tr key={payment.id}>
+                          <td>
                             <CopyableIdBadge id={transferId || payment.id} label={transferId || payment.id} variant="link" />
                           </td>
-                          <td className="py-2 pr-4 text-slate-600 whitespace-nowrap">{formatDateTime(payment.createdAt)}</td>
-                          <td className="py-2 pr-4 text-slate-700">{formatPersonName(donor?.name, instrument?.accountHolderName)}</td>
-                          <td className="py-2 pr-4 text-right text-slate-900 font-semibold">{formatCents(gross)}</td>
-                          <td className="py-2 pr-4 text-right text-slate-600">{formatSignedCents(-feeTotal)}</td>
-                          <td className="py-2 pr-4 text-right text-slate-600">{formatSignedCents(-refundTotal)}</td>
-                          <td className="py-2 pr-4 text-right text-slate-600">{formatSignedCents(-returnTotal)}</td>
-                          <td className="py-2 pr-4 text-right font-semibold text-slate-900">{formatCents(net)}</td>
-                          <td className="py-2 pr-4"><StateBadge state={transfer?.state || payment.status} /></td>
-                          <td className="py-2 pr-4 text-slate-600">
+                          <td className="text-slate-600 whitespace-nowrap">{formatDateTime(payment.createdAt)}</td>
+                          <td className="text-slate-700">{formatPersonName(donor?.name, instrument?.accountHolderName)}</td>
+                          <td className="text-right text-slate-900 font-semibold">{formatCents(gross)}</td>
+                          <td className="text-right text-slate-600">{formatSignedCents(-feeTotal)}</td>
+                          <td className="text-right text-slate-600">{formatSignedCents(-refundTotal)}</td>
+                          <td className="text-right text-slate-600">{formatSignedCents(-returnTotal)}</td>
+                          <td className="text-right font-semibold text-slate-900">{formatCents(net)}</td>
+                          <td><StateBadge state={transfer?.state || payment.status} /></td>
+                          <td className="text-slate-600">
                             {instrument?.cardBrand || (instrument?.bankLast4 ? "Bank Account" : "—")}
                           </td>
-                          <td className="py-2 text-slate-600">{instrument?.cardLast4 || instrument?.bankLast4 || "—"}</td>
+                          <td className="text-slate-600">{instrument?.cardLast4 || instrument?.bankLast4 || "—"}</td>
                         </tr>
                       );
                     })}
@@ -217,12 +212,12 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Fee Breakdown */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Fee Breakdown</h3>
             {feeTotalsByType.size === 0 ? (
               <p className="text-sm text-slate-500 mb-4">No fees linked yet.</p>
             ) : (
-              <div className="grid grid-cols-2 gap-4 text-sm mb-4">
+              <div className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2 mb-4">
                 {[...feeTotalsByType.entries()].map(([type, total]) => (
                   <Row key={type} label={mapFeeType(type).label} value={formatCents(total)} />
                 ))}
@@ -230,24 +225,24 @@ export default async function SettlementFullDetailPage({
             )}
             {fees.length > 0 && (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[800px]">
+                <table className="wgc-table min-w-[800px]">
                   <thead>
-                    <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                      <th className="py-2 pr-4">Fee ID</th>
-                      <th className="py-2 pr-4">Linked To</th>
-                      <th className="py-2 pr-4">Fee Type</th>
-                      <th className="py-2 pr-4 text-right">Amount</th>
-                      <th className="py-2">Created</th>
+                    <tr>
+                      <th>Fee ID</th>
+                      <th>Linked To</th>
+                      <th>Fee Type</th>
+                      <th className="text-right">Amount</th>
+                      <th>Created</th>
                     </tr>
                   </thead>
                   <tbody>
                     {fees.map((fee) => (
-                      <tr key={fee.id} className="border-t border-slate-50">
-                        <td className="py-2 pr-4">{fee.finixFeeId ? <CopyableIdBadge id={fee.finixFeeId} label={fee.finixFeeId} variant="link" /> : "—"}</td>
-                        <td className="py-2 pr-4">{fee.linkedToId ? <CopyableIdBadge id={fee.linkedToId} label={fee.linkedToId} variant="link" /> : "—"}</td>
-                        <td className="py-2 pr-4 text-slate-700">{mapFeeType(fee.feeType).label}</td>
-                        <td className="py-2 pr-4 text-right text-slate-900 font-semibold">{formatCents(fee.amountCents ?? 0)}</td>
-                        <td className="py-2 text-slate-600 whitespace-nowrap">{formatDateTime(fee.createdAtFinix)}</td>
+                      <tr key={fee.id}>
+                        <td>{fee.finixFeeId ? <CopyableIdBadge id={fee.finixFeeId} label={fee.finixFeeId} variant="link" /> : "—"}</td>
+                        <td>{fee.linkedToId ? <CopyableIdBadge id={fee.linkedToId} label={fee.linkedToId} variant="link" /> : "—"}</td>
+                        <td className="text-slate-700">{mapFeeType(fee.feeType).label}</td>
+                        <td className="text-right text-slate-900 font-semibold">{formatCents(fee.amountCents ?? 0)}</td>
+                        <td className="text-slate-600 whitespace-nowrap">{formatDateTime(fee.createdAtFinix)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -257,7 +252,7 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Refunds */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Refunds ({refunds.length})</h3>
             {refunds.length === 0 ? (
               <p className="text-sm text-slate-500">No refunds linked yet.</p>
@@ -275,7 +270,7 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Bank Returns */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Bank Returns ({bankReturns.length})</h3>
             {bankReturns.length === 0 ? (
               <p className="text-sm text-slate-500">No bank returns linked yet.</p>
@@ -293,7 +288,7 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Dispute Adjustments */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Dispute Adjustments ({disputes.length})</h3>
             {disputes.length === 0 ? (
               <p className="text-sm text-slate-500">No disputes linked yet.</p>
@@ -311,7 +306,7 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Other Adjustments */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Other Adjustments</h3>
             {settlement.otherAdjustmentAmountCents == null || settlement.otherAdjustmentAmountCents === 0 ? (
               <p className="text-sm text-slate-500">No unexplained adjustments.</p>
@@ -329,13 +324,13 @@ export default async function SettlementFullDetailPage({
 
         <div className="space-y-6">
           {/* Organization */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Organization</h3>
             <Row label="Name" value={church?.name || "—"} />
           </div>
 
           {/* Linked Deposit */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Linked Deposit</h3>
             {!deposit ? (
               <p className="text-sm text-slate-500">{depositMessage}</p>
@@ -366,13 +361,13 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Related Resources */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Related Resources</h3>
             <RelatedResources resources={relatedResources} />
           </div>
 
           {/* Reconciliation */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Reconciliation</h3>
             <SettlementReconciliationPanel
               finixSettlementId={settlement.finixSettlementId}
@@ -388,7 +383,7 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Sync Information */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Sync Information</h3>
             <Row label="Last Synced" value={formatDateTime(settlement.lastSyncedAt)} />
             <Row label="Created (Processor)" value={formatDateTime(settlement.createdAtFinix)} />
@@ -396,7 +391,7 @@ export default async function SettlementFullDetailPage({
           </div>
 
           {/* Audit History — lazy-loaded, doesn't block the rest of the page */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Audit History</h3>
             <Suspense fallback={<p className="text-sm text-slate-400">Loading…</p>}>
               <SettlementAuditHistory finixSettlementId={settlement.finixSettlementId} churchId={churchId} />

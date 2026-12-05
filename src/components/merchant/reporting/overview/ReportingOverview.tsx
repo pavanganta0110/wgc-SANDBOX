@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { ReportingOverviewModel } from "./types";
 import PageHeader from "../ui/PageHeader";
+import GroupLabel from "../ui/GroupLabel";
 import KpiTile from "./KpiTile";
 import DeltaPill from "./DeltaPill";
 import Sparkline from "./Sparkline";
@@ -29,23 +30,6 @@ import ExportButton from "./ExportButton";
 import { SERIES } from "./tokens";
 import { formatCents } from "./format";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
-
-function GroupLabel({
-  children,
-  hint,
-}: {
-  children: React.ReactNode;
-  hint?: string;
-}) {
-  return (
-    <div className="mb-3 flex items-baseline gap-2">
-      <h4 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
-        {children}
-      </h4>
-      {hint && <span className="text-xs text-slate-500">{hint}</span>}
-    </div>
-  );
-}
 
 export default async function ReportingOverview({
   model,

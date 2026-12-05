@@ -49,11 +49,11 @@ export default function CardDisputeDataTable({
   }
 
   return (
-    <table className="w-full text-sm">
+    <table className="wgc-table">
       <thead>
-        <tr className="text-left text-xs font-semibold text-slate-500 uppercase bg-slate-50">
+        <tr>
           {columns.map((col) => (
-            <th key={col.key} className="px-6 py-3">
+            <th key={col.key}>
               <button
                 onClick={() => handleSort(col.key)}
                 className="flex items-center gap-1 hover:text-slate-700"
@@ -67,10 +67,10 @@ export default function CardDisputeDataTable({
       </thead>
       <tbody>
         {sorted.map((row) => (
-          <tr key={row.brand} className="border-t border-slate-50">
-            <td className="px-6 py-3 font-medium text-slate-900">{row.brand}</td>
-            <td className="px-6 py-3">{row.count}</td>
-            <td className="px-6 py-3">{row.volume}</td>
+          <tr key={row.brand}>
+            <td className="font-medium text-slate-900">{row.brand}</td>
+            <td>{row.count}</td>
+            <td>{row.volume}</td>
           </tr>
         ))}
       </tbody>

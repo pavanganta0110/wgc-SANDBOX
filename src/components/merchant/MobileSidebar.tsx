@@ -7,6 +7,7 @@ import { Menu, X, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import GatewayIcon from "@/components/ui/GatewayIcon";
 import { NavItem, visibleNavItems, type NavAccess } from "./Sidebar";
+import { NAV_CHILD_LIST, NAV_SECTION_LABEL, navChild, navIconTile, navRow } from "./navStyles";
 
 export default function MobileSidebar({ role, access }: { role?: string; access?: NavAccess }) {
   const pathname = usePathname();
@@ -58,6 +59,7 @@ export default function MobileSidebar({ role, access }: { role?: string; access?
             </div>
           </Link>
           <button 
+            aria-label="Close menu"
             onClick={() => setIsOpen(false)}
             className="p-2 -mr-2 text-slate-400 hover:text-slate-600 focus:outline-none"
           >
@@ -66,14 +68,12 @@ export default function MobileSidebar({ role, access }: { role?: string; access?
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
-          <nav className="space-y-1">
+          <nav aria-label="Main" className="space-y-0.5">
             {visibleItems.map((item, index) => {
               const Icon = item.icon;
               const showSectionHeader = index === 0 || visibleItems[index - 1].section !== item.section;
               const sectionHeader = showSectionHeader && (
-                <p className="px-4 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 first:pt-1">
-                  {item.section}
-                </p>
+                <p className={NAV_SECTION_LABEL}>{item.section}</p>
               );
 
               if (item.children) {
@@ -87,21 +87,18 @@ export default function MobileSidebar({ role, access }: { role?: string; access?
                       onClick={() => toggleGroup(item.name)}
                       aria-expanded={isGroupOpen}
                       aria-controls={`mobile-nav-group-${item.name}`}
-                      className={cn(
-                        "w-full flex items-center gap-3 py-3 pl-[14px] pr-4 rounded-xl text-sm font-semibold transition-colors border-l-2",
-                        isGroupActive
-                          ? "bg-wgc-gold-500/10 text-wgc-navy-950 border-wgc-gold-500"
-                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-transparent"
-                      )}
+                      className={cn(navRow(isGroupActive), "py-2")}
                     >
-                      <Icon className="w-5 h-5 shrink-0" />
+                      <span className={navIconTile(isGroupActive)}>
+                        <Icon className="w-4 h-4" />
+                      </span>
                       <span className="flex-grow text-left">{item.name}</span>
                       <ChevronDown
-                        className={cn("w-4 h-4 transition-transform", isGroupOpen && "rotate-180")}
+                        className={cn("mr-1 w-4 h-4 opacity-50 transition-transform", isGroupOpen && "rotate-180")}
                       />
                     </button>
                     {isGroupOpen && (
-                      <div id={`mobile-nav-group-${item.name}`} className="ml-4 mt-1 space-y-1 border-l border-slate-100 pl-4">
+                      <div id={`mobile-nav-group-${item.name}`} className={NAV_CHILD_LIST}>
                         {item.children.map((child) => {
                           const isActive = pathname === child.href;
                           return (
@@ -109,12 +106,8 @@ export default function MobileSidebar({ role, access }: { role?: string; access?
                               key={child.href}
                               href={child.href}
                               prefetch={false}
-                              className={cn(
-                                "block py-2.5 rounded-lg text-sm transition-colors",
-                                isActive
-                                  ? "font-bold text-wgc-navy-950"
-                                  : "text-slate-500 hover:text-slate-900"
-                              )}
+                              aria-current={isActive ? "page" : undefined}
+                              className={cn(navChild(isActive), "py-2.5")}
                             >
                               {child.name}
                             </Link>
@@ -134,14 +127,11 @@ export default function MobileSidebar({ role, access }: { role?: string; access?
                     href={item.href}
                     prefetch={false}
                     aria-current={isActive ? "page" : undefined}
-                    className={cn(
-                      "flex items-center gap-3 py-3 pl-[14px] pr-4 rounded-xl text-sm font-semibold transition-colors border-l-2",
-                      isActive
-                        ? "bg-wgc-gold-500/10 text-wgc-navy-950 border-wgc-gold-500"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 border-transparent"
-                    )}
+                    className={cn(navRow(isActive), "py-2")}
                   >
-                    <Icon className="w-5 h-5 shrink-0" />
+                    <span className={navIconTile(isActive)}>
+                      <Icon className="w-4 h-4" />
+                    </span>
                     {item.name}
                   </Link>
                 </div>

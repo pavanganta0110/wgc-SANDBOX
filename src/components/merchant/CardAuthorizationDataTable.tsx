@@ -55,11 +55,11 @@ export default function CardAuthorizationDataTable({
   }
 
   return (
-    <table className="w-full text-sm">
+    <table className="wgc-table">
       <thead>
-        <tr className="text-left text-xs font-semibold text-slate-500 uppercase bg-slate-50">
+        <tr>
           {columns.map((col) => (
-            <th key={col.key} className="px-6 py-3">
+            <th key={col.key}>
               <button
                 onClick={() => handleSort(col.key)}
                 className="flex items-center gap-1 hover:text-slate-700"
@@ -73,13 +73,13 @@ export default function CardAuthorizationDataTable({
       </thead>
       <tbody>
         {sorted.map((row) => (
-          <tr key={row.brand} className="border-t border-slate-50">
-            <td className="px-6 py-3 font-medium text-slate-900">{row.brand}</td>
-            <td className="px-6 py-3">{row.received}</td>
-            <td className="px-6 py-3">{row.authorized}</td>
-            <td className="px-6 py-3">{row.voided}</td>
-            <td className="px-6 py-3">{row.authorizedAmount}</td>
-            <td className="px-6 py-3">{row.rate}</td>
+          <tr key={row.brand}>
+            <td className="font-medium text-slate-900">{row.brand}</td>
+            <td>{row.received}</td>
+            <td>{row.authorized}</td>
+            <td>{row.voided}</td>
+            <td>{row.authorizedAmount}</td>
+            <td>{row.rate}</td>
           </tr>
         ))}
       </tbody>

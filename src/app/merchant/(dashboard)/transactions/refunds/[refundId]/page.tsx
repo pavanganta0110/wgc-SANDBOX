@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { formatCents } from "@/lib/format";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
@@ -26,9 +25,7 @@ export default async function RefundFullDetailPage({
   if (!detail) {
     return (
       <div>
-        <Link href="/merchant/transactions/refunds" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" /> All Refunds
-        </Link>
+        <BackLink href="/merchant/transactions/refunds">All Refunds</BackLink>
         <p className="text-sm text-slate-500">This refund could not be found.</p>
       </div>
     );
@@ -40,14 +37,12 @@ export default async function RefundFullDetailPage({
 
   return (
     <div>
-      <Link href="/merchant/transactions/refunds" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" /> All Refunds
-      </Link>
+      <BackLink href="/merchant/transactions/refunds">All Refunds</BackLink>
 
-      <div className="grid grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left column */}
-        <div className="col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <div className="wgc-card p-6">
             <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
               <span>Refund · {formatDateTimeCDT(refund.createdAtFinix)}</span>
               <div className="flex items-center gap-1.5">
@@ -55,7 +50,7 @@ export default async function RefundFullDetailPage({
                 {refund.traceId && <CopyableIdBadge id={refund.traceId} label="Trace ID" />}
               </div>
             </div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">{formatCents(refund.amountCents ?? 0)}</span>
                 <span className="text-sm font-semibold text-slate-400">{refund.currency || "USD"}</span>
@@ -86,7 +81,7 @@ export default async function RefundFullDetailPage({
           </div>
 
           {/* Transaction Flow */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Transaction Flow</h3>
             <div className="space-y-4">
               <FlowStep
@@ -106,7 +101,7 @@ export default async function RefundFullDetailPage({
           </div>
 
           {/* Refund Details */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Refund Details</h3>
             <Row label="Refund Amount" value={formatCents(refund.amountCents ?? 0)} />
             <Row label="Original Amount" value={formatCents(transfer?.amountCents ?? 0)} />
@@ -125,7 +120,7 @@ export default async function RefundFullDetailPage({
           </div>
 
           {/* Receipt */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Receipt</h3>
             <p className="text-sm text-slate-500">
               {pw("Receipts for a refunded gift are managed from the original payment.")}
@@ -136,7 +131,7 @@ export default async function RefundFullDetailPage({
         {/* Right column */}
         <div className="space-y-6">
           {/* Donor */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">{pw("Donor")}</h3>
             <Row label="Name" value={<DonorNameLink donorId={donor?.id} name={formatPersonName(donor?.name, instrument?.accountHolderName)} />} />
             <Row label="Email" value={donor?.email || "—"} />
@@ -144,7 +139,7 @@ export default async function RefundFullDetailPage({
           </div>
 
           {/* Payment Instrument */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Payment Instrument</h3>
             <Row label="Brand" value={instrument?.cardBrand || (instrument?.bankLast4 ? "Bank Account" : "—")} />
             <Row
@@ -163,7 +158,7 @@ export default async function RefundFullDetailPage({
           </div>
 
           {/* Related Resources */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Related Resources</h3>
             <Row label="Organization" value={church?.name || "—"} />
             <Row
@@ -172,7 +167,7 @@ export default async function RefundFullDetailPage({
                 refund.finixOriginalTransferId ? (
                   <a
                     href={`/merchant/transactions/payments?id=${refund.finixOriginalTransferId}`}
-                    className="text-blue-600 hover:underline font-mono text-xs"
+                    className="text-indigo-600 hover:underline font-mono text-xs"
                   >
                     {refund.finixOriginalTransferId.slice(0, 12)}…
                   </a>
@@ -188,7 +183,7 @@ export default async function RefundFullDetailPage({
 
           {/* Tags */}
           {tags && Object.keys(tags).length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Tags</h3>
               {Object.entries(tags).map(([key, value]) => (
                 <Row key={key} label={titleCase(key)} value={String(value)} />

@@ -1,6 +1,9 @@
 import { hasPermission } from "@/lib/auth/permissions";
 import { aggregateRefunds } from "@/lib/reports/dashboardAggregates";
 import SummaryStrip from "@/components/merchant/reporting/ui/SummaryStrip";
+import { Undo2 } from "lucide-react";
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { buildRefundScope } from "@/lib/auth/scopes";
@@ -145,9 +148,18 @@ export default async function RefundsPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-6">
-        <h2 className="text-lg font-bold text-slate-900">Refunds</h2>
+      <div className="mb-6">
+        <PageHeader
+          parent={{ label: "Transactions", href: "/merchant/transactions/payments" }}
+          current="Refunds"
+          title="Refunds"
+          subtitle="Money returned to payers, linked to the original payment."
+          actions={
+            <>
         <PinButton />
+            </>
+          }
+        />
       </div>
 
       <div className="mb-6">
@@ -164,26 +176,24 @@ export default async function RefundsPage({
       <RefundFilterBar exportHref="/api/merchant/transactions/refunds/export" />
 
       <div className="flex items-start gap-6">
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
+        <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
           {rows.length === 0 ? (
-            <p className="px-6 py-10 text-center text-sm text-slate-500 whitespace-nowrap">
-              No refunds match these filters. Refunds you issue will show here automatically.
-            </p>
+            <EmptyState icon={<Undo2 className="h-5 w-5" />} title="No refunds found" body="No refunds match these filters. Refunds you issue will show here automatically." />
           ) : (
-            <table className="w-full text-sm min-w-[1100px]">
+            <table className="wgc-table min-w-[1100px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide bg-slate-50">
-                  <th className="px-6 py-3">ID</th>
-                  {visibleCols.has("created") && <th className="px-6 py-3">Created (CDT)</th>}
-                  {visibleCols.has("organization") && <th className="px-6 py-3">Organization</th>}
-                  {visibleCols.has("donor") && <th className="px-6 py-3">{pw("Donor")}</th>}
-                  {visibleCols.has("amount") && <th className="px-6 py-3 text-right">Refund Amount</th>}
-                  {visibleCols.has("state") && <th className="px-6 py-3">State</th>}
-                  {visibleCols.has("originalPayment") && <th className="px-6 py-3">Original Payment</th>}
-                  {visibleCols.has("instrument") && <th className="px-6 py-3">Payment Instrument</th>}
-                  {visibleCols.has("instrumentType") && <th className="px-6 py-3">Instrument Type</th>}
-                  {visibleCols.has("updated") && <th className="px-6 py-3">Updated (CDT)</th>}
-                  <th className="px-6 py-3 w-10" />
+                <tr>
+                  <th>ID</th>
+                  {visibleCols.has("created") && <th>Created (CDT)</th>}
+                  {visibleCols.has("organization") && <th>Organization</th>}
+                  {visibleCols.has("donor") && <th>{pw("Donor")}</th>}
+                  {visibleCols.has("amount") && <th className="text-right">Refund Amount</th>}
+                  {visibleCols.has("state") && <th>State</th>}
+                  {visibleCols.has("originalPayment") && <th>Original Payment</th>}
+                  {visibleCols.has("instrument") && <th>Payment Instrument</th>}
+                  {visibleCols.has("instrumentType") && <th>Instrument Type</th>}
+                  {visibleCols.has("updated") && <th>Updated (CDT)</th>}
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
@@ -212,21 +222,21 @@ export default async function RefundsPage({
                     <ClickableTableRow
                       key={r.id}
                       id={r.finixReversalId}
-                      className={`border-t border-slate-50 hover:bg-slate-50 ${isSelected ? "bg-slate-50" : ""}`}
+                      className={isSelected ? "bg-indigo-50" : ""}
                     >
-                      <td className="px-6 py-3">
+                      <td>
                         <CopyableIdBadge id={r.finixReversalId} />
                       </td>
                       {visibleCols.has("created") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StackedDateTime date={r.createdAtFinix} />
                         </td>
                       )}
                       {visibleCols.has("organization") && (
-                        <td className="px-6 py-3 text-slate-700">{church?.name || "—"}</td>
+                        <td className="text-slate-700">{church?.name || "—"}</td>
                       )}
                       {visibleCols.has("donor") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <p className="text-slate-800 font-medium">
                             {formatPersonName(donor?.name, instrument?.accountHolderName)}
                           </p>
@@ -234,13 +244,13 @@ export default async function RefundsPage({
                         </td>
                       )}
                       {visibleCols.has("amount") && (
-                        <td className="px-6 py-3 text-right">
+                        <td className="text-right">
                           <span className="font-bold text-slate-900">{formatCents(r.amountCents ?? 0)}</span>{" "}
                           <span className="text-xs text-slate-400">{r.currency || "USD"}</span>
                         </td>
                       )}
                       {visibleCols.has("state") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StateBadge state={state} />
                           {refundTypeLabel && (
                             <p className="text-xs text-slate-400 mt-0.5">{refundTypeLabel}</p>
@@ -249,7 +259,7 @@ export default async function RefundsPage({
                         </td>
                       )}
                       {visibleCols.has("originalPayment") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <div className="flex flex-col gap-0.5">
                             {r.finixOriginalTransferId ? (
                               <CopyableIdBadge id={r.finixOriginalTransferId} label="Payment ID" />
@@ -263,7 +273,7 @@ export default async function RefundsPage({
                         </td>
                       )}
                       {visibleCols.has("instrument") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <p className="text-slate-700">
                             {instrument?.cardBrand || (instrument?.bankLast4 ? "Bank" : "—")}{" "}
                             ••••{instrument?.cardLast4 || instrument?.bankLast4 || "----"}
@@ -274,7 +284,7 @@ export default async function RefundsPage({
                         </td>
                       )}
                       {visibleCols.has("instrumentType") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <p className="text-slate-700">
                             {instrument?.bankLast4 ? "Bank Account" : instrument ? "Card" : "—"}
                           </p>
@@ -284,11 +294,11 @@ export default async function RefundsPage({
                         </td>
                       )}
                       {visibleCols.has("updated") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StackedDateTime date={r.updatedAtFinix} />
                         </td>
                       )}
-                      <td className="px-6 py-3">
+                      <td>
                         <RefundRowActions
                           originalTransferId={r.finixOriginalTransferId}
                           refundId={r.finixReversalId}

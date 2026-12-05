@@ -1,3 +1,5 @@
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
@@ -106,32 +108,39 @@ export default async function BankReturnsPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-6">
-        <h2 className="text-lg font-bold text-slate-900">Bank Returns</h2>
+      <div className="mb-6">
+        <PageHeader
+          parent={{ label: "Transactions", href: "/merchant/transactions/payments" }}
+          current="Bank Returns"
+          title="Bank Returns"
+          subtitle="ACH payments the bank sent back, with the reason code."
+          actions={
+            <>
         <PinButton />
+            </>
+          }
+        />
       </div>
 
       <BankReturnFilterBar exportHref="/api/merchant/transactions/bank-returns/export" />
 
       <div className="flex items-start gap-6">
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
+        <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
           {rows.length === 0 ? (
-            <p className="px-6 py-10 text-center text-sm text-slate-500 whitespace-nowrap">
-              No bank returns match these filters. ACH returns will show here automatically.
-            </p>
+            <EmptyState icon={<Landmark className="h-5 w-5" />} title="No bank returns found" body="No bank returns match these filters. ACH returns will show here automatically." />
           ) : (
-            <table className="w-full text-sm min-w-[1100px]">
+            <table className="wgc-table min-w-[1100px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide bg-slate-50">
-                  <th className="px-6 py-3">ID</th>
-                  {visibleCols.has("created") && <th className="px-6 py-3">Created (CDT)</th>}
-                  {visibleCols.has("organization") && <th className="px-6 py-3">Organization</th>}
-                  {visibleCols.has("buyer") && <th className="px-6 py-3">Buyer</th>}
-                  {visibleCols.has("amount") && <th className="px-6 py-3 text-right">Amount</th>}
-                  {visibleCols.has("instrument") && <th className="px-6 py-3">Payment Instrument</th>}
-                  {visibleCols.has("reason") && <th className="px-6 py-3">Reason Code</th>}
-                  {visibleCols.has("updated") && <th className="px-6 py-3">Updated (CDT)</th>}
-                  <th className="px-6 py-3 w-10" />
+                <tr>
+                  <th>ID</th>
+                  {visibleCols.has("created") && <th>Created (CDT)</th>}
+                  {visibleCols.has("organization") && <th>Organization</th>}
+                  {visibleCols.has("buyer") && <th>Buyer</th>}
+                  {visibleCols.has("amount") && <th className="text-right">Amount</th>}
+                  {visibleCols.has("instrument") && <th>Payment Instrument</th>}
+                  {visibleCols.has("reason") && <th>Reason Code</th>}
+                  {visibleCols.has("updated") && <th>Updated (CDT)</th>}
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
@@ -144,21 +153,21 @@ export default async function BankReturnsPage({
                     <ClickableTableRow
                       key={r.id}
                       id={r.bankReturnId}
-                      className={`border-t border-slate-50 hover:bg-slate-50 ${isSelected ? "bg-slate-50" : ""}`}
+                      className={isSelected ? "bg-indigo-50" : ""}
                     >
-                      <td className="px-6 py-3">
+                      <td>
                         <CopyableIdBadge id={r.bankReturnId} />
                       </td>
                       {visibleCols.has("created") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StackedDateTime date={r.createdAtFinix} />
                         </td>
                       )}
                       {visibleCols.has("organization") && (
-                        <td className="px-6 py-3 text-slate-700">{church?.name || "—"}</td>
+                        <td className="text-slate-700">{church?.name || "—"}</td>
                       )}
                       {visibleCols.has("buyer") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <p className="text-slate-800 font-medium">
                             {formatPersonName(donor?.name, instrument?.accountHolderName)}
                           </p>
@@ -166,13 +175,13 @@ export default async function BankReturnsPage({
                         </td>
                       )}
                       {visibleCols.has("amount") && (
-                        <td className="px-6 py-3 text-right">
+                        <td className="text-right">
                           <span className="font-bold text-slate-900">{formatCents(r.amountCents ?? 0)}</span>{" "}
                           <span className="text-xs text-slate-400">{r.currency || "USD"}</span>
                         </td>
                       )}
                       {visibleCols.has("instrument") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <div className="flex items-center gap-2">
                             <Landmark className="w-4 h-4 text-slate-400 shrink-0" />
                             <div>
@@ -185,14 +194,14 @@ export default async function BankReturnsPage({
                         </td>
                       )}
                       {visibleCols.has("reason") && (
-                        <td className="px-6 py-3 text-slate-700">{formatAchReturnReason(r.reasonCode)}</td>
+                        <td className="text-slate-700">{formatAchReturnReason(r.reasonCode)}</td>
                       )}
                       {visibleCols.has("updated") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StackedDateTime date={r.updatedAtFinix} />
                         </td>
                       )}
-                      <td className="px-6 py-3">
+                      <td>
                         <BankReturnRowActions originalTransferId={r.originalTransferId} bankReturnId={r.bankReturnId} />
                       </td>
                     </ClickableTableRow>

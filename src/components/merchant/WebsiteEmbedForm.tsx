@@ -276,7 +276,7 @@ export default function WebsiteEmbedForm({
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Button text</label>
                 <input value={buttonText} onChange={(e) => setButtonText(e.target.value)} maxLength={40} className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none" />
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">Size</label>
                   <select value={size} onChange={(e) => setSize(e.target.value as typeof size)} className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none">

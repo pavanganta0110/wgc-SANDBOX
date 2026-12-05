@@ -104,7 +104,7 @@ export default function DonorFormModal({
             <Field label="Street Address" value={values.addressLine1} onChange={(v) => set("addressLine1", v)} />
             <Field label="Apartment/Suite" value={values.addressLine2} onChange={(v) => set("addressLine2", v)} />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="City" value={values.city} onChange={(v) => set("city", v)} />
             <Field label="State" value={values.state} onChange={(v) => set("state", v)} />
             <Field label="Postal Code" value={values.postalCode} onChange={(v) => set("postalCode", v)} />

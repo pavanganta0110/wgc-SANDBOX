@@ -152,7 +152,7 @@ export default function InvoiceBuilderForm({ mode, initial }: { mode: "create" |
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="block text-[10px] text-slate-500">Qty</label>
                   <input type="number" min={0} value={li.quantity} onChange={(e) => updateLineItem(i, { quantity: Number(e.target.value) })} className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-sm" />

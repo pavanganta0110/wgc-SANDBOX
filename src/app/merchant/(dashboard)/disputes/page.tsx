@@ -1,3 +1,5 @@
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowUpDown, ShieldAlert } from "lucide-react";
@@ -148,9 +150,18 @@ export default async function DisputesPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-4">
-        <h2 className="text-lg font-bold text-slate-900">Disputes</h2>
+      <div className="mb-6">
+        <PageHeader
+          parent={{ label: "Money", href: "/merchant/transactions/payments" }}
+          current="Disputes"
+          title="Disputes"
+          subtitle="Payments being disputed, their evidence deadlines and responses."
+          actions={
+            <>
         <PinButton />
+            </>
+          }
+        />
       </div>
 
       <DisputesTabs active={tab} allCount={allCount} needsAttentionCount={needsAttentionCount} />
@@ -158,64 +169,56 @@ export default async function DisputesPage({
       <DisputesFilterBar exportHref="/api/merchant/transactions/disputes/export" />
 
       <div className="flex items-start gap-6">
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
+        <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
           {rows.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-              <div className="mx-auto w-14 h-14 rounded-full bg-slate-50 flex items-center justify-center mb-3">
-                <ShieldAlert className="w-6 h-6 text-slate-300" />
-              </div>
-              <h3 className="text-sm font-bold text-slate-900 mb-1">
-                {tab === "needs_attention" ? "Nothing needs attention" : "No disputes found"}
-              </h3>
-              <p className="text-sm text-slate-500 max-w-sm mx-auto">
-                {tab === "needs_attention"
+            <EmptyState icon={<ShieldAlert className="h-5 w-5" />} title={tab === "needs_attention" ? "Nothing needs attention" : "No disputes found"} body={
+                tab === "needs_attention"
                   ? "Every dispute is either resolved or has a response already submitted."
-                  : pw("Your organization currently has no payment disputes. Disputes will automatically appear here if donors dispute a payment.")}
-              </p>
-            </div>
+                  : pw("Your organization currently has no payment disputes. Disputes will automatically appear here if donors dispute a payment.")
+              } />
           ) : (
-            <table className="w-full text-sm min-w-[1400px]">
+            <table className="wgc-table min-w-[1400px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide bg-slate-50">
-                  <th className="px-6 py-3">ID</th>
+                <tr>
+                  <th>ID</th>
                   {visibleCols.has("created") && (
-                    <th className="px-6 py-3">
+                    <th>
                       <Link href={sortLink("createdAtFinix")} className="flex items-center gap-1 hover:text-slate-800">
                         Created (CDT) <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
                   {visibleCols.has("updated") && (
-                    <th className="px-6 py-3">
+                    <th>
                       <Link href={sortLink("updatedAtFinix")} className="flex items-center gap-1 hover:text-slate-800">
                         Updated (CDT) <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
-                  {visibleCols.has("donor") && <th className="px-6 py-3">{pw("Donor")}</th>}
+                  {visibleCols.has("donor") && <th>{pw("Donor")}</th>}
                   {visibleCols.has("paymentAmount") && (
-                    <th className="px-6 py-3 text-right">
+                    <th className="text-right">
                       <Link href={sortLink("paymentAmount")} className="flex items-center justify-end gap-1 hover:text-slate-800">
                         Payment Amount <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
                   {visibleCols.has("disputedAmount") && (
-                    <th className="px-6 py-3 text-right">
+                    <th className="text-right">
                       <Link href={sortLink("disputedAmount")} className="flex items-center justify-end gap-1 hover:text-slate-800">
                         Disputed Amount <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
-                  {visibleCols.has("reason") && <th className="px-6 py-3">Reason</th>}
-                  {visibleCols.has("displayStatus") && <th className="px-6 py-3">Status</th>}
-                  {visibleCols.has("responseStatus") && <th className="px-6 py-3">Response Status</th>}
-                  {visibleCols.has("evidenceDue") && <th className="px-6 py-3">Evidence Due</th>}
-                  {visibleCols.has("paymentMethod") && <th className="px-6 py-3">Payment Method</th>}
-                  {visibleCols.has("lastFour") && <th className="px-6 py-3">Last Four</th>}
-                  {visibleCols.has("settlement") && <th className="px-6 py-3">Settlement</th>}
-                  {visibleCols.has("deposit") && <th className="px-6 py-3">Deposit</th>}
-                  <th className="px-6 py-3 w-10" />
+                  {visibleCols.has("reason") && <th>Reason</th>}
+                  {visibleCols.has("displayStatus") && <th>Status</th>}
+                  {visibleCols.has("responseStatus") && <th>Response Status</th>}
+                  {visibleCols.has("evidenceDue") && <th>Evidence Due</th>}
+                  {visibleCols.has("paymentMethod") && <th>Payment Method</th>}
+                  {visibleCols.has("lastFour") && <th>Last Four</th>}
+                  {visibleCols.has("settlement") && <th>Settlement</th>}
+                  {visibleCols.has("deposit") && <th>Deposit</th>}
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
@@ -225,59 +228,59 @@ export default async function DisputesPage({
                     <ClickableTableRow
                       key={dispute.id}
                       id={dispute.finixDisputeId}
-                      className={`border-t border-slate-50 hover:bg-slate-50 ${isSelected ? "bg-slate-50" : ""}`}
+                      className={isSelected ? "bg-indigo-50" : ""}
                     >
-                      <td className="px-6 py-3">
+                      <td>
                         <CopyableIdBadge id={dispute.finixDisputeId} />
                       </td>
                       {visibleCols.has("created") && (
-                        <td className="px-6 py-3"><StackedDateTime date={dispute.createdAtFinix} /></td>
+                        <td><StackedDateTime date={dispute.createdAtFinix} /></td>
                       )}
                       {visibleCols.has("updated") && (
-                        <td className="px-6 py-3"><StackedDateTime date={dispute.updatedAtFinix} /></td>
+                        <td><StackedDateTime date={dispute.updatedAtFinix} /></td>
                       )}
                       {visibleCols.has("donor") && (
-                        <td className="px-6 py-3 text-slate-700">
+                        <td className="text-slate-700">
                           {formatPersonName(donor?.name, instrument?.accountHolderName)}
                         </td>
                       )}
                       {visibleCols.has("paymentAmount") && (
-                        <td className="px-6 py-3 text-right text-slate-700">{formatCents(transfer?.amountCents ?? 0)}</td>
+                        <td className="text-right text-slate-700">{formatCents(transfer?.amountCents ?? 0)}</td>
                       )}
                       {visibleCols.has("disputedAmount") && (
-                        <td className="px-6 py-3 text-right font-semibold text-slate-900">{formatCents(dispute.amountCents ?? 0)}</td>
+                        <td className="text-right font-semibold text-slate-900">{formatCents(dispute.amountCents ?? 0)}</td>
                       )}
                       {visibleCols.has("reason") && (
-                        <td className="px-6 py-3 text-slate-600">{titleCase(dispute.reason)}</td>
+                        <td className="text-slate-600">{titleCase(dispute.reason)}</td>
                       )}
                       {visibleCols.has("displayStatus") && (
-                        <td className="px-6 py-3"><StateBadge state={displayStatus} /></td>
+                        <td><StateBadge state={displayStatus} /></td>
                       )}
                       {visibleCols.has("responseStatus") && (
-                        <td className="px-6 py-3 text-slate-600">{dispute.respondedAt ? "Submitted" : "Not Submitted"}</td>
+                        <td className="text-slate-600">{dispute.respondedAt ? "Submitted" : "Not Submitted"}</td>
                       )}
                       {visibleCols.has("evidenceDue") && (
-                        <td className="px-6 py-3 text-slate-600 whitespace-nowrap">{formatDateCDT(dispute.evidenceDueAt)}</td>
+                        <td className="text-slate-600 whitespace-nowrap">{formatDateCDT(dispute.evidenceDueAt)}</td>
                       )}
                       {visibleCols.has("paymentMethod") && (
-                        <td className="px-6 py-3 text-slate-600">
+                        <td className="text-slate-600">
                           {instrument?.cardBrand || (instrument?.bankLast4 ? "Bank Account" : "—")}
                         </td>
                       )}
                       {visibleCols.has("lastFour") && (
-                        <td className="px-6 py-3 text-slate-600">{instrument?.cardLast4 || instrument?.bankLast4 || "—"}</td>
+                        <td className="text-slate-600">{instrument?.cardLast4 || instrument?.bankLast4 || "—"}</td>
                       )}
                       {visibleCols.has("settlement") && (
-                        <td className="px-6 py-3">
+                        <td>
                           {settlement ? <CopyableIdBadge id={settlement.finixSettlementId} /> : <span className="text-slate-400">—</span>}
                         </td>
                       )}
                       {visibleCols.has("deposit") && (
-                        <td className="px-6 py-3">
+                        <td>
                           {deposit ? <CopyableIdBadge id={deposit.finixFundingTransferAttemptId} /> : <span className="text-slate-400">—</span>}
                         </td>
                       )}
-                      <td className="px-6 py-3" />
+                      <td />
                     </ClickableTableRow>
                   );
                 })}

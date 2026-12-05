@@ -1,6 +1,6 @@
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -68,9 +68,7 @@ export default async function PaymentFullDetailPage({
   if (!transfer) {
     return (
       <div>
-        <Link href="/merchant/transactions/payments" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" /> All Payments
-        </Link>
+        <BackLink href="/merchant/transactions/payments">All Payments</BackLink>
         <p className="text-sm text-slate-500">This payment could not be found.</p>
       </div>
     );
@@ -175,13 +173,11 @@ export default async function PaymentFullDetailPage({
 
   return (
     <div>
-      <Link href="/merchant/transactions/payments" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" /> All Payments
-      </Link>
+      <BackLink href="/merchant/transactions/payments">All Payments</BackLink>
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <div className="wgc-card p-6">
             <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
               <span>Payment · {formatDateTime(transfer.createdAtFinix)}</span>
               <div className="flex items-center gap-1.5">
@@ -189,7 +185,7 @@ export default async function PaymentFullDetailPage({
                 {transfer.traceId && <CopyableIdBadge id={transfer.traceId} label="Trace ID" />}
               </div>
             </div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">{formatCents(transfer.amountCents ?? 0)}</span>
                 <span className="text-sm font-semibold text-slate-400">{transfer.currency || "USD"}</span>
@@ -197,7 +193,7 @@ export default async function PaymentFullDetailPage({
               <StateBadge state={displayStatus} />
             </div>
             {refund.refundStatus !== "NONE" && (
-              <div className="grid grid-cols-3 gap-4 mb-3 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-3 text-sm">
                 <div>
                   <p className="text-xs text-slate-500">Payment Status</p>
                   <p className="font-semibold text-slate-900">
@@ -224,7 +220,7 @@ export default async function PaymentFullDetailPage({
             <p className="text-sm text-slate-600">
               {pw("Donor:")}{" "}
               {donor ? (
-                <Link href={`/merchant/donors/${donor.id}`} className="font-semibold text-blue-600 hover:underline">
+                <Link href={`/merchant/donors/${donor.id}`} className="font-semibold text-indigo-600 hover:underline">
                   {formatPersonName(contactName, instrument?.accountHolderName)}
                 </Link>
               ) : (
@@ -251,7 +247,7 @@ export default async function PaymentFullDetailPage({
                 ? Math.max(0, invoicePayment.feeContributionCents - invoicePayment.feeContributionRefundedCents)
                 : 0;
               return (
-                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+                <div className="wgc-card p-6">
                   <h3 className="text-sm font-bold text-slate-900 mb-4">{pw("Donation Breakdown")}</h3>
                   <div className="space-y-2 text-sm">
                     <div className="flex items-center justify-between">
@@ -313,7 +309,7 @@ export default async function PaymentFullDetailPage({
             if (!payment && !hasFeeData) return null;
 
             return (
-              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+              <div className="wgc-card p-6">
                 <h3 className="text-sm font-bold text-slate-900 mb-4">{pw("Donation Breakdown")}</h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between">
@@ -362,7 +358,7 @@ export default async function PaymentFullDetailPage({
                       here.{" "}
                       <Link
                         href={`/merchant/settlements/${settlement.finixSettlementId}`}
-                        className="text-blue-600 hover:underline font-semibold"
+                        className="text-indigo-600 hover:underline font-semibold"
                       >
                         View this settlement&apos;s actual net: {formatCents(settlement.netAmountCents)}
                       </Link>
@@ -373,7 +369,7 @@ export default async function PaymentFullDetailPage({
             );
           })()}
 
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Transaction Flow</h3>
             <div className="space-y-4">
               {flow.map((event, i) => (
@@ -392,9 +388,9 @@ export default async function PaymentFullDetailPage({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Payment Details</h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
               <Row label="Created Via" value={sourceLabel(transfer.source)} />
               <Row label="Fund / Designation" value={payment?.fundName || "Unspecified"} />
               <Row label="Statement Descriptor" value={transfer.statementDescriptor || "—"} />
@@ -404,7 +400,7 @@ export default async function PaymentFullDetailPage({
           </div>
 
           {fees.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Associated Fees</h3>
               <div className="space-y-2">
                 {fees.map((f) => {
@@ -430,8 +426,8 @@ export default async function PaymentFullDetailPage({
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-            <div className="flex items-center justify-between mb-4">
+          <div className="wgc-card p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="text-sm font-bold text-slate-900">Refunds</h3>
               {eligibility.eligible ? (
                 <IssueRefundButton transferId={transfer.finixTransferId} maxAmountCents={remainingRefundableCents} />
@@ -444,26 +440,26 @@ export default async function PaymentFullDetailPage({
             {refunds.length === 0 ? (
               <p className="text-sm text-slate-500">No refunds associated with this payment.</p>
             ) : (
-              <table className="w-full text-sm">
+              <table className="wgc-table">
                 <thead>
-                  <tr className="text-left text-xs font-semibold text-slate-400 uppercase">
-                    <th className="pb-2">ID</th>
-                    <th className="pb-2">Created</th>
-                    <th className="pb-2">State</th>
-                    <th className="pb-2 text-right">Amount</th>
+                  <tr>
+                    <th>ID</th>
+                    <th>Created</th>
+                    <th>State</th>
+                    <th className="text-right">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   {refunds.map((r) => (
-                    <tr key={r.id} className="border-t border-slate-50">
-                      <td className="py-2">
+                    <tr key={r.id}>
+                      <td>
                         <CopyableIdBadge id={r.finixReversalId} />
                       </td>
-                      <td className="py-2 text-slate-600">{formatDateTime(r.createdAtFinix)}</td>
-                      <td className="py-2">
+                      <td className="text-slate-600">{formatDateTime(r.createdAtFinix)}</td>
+                      <td>
                         <StateBadge state={r.state} />
                       </td>
-                      <td className="py-2 text-right font-semibold text-slate-900">{formatCents(r.amountCents ?? 0)}</td>
+                      <td className="text-right font-semibold text-slate-900">{formatCents(r.amountCents ?? 0)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -471,7 +467,7 @@ export default async function PaymentFullDetailPage({
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Disputes</h3>
             {disputes.length === 0 ? (
               <p className="text-sm text-slate-500">No disputes associated with this payment at this moment.</p>
@@ -490,8 +486,8 @@ export default async function PaymentFullDetailPage({
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-            <div className="flex items-center justify-between mb-4">
+          <div className="wgc-card p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="text-sm font-bold text-slate-900">Receipt</h3>
               <CreateReceiptButton transferId={transfer.finixTransferId} />
             </div>
@@ -512,7 +508,7 @@ export default async function PaymentFullDetailPage({
                       href={`/api/merchant/transactions/payments/${transfer.finixTransferId}/receipts/${r.id}/pdf`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-sm font-semibold text-blue-600 hover:underline shrink-0"
+                      className="text-sm font-semibold text-indigo-600 hover:underline shrink-0"
                     >
                       View
                     </a>
@@ -524,20 +520,20 @@ export default async function PaymentFullDetailPage({
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Supporting Documents</h3>
             <TransactionDocuments transferId={transfer.finixTransferId} />
           </div>
         </div>
 
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">{pw("Donor")}</h3>
             <Row
               label="Name"
               value={
                 donor ? (
-                  <Link href={`/merchant/donors/${donor.id}`} className="text-blue-600 hover:underline">
+                  <Link href={`/merchant/donors/${donor.id}`} className="text-indigo-600 hover:underline">
                     {formatPersonName(contactName, instrument?.accountHolderName)}
                   </Link>
                 ) : (
@@ -550,7 +546,7 @@ export default async function PaymentFullDetailPage({
           </div>
 
           {instrument && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Payment Instrument</h3>
               <Row label="State" value={instrumentStateLabel(instrument.state)} />
               <Row label="Type" value={instrument.bankLast4 ? "Bank Account" : "Card"} />
@@ -578,7 +574,7 @@ export default async function PaymentFullDetailPage({
           )}
 
           {settlement && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Related Resources</h3>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-500">Settlement</span>
@@ -588,16 +584,16 @@ export default async function PaymentFullDetailPage({
           )}
 
           {transfer.tagsJson && typeof transfer.tagsJson === "object" && !Array.isArray(transfer.tagsJson) && Object.keys(transfer.tagsJson).length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Tags</h3>
-              <div className="space-y-1.5">
+              <dl className="divide-y divide-slate-100">
                 {Object.entries(transfer.tagsJson as Record<string, string>).map(([key, value]) => (
-                  <div key={key} className="flex items-center justify-between text-sm">
-                    <span className="text-slate-500">{key}</span>
-                    <span className="font-mono text-xs text-slate-700">{value}</span>
+                  <div key={key} className="py-2 first:pt-0 last:pb-0">
+                    <dt className="text-xs text-slate-500 break-all">{key}</dt>
+                    <dd className="mt-0.5 font-mono text-xs text-slate-800 break-all">{value}</dd>
                   </div>
                 ))}
-              </div>
+              </dl>
             </div>
           )}
         </div>
@@ -608,7 +604,7 @@ export default async function PaymentFullDetailPage({
 
 function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-center justify-between text-sm py-1">
+    <div className="flex items-center justify-between gap-4 text-sm py-1">
       <span className="text-slate-500">{label}</span>
       <span className="font-semibold text-slate-700 text-right">{value}</span>
     </div>

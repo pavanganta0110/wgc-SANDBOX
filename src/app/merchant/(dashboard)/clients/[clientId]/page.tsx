@@ -82,7 +82,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ c
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
           <div className="text-xs text-slate-500">Total Invoiced</div>
           <div className="text-xl font-bold text-slate-900">{formatCents(totals.totalInvoicedCents)}</div>
@@ -97,7 +97,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ c
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-2 text-sm">
           <h4 className="text-sm font-bold text-slate-900 mb-2">Contact</h4>
           <div className="flex justify-between"><span className="text-slate-500">Email</span><span>{client.email || "—"}</span></div>

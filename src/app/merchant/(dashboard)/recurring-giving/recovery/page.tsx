@@ -1,3 +1,6 @@
+import { Clock, CreditCard, CheckCircle2, TrendingUp } from "lucide-react";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
+import KpiTile from "@/components/merchant/reporting/overview/KpiTile";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatCents } from "@/lib/format";
@@ -7,16 +10,6 @@ import { getSubscriptionPermissions } from "@/lib/subscriptions/subscriptionPerm
 import { loadRecurringDonorsAnalytics } from "@/lib/subscriptions/recurringDonorsAnalytics";
 import { loadRecoveryAnalytics } from "@/lib/subscriptions/recoveryAnalytics";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
-
-function SummaryCard({ label, value, sublabel }: { label: string; value: string; sublabel?: string }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
-      <p className="text-xs text-slate-500 mb-1">{label}</p>
-      <p className="text-xl font-bold text-slate-900">{value}</p>
-      {sublabel && <p className="text-xs text-slate-400 mt-0.5">{sublabel}</p>}
-    </div>
-  );
-}
 
 const ACTION_LABELS: Record<string, string> = {
   UPDATE_LINK_SENT: "Payment update link sent",
@@ -46,85 +39,84 @@ export default async function RecurringGivingRecoveryPage() {
   return (
     <div>
       <div className="mb-6">
-        <Link href="/merchant/recurring-donors" className="text-sm text-indigo-600 hover:underline">
-          {pw("&larr; Recurring Donors")}
-        </Link>
-        <h2 className="mt-2 text-lg font-medium">{pw("Recurring Giving Recovery")}</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          {pw("Every failed recurring charge automatically gets the donor a secure payment-update link — this is where you track whether it worked.")}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <SummaryCard label={pw("Past-Due Donors")} value={String(donorAnalytics.summary.pastDueRecurringDonors)} />
-        <SummaryCard label="Failed Payments (30d)" value={String(recovery.failedPaymentCount)} />
-        <SummaryCard
-          label="Recovered"
-          value={String(recovery.recoveredSubscriptionCount)}
-          sublabel={`of ${recovery.failedSubscriptionCount} failing subscriptions`}
+        <PageHeader
+          parent={{ label: pw("Recurring Donors"), href: "/merchant/recurring-donors" }}
+          current="Recovery"
+          title={pw("Recurring Giving Recovery")}
+          subtitle={pw("Every failed recurring charge automatically gets the donor a secure payment-update link — this is where you track whether it worked.")}
         />
-        <SummaryCard label="Recovery Rate (30d)" value={`${recovery.recoveryRatePct}%`} />
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <KpiTile label={pw("Past-Due Donors")} value={String(donorAnalytics.summary.pastDueRecurringDonors)} icon={<Clock className="h-4 w-4" />} />
+        <KpiTile label="Failed Payments (30d)" value={String(recovery.failedPaymentCount)} icon={<CreditCard className="h-4 w-4" />} />
+        <KpiTile label="Recovered" value={String(recovery.recoveredSubscriptionCount)} icon={<CheckCircle2 className="h-4 w-4" />} hint={`of ${recovery.failedSubscriptionCount} failing subscriptions`} />
+        <KpiTile label="Recovery Rate (30d)" value={`${recovery.recoveryRatePct}%`} icon={<TrendingUp className="h-4 w-4" />} />
+      </div>
+
+      <div className="wgc-card overflow-hidden mb-6">
         <div className="px-4 py-3 border-b border-slate-100">
-          <h3 className="text-sm font-semibold text-slate-800">Needs Attention</h3>
+          <h3 className="text-sm font-bold text-slate-900">Needs Attention</h3>
         </div>
         {donorAnalytics.attentionList.length === 0 ? (
           <p className="p-6 text-sm text-slate-500 text-center">{pw("No recurring donors currently require attention.")}</p>
         ) : (
-          <table className="min-w-full divide-y divide-slate-100">
-            <thead className="bg-slate-50">
+          <div className="overflow-x-auto">
+          <table className="wgc-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500">{pw("Donor")}</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500">Reason</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500">Monthly Value</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500">Recommended Action</th>
+                <th>{pw("Donor")}</th>
+                <th>Reason</th>
+                <th>Monthly Value</th>
+                <th>Recommended Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {donorAnalytics.attentionList.map((a) => (
                 <tr key={a.donorId} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 text-sm">
-                    <Link href={`/merchant/recurring-donors?id=${a.donorId}`} className="font-semibold text-indigo-600 hover:underline">
+                  <td>
+                    <Link href={`/merchant/recurring-donors?id=${a.donorId}`} className="font-semibold text-slate-900 hover:text-indigo-700 hover:underline">
                       {a.donorName}
                     </Link>
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-500">{a.reasons.join(", ")}</td>
-                  <td className="px-4 py-3 text-sm text-slate-500">{formatCents(a.monthlyValueCents)}</td>
-                  <td className="px-4 py-3 text-sm text-slate-500">{a.recommendedAction}</td>
+                  <td className="text-slate-500">{a.reasons.join(", ")}</td>
+                  <td className="text-slate-500">{formatCents(a.monthlyValueCents)}</td>
+                  <td className="text-slate-500">{a.recommendedAction}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="wgc-card overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100">
-          <h3 className="text-sm font-semibold text-slate-800">Recent Recovery Activity</h3>
+          <h3 className="text-sm font-bold text-slate-900">Recent Recovery Activity</h3>
         </div>
         {recovery.recentAttempts.length === 0 ? (
           <p className="p-6 text-sm text-slate-500 text-center">No recovery activity in the last 30 days.</p>
         ) : (
-          <table className="min-w-full divide-y divide-slate-100">
-            <thead className="bg-slate-50">
+          <div className="overflow-x-auto">
+          <table className="wgc-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500">When</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500">Subscription</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500">Outcome</th>
+                <th>When</th>
+                <th>Subscription</th>
+                <th>Outcome</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {recovery.recentAttempts.map((a) => (
                 <tr key={a.id}>
-                  <td className="px-4 py-3 text-sm text-slate-500">{new Date(a.createdAt).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-sm text-slate-500 font-mono text-xs">{a.finixSubscriptionId}</td>
-                  <td className="px-4 py-3 text-sm text-slate-700">{ACTION_LABELS[a.action] ?? a.action}</td>
+                  <td className="text-slate-500">{new Date(a.createdAt).toLocaleString()}</td>
+                  <td className="font-mono text-xs text-slate-500">{a.finixSubscriptionId}</td>
+                  <td className="text-slate-700">{ACTION_LABELS[a.action] ?? a.action}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

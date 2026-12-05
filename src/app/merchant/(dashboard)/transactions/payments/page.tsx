@@ -1,4 +1,9 @@
 import { allowedFundIdsFor } from "@/lib/giving/fundPermissions";
+import GroupLabel from "@/components/merchant/reporting/ui/GroupLabel";
+import KpiTile from "@/components/merchant/reporting/overview/KpiTile";
+import Avatar from "@/components/merchant/reporting/ui/Avatar";
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
@@ -8,7 +13,7 @@ import PaymentsFilterBar from "@/components/merchant/PaymentsFilterBar";
 import PaymentsHeaderActions from "@/components/merchant/PaymentsHeaderActions";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import ClickableTableRow from "@/components/merchant/ClickableTableRow";
-import { Printer } from "lucide-react";
+import { Printer, CreditCard, DollarSign, Wallet } from "lucide-react";
 import PaymentDetailPanel from "@/components/merchant/PaymentDetailPanel";
 import StateBadge from "@/components/merchant/StateBadge";
 import { resolveDateRange } from "@/lib/dateRangePresets";
@@ -216,10 +221,18 @@ export default async function PaymentsListPage({
   // The answer to an org's own giving-page question ("How did you hear about us?"); only shown once someone has answered.
   const showAnswerCol = payments.some((p) => Boolean(p.customAnswer));
 
+  const sourceRows = revenueBySource.rows.filter((r) => r.key !== "OTHER" || r.count > 0);
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-lg font-bold text-slate-900">Payments</h2>
+      <div className="mb-6">
+        <PageHeader
+          parent={{ label: "Transactions", href: "/merchant/transactions/payments" }}
+          current="Payments"
+          title="Payments"
+          subtitle={pw("Every card and bank payment, with its status, fund and receipt.")}
+          actions={
+            <>
         <PaymentsHeaderActions
           key={takePayment ?? "closed"}
           openOnLoad={takePayment === "1" && auth.role !== "viewer"}
@@ -231,56 +244,61 @@ export default async function PaymentsListPage({
             achFixedFeeCents: pricing?.achFixedFeeCents ?? null, rates: await getFeeRates(churchId),
           }}
         />
+            </>
+          }
+        />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {revenueBySource.rows
-          .filter((r) => r.key !== "OTHER" || r.count > 0)
-          .map((r) => (
-            <div key={r.key} className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{pw(r.label)}</p>
-              <p className="mt-1 text-xl font-bold text-slate-900">{formatCents(r.grossCents)}</p>
-              <p className="text-xs text-slate-400">
-                {r.count} payment{r.count === 1 ? "" : "s"}
-              </p>
-            </div>
+      <section aria-label="Totals" className="mb-6">
+        <GroupLabel hint="Selected range">Received</GroupLabel>
+        <div className={`grid grid-cols-2 gap-3 ${sourceRows.length > 3 ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
+          <KpiTile
+            size="lg"
+            className="col-span-2"
+            label="Total received"
+            value={formatCents(revenueBySource.totalCents)}
+            icon={<DollarSign className="h-5 w-5" />}
+            hint={`${revenueBySource.totalCount} payment${revenueBySource.totalCount === 1 ? "" : "s"}`}
+          />
+          {sourceRows.map((r, i) => (
+            <KpiTile
+              key={r.key}
+              // On phones (two columns) an odd last tile takes the whole row.
+              className={i === sourceRows.length - 1 && sourceRows.length % 2 === 1 ? "col-span-2 lg:col-span-1" : ""}
+              label={pw(r.label)}
+              value={formatCents(r.grossCents)}
+              icon={<Wallet className="h-4 w-4" />}
+              hint={`${r.count} payment${r.count === 1 ? "" : "s"}`}
+            />
           ))}
-        <div className="bg-slate-900 rounded-2xl shadow-sm px-5 py-4">
-          <p className="text-xs font-semibold text-slate-300 uppercase tracking-wide">Total received</p>
-          <p className="mt-1 text-xl font-bold text-white">{formatCents(revenueBySource.totalCents)}</p>
-          <p className="text-xs text-slate-400">
-            {revenueBySource.totalCount} payment{revenueBySource.totalCount === 1 ? "" : "s"} · selected range
-          </p>
         </div>
-      </div>
+      </section>
 
       <PaymentsFilterBar fundSuggestions={fundSuggestions} />
 
       <div className="flex items-start gap-6">
-      <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
+      <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
         {rows.length === 0 ? (
-          <p className="px-6 py-10 text-center text-sm text-slate-500">
-            No payments match these filters.
-          </p>
-        ) : (
-          <table className="w-full min-w-[960px] text-sm">
+            <EmptyState icon={<CreditCard className="h-5 w-5" />} title="No payments found" body="No payments match these filters." />
+          ) : (
+          <table className="wgc-table min-w-[960px]">
             <thead>
-              <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide bg-slate-50">
-                <th className="px-6 py-3">ID</th>
-                <th className="px-6 py-3">Created</th>
-                <th className="px-6 py-3">{modeLabel(church?.paymentMode, "donor")}</th>
-                {showStudentCols && <th className="px-6 py-3">Student ID</th>}
-                {showStudentCols && <th className="px-6 py-3">Student</th>}
-                {showTermCol && <th className="px-6 py-3">Term</th>}
-                {showNoteCol && <th className="px-6 py-3">Note</th>}
-                {showAnswerCol && <th className="px-6 py-3">Donor answer</th>}
-                <th className="px-6 py-3 text-right">Amount</th>
-                <th className="px-6 py-3">State</th>
-                <th className="px-6 py-3">Payment Instrument</th>
-                <th className="px-6 py-3">Instrument Type</th>
-                <th className="px-6 py-3">Fund</th>
-                <th className="px-6 py-3">Source</th>
-                <th className="px-6 py-3">Receipt</th>
+              <tr>
+                <th>ID</th>
+                <th>Created</th>
+                <th>{modeLabel(church?.paymentMode, "donor")}</th>
+                {showStudentCols && <th>Student ID</th>}
+                {showStudentCols && <th>Student</th>}
+                {showTermCol && <th>Term</th>}
+                {showNoteCol && <th>Note</th>}
+                {showAnswerCol && <th>Donor answer</th>}
+                <th className="text-right">Amount</th>
+                <th>State</th>
+                <th>Payment Instrument</th>
+                <th>Instrument Type</th>
+                <th>Fund</th>
+                <th>Source</th>
+                <th>Receipt</th>
               </tr>
             </thead>
             <tbody>
@@ -292,35 +310,36 @@ export default async function PaymentsListPage({
                   <ClickableTableRow
                     key={t.id}
                     id={t.finixTransferId}
-                    className={`border-t border-slate-50 hover:bg-slate-50 ${
-                      id === t.finixTransferId ? "bg-slate-50" : ""
-                    }`}
+                    className={id === t.finixTransferId ? "bg-indigo-50" : ""}
                   >
-                    <td className="px-6 py-3">
+                    <td>
                       <CopyableIdBadge id={t.finixTransferId} />
                     </td>
-                    <td className="px-6 py-3 text-slate-600 whitespace-nowrap">
+                    <td className="text-slate-600 whitespace-nowrap">
                       {formatDateTimeCDT(t.createdAtFinix)}
                     </td>
-                    <td className="px-6 py-3 text-slate-700">
-                      {formatPersonName(donor?.name, instrument?.accountHolderName)}
+                    <td>
+                      <span className="inline-flex items-center gap-2.5 whitespace-nowrap font-semibold text-slate-900">
+                        <Avatar name={formatPersonName(donor?.name, instrument?.accountHolderName)} size="sm" />
+                        {formatPersonName(donor?.name, instrument?.accountHolderName)}
+                      </span>
                     </td>
                     {showStudentCols && (
-                      <td className="px-6 py-3 text-slate-600 whitespace-nowrap">
+                      <td className="text-slate-600 whitespace-nowrap">
                         {payment?.studentId ? studentById.get(payment.studentId)?.studentNumber ?? "—" : "—"}
                       </td>
                     )}
                     {showStudentCols && (
-                      <td className="px-6 py-3 text-slate-700">
+                      <td className="text-slate-700">
                         {payment?.studentId && studentById.get(payment.studentId)
                           ? `${studentById.get(payment.studentId)!.firstName} ${studentById.get(payment.studentId)!.lastName}`
                           : "—"}
                       </td>
                     )}
-                    {showTermCol && <td className="px-6 py-3 text-slate-600 whitespace-nowrap">{payment?.studentTermLabel || "—"}</td>}
-                    {showNoteCol && <td className="px-6 py-3 text-slate-600 max-w-[220px] break-words">{payment?.note || "—"}</td>}
+                    {showTermCol && <td className="text-slate-600 whitespace-nowrap">{payment?.studentTermLabel || "—"}</td>}
+                    {showNoteCol && <td className="text-slate-600 max-w-[220px] break-words">{payment?.note || "—"}</td>}
                     {showAnswerCol && (
-                      <td className="px-6 py-3 text-slate-600 max-w-[240px] break-words">
+                      <td className="text-slate-600 max-w-[240px] break-words">
                         {payment?.customAnswer ? (
                           <>
                             <span className="block text-xs text-slate-400">{payment.customQuestion}</span>
@@ -329,7 +348,7 @@ export default async function PaymentsListPage({
                         ) : "—"}
                       </td>
                     )}
-                    <td className="px-6 py-3 text-right font-semibold text-slate-900">
+                    <td className="text-right font-semibold text-slate-900">
                       {formatCents(t.amountCents ?? 0)}
                       {refund.refundStatus !== "NONE" && refund.refundStatus !== "PENDING" && (
                         <>
@@ -345,13 +364,13 @@ export default async function PaymentsListPage({
                         <p className="text-xs font-medium text-amber-600">Refund pending</p>
                       )}
                     </td>
-                    <td className="px-6 py-3">
+                    <td>
                       <StateBadge state={displayStatus} />
                       {isFailed && t.failureCode && (
                         <p className="text-xs text-slate-400 mt-0.5">{t.failureCode}</p>
                       )}
                     </td>
-                    <td className="px-6 py-3">
+                    <td>
                       <PaymentInstrumentCell
                         cardBrand={instrument?.cardBrand}
                         paymentMethodType={instrument?.paymentMethodType}
@@ -359,21 +378,21 @@ export default async function PaymentsListPage({
                         holderName={instrument?.accountHolderName}
                       />
                     </td>
-                    <td className="px-6 py-3">
+                    <td>
                       <InstrumentTypeCell paymentMethodType={instrument?.paymentMethodType} cardType={instrument?.cardType} />
                     </td>
-                    <td className="px-6 py-3 text-slate-600">
+                    <td className="text-slate-600">
                       {payment?.fundName ||
                         ((t.tagsJson as Record<string, string> | null)?.source === "wgc_invoice_payment"
                           ? `Invoice ${(t.tagsJson as Record<string, string>).invoiceNumber || ""}`
                           : "Unspecified")}
                     </td>
-                    <td className="px-6 py-3 text-slate-600 whitespace-nowrap">
+                    <td className="text-slate-600 whitespace-nowrap">
                       {payment
                         ? pw(SOURCE_LABELS[classifySource(payment)].replace(/ \(.*\)$/, ""))
                         : "—"}
                     </td>
-                    <td className="px-6 py-3">
+                    <td>
                       {payment ? (
                         <a
                           href={`/api/merchant/transactions/payments/${t.finixTransferId}/receipt-view`}
@@ -381,7 +400,7 @@ export default async function PaymentsListPage({
                           rel="noopener noreferrer"
                           title="View / print receipt"
                           aria-label="View or print receipt"
-                          className="inline-flex text-slate-400 hover:text-blue-600"
+                          className="inline-flex text-slate-400 hover:text-indigo-600"
                         >
                           <Printer className="w-4 h-4" />
                         </a>

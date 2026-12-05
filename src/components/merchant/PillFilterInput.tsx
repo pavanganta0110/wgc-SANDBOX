@@ -32,8 +32,8 @@ export default function PillFilterInput({
           setDraft(value);
           setIsOpen((o) => !o);
         }}
-        className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${
-          isOpen ? "border-slate-900" : "border-slate-200"
+        className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${
+          isOpen ? "border-indigo-500" : "border-slate-200"
         }`}
       >
         {value ? `${label}: ${value}` : label}
@@ -58,7 +58,7 @@ export default function PillFilterInput({
                   setIsOpen(false);
                 }
               }}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-[#eab308]"
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {datalistId && (
               <datalist id={datalistId}>

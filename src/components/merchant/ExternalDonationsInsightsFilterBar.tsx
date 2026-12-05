@@ -43,7 +43,7 @@ export default function ExternalDonationsInsightsFilterBar({ funds }: { funds: F
         aria-label="Payment method"
         value={extMethod}
         onChange={(e) => setParam("extMethod", e.target.value)}
-        className="px-3 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none"
+        className="px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none"
       >
         <option value="">All payment methods</option>
         {EXTERNAL_PAYMENT_METHODS.map((m) => (
@@ -57,7 +57,7 @@ export default function ExternalDonationsInsightsFilterBar({ funds }: { funds: F
         aria-label="Receipt status"
         value={extReceiptStatus}
         onChange={(e) => setParam("extReceiptStatus", e.target.value)}
-        className="px-3 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none"
+        className="px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none"
       >
         <option value="">All receipt statuses</option>
         {RECEIPT_STATUSES.map((s) => (
@@ -71,7 +71,7 @@ export default function ExternalDonationsInsightsFilterBar({ funds }: { funds: F
         aria-label="Fund"
         value={extFund}
         onChange={(e) => setParam("extFund", e.target.value)}
-        className="px-3 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none"
+        className="px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none"
       >
         <option value="">All funds</option>
         {funds.map((f) => (
@@ -85,7 +85,7 @@ export default function ExternalDonationsInsightsFilterBar({ funds }: { funds: F
         aria-label="Source"
         value={extSource}
         onChange={(e) => setParam("extSource", e.target.value)}
-        className="px-3 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none"
+        className="px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none"
       >
         <option value="">Manual + imported</option>
         <option value="manual">Manually entered</option>

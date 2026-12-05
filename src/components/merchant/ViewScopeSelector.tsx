@@ -68,10 +68,10 @@ export default function ViewScopeSelector({
         <button
           onClick={() => setOpen((o) => !o)}
           disabled={busy}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50"
+          className="flex max-w-[180px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-50"
         >
-          {currentScopeLabel}
-          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+          <span className="truncate">{currentScopeLabel}</span>
+          <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
         {open && (
           <>

@@ -4,6 +4,8 @@ export interface SummaryItem {
   label: string;
   value: ReactNode;
   hint?: string;
+  /** A longer explanation under the figure; wraps instead of truncating. */
+  note?: string;
   icon?: ReactNode;
 }
 
@@ -43,6 +45,7 @@ export default function SummaryStrip({
           {it.hint && (
             <p className="mt-0.5 truncate text-xs text-slate-500">{it.hint}</p>
           )}
+          {it.note && <p className="mt-1 text-xs text-slate-500">{it.note}</p>}
         </div>
       ))}
     </dl>

@@ -12,12 +12,15 @@ export default function PageHeader({
   subtitle,
   actions,
   children,
+  parent = { label: "Reporting", href: "/merchant/reporting" },
 }: {
   current: string;
   title: string;
   subtitle: string;
   actions?: ReactNode;
   children?: ReactNode;
+  /** Breadcrumb root. Reporting pages use the default. */
+  parent?: { label: string; href: string };
 }) {
   return (
     <header className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
@@ -27,10 +30,10 @@ export default function PageHeader({
           className="mb-2 flex items-center gap-1 text-xs font-medium text-slate-500"
         >
           <Link
-            href="/merchant/reporting"
+            href={parent.href}
             className="rounded outline-none hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            Reporting
+            {parent.label}
           </Link>
           <ChevronRight className="h-3 w-3 text-slate-400" aria-hidden />
           <span aria-current="page" className="text-slate-700">

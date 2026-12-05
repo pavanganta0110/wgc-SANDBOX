@@ -1,5 +1,13 @@
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
+import GroupLabel from "@/components/merchant/reporting/ui/GroupLabel";
+import KpiTile from "@/components/merchant/reporting/overview/KpiTile";
+import Card, { EmptyNote } from "@/components/merchant/reporting/overview/Card";
+import Avatar from "@/components/merchant/reporting/ui/Avatar";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/merchant/reporting/ui/buttonStyles";
+import ShareBar from "@/components/merchant/reporting/ui/ShareBar";
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
 import Link from "next/link";
-import { Plus, Repeat } from "lucide-react";
+import { Plus, Repeat, Link2, DollarSign, TrendingUp, Wallet, CalendarClock, CheckCircle2, PauseCircle, Clock, AlertTriangle, XCircle, Flag, Ban, CreditCard } from "lucide-react";
 import { redirect } from "next/navigation";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
@@ -21,16 +29,6 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 import { getMigratedSubscriptionIds } from "@/lib/migrations/recurringImportRun";
 
 const PAGE_SIZE = 25;
-
-function SummaryCard({ label, value, sublabel }: { label: string; value: string; sublabel?: string }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
-      <p className="text-xs text-slate-500 mb-1">{label}</p>
-      <p className="text-xl font-bold text-slate-900">{value}</p>
-      {sublabel && <p className="text-xs text-slate-400 mt-0.5">{sublabel}</p>}
-    </div>
-  );
-}
 
 export default async function SubscriptionsPage({
   searchParams,
@@ -102,131 +100,153 @@ export default async function SubscriptionsPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-6">
-        <h2 className="text-lg font-bold text-slate-900">Subscriptions</h2>
-        <Link href="/merchant/subscriptions/setup-links" className="text-sm font-semibold text-blue-600 hover:underline">
-          Setup Links
-        </Link>
-        {permissions.canCreate && (
-          <div className="ml-auto">
-            <Link href="/merchant/subscriptions/create" className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800">
-              <Plus className="w-4 h-4" />
-              Create Subscription
+      <div className="mb-6 space-y-6">
+      <PageHeader
+        parent={{ label: "Money", href: "/merchant/transactions/payments" }}
+        current="Subscriptions"
+        title="Subscriptions"
+        subtitle={pw("Recurring donation schedules, what they bring in, and which ones need a follow-up.")}
+        actions={
+          <>
+            <Link href="/merchant/subscriptions/setup-links" className={SECONDARY_BUTTON}>
+              <Link2 className="h-4 w-4" aria-hidden />
+              Setup Links
             </Link>
-          </div>
-        )}
-      </div>
+            {permissions.canCreate && (
+              <Link href="/merchant/subscriptions/create" className={PRIMARY_BUTTON}>
+                <Plus className="h-4 w-4" aria-hidden />
+                Create Subscription
+              </Link>
+            )}
+          </>
+        }
+      />
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <SummaryCard label="Active Subscriptions" value={String(summary.activeSubscriptions)} />
-        <SummaryCard label="Paused Subscriptions" value={String(summary.pausedSubscriptions)} />
-        <SummaryCard label="Past-Due Subscriptions" value={String(summary.pastDueSubscriptions)} />
-        <SummaryCard label="Canceled Subscriptions" value={String(summary.canceledSubscriptions)} />
-        <SummaryCard label="Completed Subscriptions" value={String(summary.completedSubscriptions)} />
-        <SummaryCard label="Failed Subscriptions" value={String(summary.failedSubscriptions)} />
-        <SummaryCard label="Monthly Recurring Value" value={formatCents(summary.monthlyRecurringValueCents)} />
-        <SummaryCard label="Annualized Recurring Value" value={formatCents(summary.annualizedRecurringValueCents)} />
-        <SummaryCard label="Upcoming Charges (30 Days)" value={String(summary.upcomingCharges.count)} sublabel={formatCents(summary.upcomingCharges.amountCents)} />
-        <SummaryCard label="Failed This Month" value={String(summary.failedThisMonth)} />
-        <SummaryCard label="Subscriptions Requiring Attention" value={String(summary.subscriptionsRequiringAttention)} />
-        <SummaryCard label="Lifetime Recurring Collected" value={formatCents(summary.lifetimeRecurringCollectedCents)} />
-      </div>
+      <section aria-label="Recurring value">
+        <GroupLabel>Recurring value</GroupLabel>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-12">
+          <KpiTile
+            size="lg"
+            className="col-span-2 lg:col-span-6"
+            label="Monthly Recurring Value"
+            value={formatCents(summary.monthlyRecurringValueCents)}
+            icon={<DollarSign className="h-5 w-5" />}
+            hint={`${summary.activeSubscriptions} active`}
+          />
+          <KpiTile className="lg:col-span-2" label="Annualized" value={formatCents(summary.annualizedRecurringValueCents)} icon={<TrendingUp className="h-4 w-4" />} hint="Recurring value per year" />
+          <KpiTile className="lg:col-span-2" label="Lifetime Collected" value={formatCents(summary.lifetimeRecurringCollectedCents)} icon={<Wallet className="h-4 w-4" />} hint="All time" />
+          <KpiTile className="col-span-2 lg:col-span-2" label="Upcoming (30 Days)" value={formatCents(summary.upcomingCharges.amountCents)} icon={<CalendarClock className="h-4 w-4" />} hint={`${summary.upcomingCharges.count} charge${summary.upcomingCharges.count === 1 ? "" : "s"}`} />
+        </div>
+      </section>
 
-      {/* Analytics */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">Frequency Mix</h3>
+      <section aria-label="Status">
+        <GroupLabel hint="Select a tile to filter the list">Status</GroupLabel>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <KpiTile label="Active" value={String(summary.activeSubscriptions)} icon={<CheckCircle2 className="h-4 w-4" />} href="/merchant/subscriptions?status=ACTIVE" actionLabel="filter the list" />
+          <KpiTile label="Paused" value={String(summary.pausedSubscriptions)} icon={<PauseCircle className="h-4 w-4" />} href="/merchant/subscriptions?status=PAUSED" actionLabel="filter the list" />
+          <KpiTile label="Past Due" value={String(summary.pastDueSubscriptions)} icon={<Clock className="h-4 w-4" />} href="/merchant/subscriptions?status=PAST_DUE" actionLabel="filter the list" />
+          <KpiTile label="Requiring Attention" value={String(summary.subscriptionsRequiringAttention)} icon={<AlertTriangle className="h-4 w-4" />} href="/merchant/subscriptions?requiresAttention=1" actionLabel="filter the list" />
+          <KpiTile label="Canceled" value={String(summary.canceledSubscriptions)} icon={<XCircle className="h-4 w-4" />} href="/merchant/subscriptions?status=CANCELED" actionLabel="filter the list" />
+          <KpiTile label="Completed" value={String(summary.completedSubscriptions)} icon={<Flag className="h-4 w-4" />} href="/merchant/subscriptions?status=COMPLETED" actionLabel="filter the list" />
+          <KpiTile label="Failed" value={String(summary.failedSubscriptions)} icon={<Ban className="h-4 w-4" />} href="/merchant/subscriptions?status=FAILED" actionLabel="filter the list" />
+          <KpiTile label="Failed This Month" value={String(summary.failedThisMonth)} icon={<CreditCard className="h-4 w-4" />} />
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <Card title="Frequency Mix" subtitle="Share of monthly recurring value">
           {frequencyMix.length === 0 ? (
-            <p className="text-sm text-slate-400">No active subscriptions for this period.</p>
+            <EmptyNote title="No data yet" body="No active subscriptions for this period." />
           ) : (
-            <div className="space-y-2">
+            <ul className="space-y-4">
               {frequencyMix.map((f) => (
-                <div key={f.frequency} className="flex items-center justify-between text-sm">
-                  <span className="text-slate-600">{f.frequency}</span>
-                  <span className="text-slate-800 font-semibold">
-                    {f.subscriptionCount} sub{f.subscriptionCount === 1 ? "" : "s"} · {formatCents(f.monthlyValueCents)}/mo
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">Subscriptions Requiring Attention</h3>
-          {attentionList.length === 0 ? (
-            <div>
-              <p className="text-sm font-semibold text-slate-900">{pw("No recurring donation issues")}</p>
-              <p className="text-sm text-slate-500">No subscriptions currently require attention.</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {attentionList.map((a) => (
-                <Link key={a.subscriptionId} href={`/merchant/subscriptions/${a.subscriptionId}`} className="block hover:bg-slate-50 -mx-2 px-2 py-1.5 rounded-lg">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-slate-800">{a.donorName}</span>
-                    <span className="text-slate-600">{formatCents(a.amountCents)}</span>
+                <li key={f.frequency}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-semibold text-slate-800">{f.frequency}</span>
+                    <span className="tabular-nums text-slate-500">
+                      {f.subscriptionCount} sub{f.subscriptionCount === 1 ? "" : "s"} · <span className="font-semibold text-slate-900">{formatCents(f.monthlyValueCents)}/mo</span>
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-500">{a.reasons.join(" · ")}</p>
-                </Link>
+                  <ShareBar value={f.monthlyValueCents} total={summary.monthlyRecurringValueCents} />
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </Card>
+
+        <Card title="Subscriptions Requiring Attention">
+          {attentionList.length === 0 ? (
+            <EmptyNote title={pw("No recurring donation issues")} body="No subscriptions currently require attention." />
+          ) : (
+            <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
+              {attentionList.map((a) => (
+                <li key={a.subscriptionId}>
+                  <Link href={`/merchant/subscriptions/${a.subscriptionId}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5 outline-none hover:bg-indigo-50/60 focus-visible:ring-2 focus-visible:ring-indigo-500">
+                    <Avatar name={a.donorName} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-slate-900">{a.donorName}</span>
+                      <span className="block text-xs text-rose-700">{a.reasons.join(" · ")}</span>
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums text-slate-900">{formatCents(a.amountCents)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
       </div>
 
       <SubscriptionsFilterBar exportHref="/api/merchant/subscriptions/export" />
 
       <div className="flex items-start gap-6">
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
+        <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
           {rows.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-              <div className="mx-auto w-14 h-14 rounded-full bg-slate-50 flex items-center justify-center mb-3">
-                <Repeat className="w-6 h-6 text-slate-300" />
-              </div>
-              <h3 className="text-sm font-bold text-slate-900 mb-1">No subscriptions</h3>
-              <p className="text-sm text-slate-500 max-w-sm mx-auto">{pw("Recurring donation schedules will appear here after they are created.")}</p>
-            </div>
+            <EmptyState icon={<Repeat className="h-5 w-5" />} title="No subscriptions" body={pw("Recurring donation schedules will appear here after they are created.")} />
           ) : (
-            <table className="w-full text-sm min-w-[1500px]">
+            <table className="wgc-table min-w-[1500px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide border-b border-slate-100">
-                  <th className="px-6 py-3">Subscription ID</th>
-                  <th className="px-6 py-3">{pw("Donor")}</th>
-                  <th className="px-6 py-3 text-right">Amount</th>
-                  <th className="px-6 py-3">Frequency</th>
-                  <th className="px-6 py-3 text-right">Monthly Value</th>
-                  <th className="px-6 py-3">Status</th>
-                  <th className="px-6 py-3">Next Billing</th>
-                  <th className="px-6 py-3">Payment Method</th>
-                  <th className="px-6 py-3 text-right">Failed</th>
-                  <th className="px-6 py-3 text-right">Lifetime Collected</th>
+                <tr>
+                  <th>Subscription ID</th>
+                  <th>{pw("Donor")}</th>
+                  <th className="text-right">Amount</th>
+                  <th>Frequency</th>
+                  <th className="text-right">Monthly Value</th>
+                  <th>Status</th>
+                  <th>Next Billing</th>
+                  <th>Payment Method</th>
+                  <th className="text-right">Failed</th>
+                  <th className="text-right">Lifetime Collected</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((s) => {
                   const isSelected = sp.id === s.id;
                   return (
-                    <ClickableTableRow key={s.id} id={s.id} className={`border-t border-slate-50 hover:bg-slate-50 ${isSelected ? "bg-slate-50" : ""}`}>
-                      <td className="px-6 py-3">
+                    <ClickableTableRow key={s.id} id={s.id} className={isSelected ? "bg-indigo-50" : ""}>
+                      <td>
                         <span className="text-xs font-mono text-slate-500">{s.finixSubscriptionId.slice(0, 18)}…</span>
                       </td>
-                      <td className="px-6 py-3">
-                        <p className="font-semibold text-slate-800">
-                          {s.donorName}
-                          {migratedIds.has(s.id) && <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">Migrated</span>}
-                        </p>
-                        <p className="text-xs text-slate-400">{s.donorEmail || "—"}</p>
+                      <td>
+                        <div className="flex items-center gap-2.5">
+                          <Avatar name={s.donorName} />
+                          <div>
+                            <p className="font-semibold text-slate-900">
+                              {s.donorName}
+                              {migratedIds.has(s.id) && <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">Migrated</span>}
+                            </p>
+                            <p className="text-xs text-slate-500">{s.donorEmail || "—"}</p>
+                          </div>
+                        </div>
                       </td>
-                      <td className="px-6 py-3 text-right font-semibold text-slate-900">{formatCents(s.amountCents)}</td>
-                      <td className="px-6 py-3 text-slate-600">{frequencyLabel(s.billingInterval)}</td>
-                      <td className="px-6 py-3 text-right text-slate-600">{formatCents(s.monthlyValueCents)}</td>
-                      <td className="px-6 py-3"><StateBadge state={s.displayStatus} /></td>
-                      <td className="px-6 py-3 text-slate-600 whitespace-nowrap">{s.nextBillingDate ? formatCalendarDateUTC(s.nextBillingDate) : "—"}</td>
-                      <td className="px-6 py-3 text-slate-600">{s.paymentMethod ? `${s.paymentMethod.brand || "Bank"} ••••${s.paymentMethod.last4 || ""}` : "—"}</td>
-                      <td className="px-6 py-3 text-right text-slate-600">{s.failedAttempts > 0 ? <span className="text-red-600 font-semibold">{s.failedAttempts}</span> : "0"}</td>
-                      <td className="px-6 py-3 text-right font-semibold text-slate-900">{formatCents(s.lifetimeCollectedCents)}</td>
+                      <td className="text-right font-semibold text-slate-900">{formatCents(s.amountCents)}</td>
+                      <td className="text-slate-600">{frequencyLabel(s.billingInterval)}</td>
+                      <td className="text-right text-slate-600">{formatCents(s.monthlyValueCents)}</td>
+                      <td><StateBadge state={s.displayStatus} /></td>
+                      <td className="text-slate-600 whitespace-nowrap">{s.nextBillingDate ? formatCalendarDateUTC(s.nextBillingDate) : "—"}</td>
+                      <td className="text-slate-600">{s.paymentMethod ? `${s.paymentMethod.brand || "Bank"} ••••${s.paymentMethod.last4 || ""}` : "—"}</td>
+                      <td className="text-right text-slate-600">{s.failedAttempts > 0 ? <span className="text-red-600 font-semibold">{s.failedAttempts}</span> : "0"}</td>
+                      <td className="text-right font-semibold text-slate-900">{formatCents(s.lifetimeCollectedCents)}</td>
                     </ClickableTableRow>
                   );
                 })}

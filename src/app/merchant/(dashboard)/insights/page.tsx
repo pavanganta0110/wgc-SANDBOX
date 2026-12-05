@@ -1,4 +1,8 @@
 import { allowedFundIdsFor } from "@/lib/giving/fundPermissions";
+import Card, { EmptyNote } from "@/components/merchant/reporting/overview/Card";
+import GroupLabel from "@/components/merchant/reporting/ui/GroupLabel";
+import SummaryStrip from "@/components/merchant/reporting/ui/SummaryStrip";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import { redirect } from "next/navigation";
 import InsightsTabs from "@/components/merchant/InsightsTabs";
 import DateRangePicker from "@/components/merchant/DateRangePicker";
@@ -41,36 +45,22 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 
 async function SummaryCards({ items }: { items: { label: string; value: string; note?: string }[] }) {
   const { pw } = await getPaymentWording();
-  return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {items.map((item) => (
-          <div key={item.label}>
-            <p className="text-xs text-slate-500 mb-1 underline decoration-dotted underline-offset-2">
-              {pw(item.label)}
-            </p>
-            <p className="text-2xl font-bold text-slate-900">{item.value}</p>
-            {item.note && <p className="mt-1 text-xs text-slate-500">{item.note}</p>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  return <SummaryStrip items={items.map((item) => ({ label: pw(item.label), value: item.value, note: item.note }))} />;
 }
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-      <h3 className="text-sm font-bold text-slate-900 mb-4">{title}</h3>
-      {children}
-    </div>
-  );
+  return <Card title={title}>{children}</Card>;
 }
 
 function EmptyChart() {
+  return <EmptyNote title="No results returned" body="Try a wider date range." />;
+}
+
+function TrendHeading({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-center h-56 text-sm text-slate-400 bg-slate-50 rounded-xl">
-      No results returned
+    <div className="flex items-center justify-between gap-3 [&>div:first-child]:mb-0">
+      <GroupLabel>{children}</GroupLabel>
+      <TrendFilter />
     </div>
   );
 }
@@ -124,18 +114,17 @@ export default async function InsightsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-slate-900">Transaction Insights</h1>
-      </div>
+      <PageHeader
+        parent={{ label: "Overview", href: "/merchant/dashboard" }}
+        current="Insights"
+        title="Transaction Insights"
+        subtitle="Trends across payments, authorizations, refunds, disputes, returns and deposits."
+        actions={<DateRangePicker />}
+      />
 
       <InsightsTabs />
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-900">
-          Summary <span className="font-normal text-slate-400">compared to previous period</span>
-        </p>
-        <DateRangePicker />
-      </div>
+      <GroupLabel hint="Compared to the previous period">Summary</GroupLabel>
 
       {tab === "payments" && (
         <PaymentsTab churchId={churchId} dateFilter={dateFilter} trend={trend} scopedUserId={scopedUserId} />
@@ -289,7 +278,7 @@ async function PaymentsTab({
             <SummaryCards items={cards.charges} />
             <SummaryCards items={cards.bank} />
             {cards.showFeeTypes && (
-              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+              <div className="wgc-card p-6">
                 <p className="text-sm font-bold text-slate-900 mb-3">Fees charged, by type</p>
                 <table className="w-full text-sm">
                   <thead>
@@ -333,10 +322,7 @@ async function PaymentsTab({
 
       <MoneySources data={moneySources} />
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-900">Payment Trends</p>
-        <TrendFilter />
-      </div>
+      <TrendHeading>Payment Trends</TrendHeading>
       <div className="grid md:grid-cols-2 gap-4">
         <ChartCard title="Payment Volume by Payment Method">
           {hasData ? (
@@ -402,10 +388,7 @@ async function AuthorizationsTab({
     <>
       <SummaryCards items={summary} />
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-900">Authorization Trends</p>
-        <TrendFilter />
-      </div>
+      <TrendHeading>Authorization Trends</TrendHeading>
       <div className="grid md:grid-cols-2 gap-4">
         <ChartCard title="Authorization Rate by Card Brand">
           {hasData ? (
@@ -431,7 +414,7 @@ async function AuthorizationsTab({
         </ChartCard>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="wgc-card overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h3 className="text-sm font-bold text-slate-900">Card Authorization Data</h3>
           <DimensionFilter />
@@ -479,10 +462,7 @@ async function RefundsTab({
     <>
       <SummaryCards items={summary} />
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-900">Refund Trends</p>
-        <TrendFilter />
-      </div>
+      <TrendHeading>Refund Trends</TrendHeading>
       <div className="grid md:grid-cols-2 gap-4">
         <ChartCard title="Refund Volume by Status">
           {hasData ? (
@@ -522,7 +502,7 @@ async function RefundsTab({
         </ChartCard>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="wgc-card overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h3 className="text-sm font-bold text-slate-900">Card Refund Data</h3>
           <DimensionFilter />
@@ -559,10 +539,7 @@ async function DisputesTab({
     <>
       <SummaryCards items={summary} />
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-900">Dispute Trends</p>
-        <TrendFilter />
-      </div>
+      <TrendHeading>Dispute Trends</TrendHeading>
       <div className="grid md:grid-cols-2 gap-4">
         <ChartCard title="Disputes Over Time">
           {hasData ? (
@@ -587,7 +564,7 @@ async function DisputesTab({
         </ChartCard>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="wgc-card overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h3 className="text-sm font-bold text-slate-900">Card Dispute Data</h3>
           <DimensionFilter />
@@ -631,10 +608,7 @@ async function BankReturnsTab({
     <>
       <SummaryCards items={summary} />
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-900">ACH Returns Trends</p>
-        <TrendFilter />
-      </div>
+      <TrendHeading>ACH Returns Trends</TrendHeading>
       <div className="grid md:grid-cols-2 gap-4">
         <ChartCard title="ACH Return Volume and Count">
           {hasData ? (
@@ -656,7 +630,7 @@ async function BankReturnsTab({
         </ChartCard>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+      <div className="wgc-card overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100">
           <h3 className="text-sm font-bold text-slate-900">ACH Returns by Reason Code</h3>
         </div>
@@ -694,10 +668,7 @@ async function DepositsTab({
     <>
       <SummaryCards items={summary} />
 
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-bold text-slate-900">Deposit Trends</p>
-        <TrendFilter />
-      </div>
+      <TrendHeading>Deposit Trends</TrendHeading>
       <div className="grid md:grid-cols-2 gap-4">
         <ChartCard title="Deposit Volume">
           {hasData ? (

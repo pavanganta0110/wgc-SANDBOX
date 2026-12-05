@@ -26,14 +26,14 @@ export default function InsightsTabs() {
   };
 
   return (
-    <div className="flex items-center gap-6 border-b border-slate-100">
+    <div className="flex items-center gap-6 overflow-x-auto border-b border-slate-200">
       {TABS.map((tab) => (
         <button
           key={tab.key}
           onClick={() => handleClick(tab.key)}
-          className={`pb-3 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+          className={`whitespace-nowrap pb-3 text-sm font-semibold border-b-2 -mb-px transition-colors ${
             currentTab === tab.key
-              ? "text-blue-600 border-blue-600"
+              ? "text-indigo-600 border-indigo-600"
               : "text-slate-500 border-transparent hover:text-slate-700"
           }`}
         >

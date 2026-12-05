@@ -57,7 +57,7 @@ export default function BankReturnFilterBar({ exportHref }: { exportHref?: strin
         value={last4}
         maxLength={4}
         onChange={(e) => setParam("last4", e.target.value.replace(/\D/g, ""))}
-        className="px-4 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none w-28"
+        className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none focus:border-indigo-500 w-28"
       />
 
       {/* Amount */}
@@ -66,7 +66,7 @@ export default function BankReturnFilterBar({ exportHref }: { exportHref?: strin
         placeholder="Amount"
         value={amount}
         onChange={(e) => setParam("amount", e.target.value)}
-        className="px-4 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none w-28"
+        className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none focus:border-indigo-500 w-28"
       />
 
       {/* Buyer Name */}
@@ -75,15 +75,15 @@ export default function BankReturnFilterBar({ exportHref }: { exportHref?: strin
         placeholder="Buyer Name"
         value={buyer}
         onChange={(e) => setParam("buyer", e.target.value)}
-        className="px-4 py-2 rounded-full border border-slate-200 text-sm text-slate-700 bg-white outline-none w-40"
+        className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 bg-white outline-none focus:border-indigo-500 w-40"
       />
 
       {/* Additional filters (Organization/Church name) */}
       <div className="relative">
         <button
           onClick={() => setIsMoreOpen((o) => !o)}
-          className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${
-            isMoreOpen ? "border-slate-900" : "border-slate-200"
+          className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${
+            isMoreOpen ? "border-indigo-500" : "border-slate-200"
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -121,7 +121,7 @@ export default function BankReturnFilterBar({ exportHref }: { exportHref?: strin
         </button>
       )}
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <button
           className="flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50"
           title="Table view"

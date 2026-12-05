@@ -17,10 +17,11 @@ export default function LogoutButton({ embedded = false }: { embedded?: boolean 
   return (
     <button
       onClick={handleLogout}
-      className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+      title="Log out"
+      className="flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 px-2.5 py-2 text-sm font-semibold text-slate-600 outline-none transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-indigo-400 sm:px-3.5"
     >
       <LogOut className="w-4 h-4" />
-      Log out
+      <span className="sr-only sm:not-sr-only">Log out</span>
     </button>
   );
 }

@@ -23,7 +23,7 @@ export default function DisputesTabs({
           key={t.key}
           href={t.href}
           className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-            active === t.key ? "border-blue-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"
+            active === t.key ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
           {t.label}

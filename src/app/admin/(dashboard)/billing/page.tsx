@@ -1878,7 +1878,7 @@ function AuditLogTab() {
         <ExportCsvLink type="audit-history" />
       </div>
 
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
         <input placeholder="Organization ID" value={organizationId} onChange={(e) => setOrganizationId(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-sm" />
         <input placeholder="Action" value={action} onChange={(e) => setAction(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-sm" />
         <input placeholder="Entity Type" value={entityType} onChange={(e) => setEntityType(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-sm" />

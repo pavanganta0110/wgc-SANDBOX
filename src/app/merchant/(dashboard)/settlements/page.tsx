@@ -1,3 +1,5 @@
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowUpDown, Landmark } from "lucide-react";
@@ -97,75 +99,75 @@ export default async function SettlementsPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-4">
-        <h2 className="text-lg font-bold text-slate-900">Settlements</h2>
+      <div className="mb-6">
+        <PageHeader
+          parent={{ label: "Money", href: "/merchant/transactions/payments" }}
+          current="Settlements"
+          title="Settlements"
+          subtitle="Payments, fees, refunds and disputes grouped for funding."
+          actions={
+            <>
         <PinButton />
+            </>
+          }
+        />
       </div>
 
       <SettlementsFilterBar exportHref="/api/merchant/transactions/settlements/export" />
 
       <div className="flex items-start gap-6">
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
+        <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
           {rows.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-              <div className="mx-auto w-14 h-14 rounded-full bg-slate-50 flex items-center justify-center mb-3">
-                <Landmark className="w-6 h-6 text-slate-300" />
-              </div>
-              <h3 className="text-sm font-bold text-slate-900 mb-1">No settlements</h3>
-              <p className="text-sm text-slate-500 max-w-sm mx-auto">
-                Settlement activity will appear here as payments, fees, refunds, returns, and disputes are grouped
-                for funding.
-              </p>
-            </div>
+            <EmptyState icon={<Landmark className="h-5 w-5" />} title="No settlements" body="Settlement activity will appear here as payments, fees, refunds, returns, and disputes are grouped for funding." />
           ) : (
-            <table className="w-full text-sm min-w-[1500px]">
+            <table className="wgc-table min-w-[1500px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide bg-slate-50">
-                  {visibleCols.has("id") && <th className="px-6 py-3">ID</th>}
+                <tr>
+                  {visibleCols.has("id") && <th>ID</th>}
                   {visibleCols.has("created") && (
-                    <th className="px-6 py-3">
+                    <th>
                       <Link href={sortLink("createdAtFinix")} className="flex items-center gap-1 hover:text-slate-800">
                         Created (CDT) <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
-                  {visibleCols.has("status") && <th className="px-6 py-3">Status</th>}
+                  {visibleCols.has("status") && <th>Status</th>}
                   {visibleCols.has("grossAmount") && (
-                    <th className="px-6 py-3 text-right">
+                    <th className="text-right">
                       <Link href={sortLink("totalAmountCents")} className="flex items-center justify-end gap-1 hover:text-slate-800">
                         Gross Amount <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
                   {visibleCols.has("feeAmount") && (
-                    <th className="px-6 py-3 text-right">
+                    <th className="text-right">
                       <Link href={sortLink("feeAmountCents")} className="flex items-center justify-end gap-1 hover:text-slate-800">
                         Fee Amount <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
-                  {visibleCols.has("refundAmount") && <th className="px-6 py-3 text-right">Refund Amount</th>}
-                  {visibleCols.has("returnAmount") && <th className="px-6 py-3 text-right">Return Amount</th>}
+                  {visibleCols.has("refundAmount") && <th className="text-right">Refund Amount</th>}
+                  {visibleCols.has("returnAmount") && <th className="text-right">Return Amount</th>}
                   {visibleCols.has("disputeAmount") && (
-                    <th className="px-6 py-3 text-right">
+                    <th className="text-right">
                       <Link href={sortLink("disputeAmountCents")} className="flex items-center justify-end gap-1 hover:text-slate-800">
                         Dispute Amount <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
-                  {visibleCols.has("otherAdjustmentAmount") && <th className="px-6 py-3 text-right">Other Adjustments</th>}
+                  {visibleCols.has("otherAdjustmentAmount") && <th className="text-right">Other Adjustments</th>}
                   {visibleCols.has("netAmount") && (
-                    <th className="px-6 py-3 text-right">
+                    <th className="text-right">
                       <Link href={sortLink("netAmountCents")} className="flex items-center justify-end gap-1 hover:text-slate-800">
                         Net Amount <ArrowUpDown className="w-3 h-3" />
                       </Link>
                     </th>
                   )}
-                  {visibleCols.has("transactionCount") && <th className="px-6 py-3 text-right">Transactions</th>}
-                  {visibleCols.has("depositStatus") && <th className="px-6 py-3">Deposit Status</th>}
-                  {visibleCols.has("depositId") && <th className="px-6 py-3">Deposit ID</th>}
-                  {visibleCols.has("reconciliationStatus") && <th className="px-6 py-3">Reconciliation</th>}
-                  <th className="px-6 py-3 w-10" />
+                  {visibleCols.has("transactionCount") && <th className="text-right">Transactions</th>}
+                  {visibleCols.has("depositStatus") && <th>Deposit Status</th>}
+                  {visibleCols.has("depositId") && <th>Deposit ID</th>}
+                  {visibleCols.has("reconciliationStatus") && <th>Reconciliation</th>}
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
@@ -176,77 +178,77 @@ export default async function SettlementsPage({
                     <ClickableTableRow
                       key={settlement.id}
                       id={settlement.finixSettlementId}
-                      className={`border-t border-slate-50 hover:bg-slate-50 ${isSelected ? "bg-slate-50" : ""}`}
+                      className={isSelected ? "bg-indigo-50" : ""}
                     >
                       {visibleCols.has("id") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <CopyableIdBadge id={settlement.finixSettlementId} />
                         </td>
                       )}
                       {visibleCols.has("created") && (
-                        <td className="px-6 py-3"><StackedDateTime date={settlement.createdAtFinix} /></td>
+                        <td><StackedDateTime date={settlement.createdAtFinix} /></td>
                       )}
                       {visibleCols.has("status") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StateBadge state={displayStatus} label={getSettlementStatusLabel(displayStatus)} />
                         </td>
                       )}
                       {visibleCols.has("grossAmount") && (
-                        <td className="px-6 py-3 text-right font-semibold text-slate-900">
+                        <td className="text-right font-semibold text-slate-900">
                           {formatCents(settlement.totalAmountCents ?? 0)}
                         </td>
                       )}
                       {visibleCols.has("feeAmount") && (
-                        <td className="px-6 py-3 text-right text-slate-600">
+                        <td className="text-right text-slate-600">
                           {formatSignedCents(-(settlement.feeAmountCents ?? 0))}
                         </td>
                       )}
                       {visibleCols.has("refundAmount") && (
-                        <td className="px-6 py-3 text-right text-slate-600">
+                        <td className="text-right text-slate-600">
                           {formatSignedCents(-(settlement.refundAmountCents ?? 0))}
                         </td>
                       )}
                       {visibleCols.has("returnAmount") && (
-                        <td className="px-6 py-3 text-right text-slate-600">
+                        <td className="text-right text-slate-600">
                           {formatSignedCents(-(settlement.returnAmountCents ?? 0))}
                         </td>
                       )}
                       {visibleCols.has("disputeAmount") && (
-                        <td className="px-6 py-3 text-right text-slate-600">
+                        <td className="text-right text-slate-600">
                           {formatSignedCents(-(settlement.disputeAmountCents ?? 0))}
                         </td>
                       )}
                       {visibleCols.has("otherAdjustmentAmount") && (
-                        <td className="px-6 py-3 text-right text-slate-600">
+                        <td className="text-right text-slate-600">
                           {settlement.otherAdjustmentAmountCents != null
                             ? formatSignedCents(settlement.otherAdjustmentAmountCents)
                             : "—"}
                         </td>
                       )}
                       {visibleCols.has("netAmount") && (
-                        <td className="px-6 py-3 text-right font-semibold text-slate-900">
+                        <td className="text-right font-semibold text-slate-900">
                           {formatCents(settlement.netAmountCents ?? 0)}
                         </td>
                       )}
                       {visibleCols.has("transactionCount") && (
-                        <td className="px-6 py-3 text-right text-slate-600">{settlement.transactionCount ?? 0}</td>
+                        <td className="text-right text-slate-600">{settlement.transactionCount ?? 0}</td>
                       )}
                       {visibleCols.has("depositStatus") && (
-                        <td className="px-6 py-3">
+                        <td>
                           {deposit ? <StateBadge state={deposit.state} /> : <span className="text-slate-400">Not Yet Linked</span>}
                         </td>
                       )}
                       {visibleCols.has("depositId") && (
-                        <td className="px-6 py-3">
+                        <td>
                           {deposit ? <CopyableIdBadge id={deposit.finixFundingTransferAttemptId} /> : <span className="text-slate-400">—</span>}
                         </td>
                       )}
                       {visibleCols.has("reconciliationStatus") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StateBadge state={settlement.reconciliationStatus} />
                         </td>
                       )}
-                      <td className="px-6 py-3" />
+                      <td />
                     </ClickableTableRow>
                   );
                 })}

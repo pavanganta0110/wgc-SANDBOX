@@ -87,8 +87,8 @@ export default function DateRangePicker() {
     <div className="relative">
       <button
         onClick={() => setIsOpen((o) => !o)}
-        className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${
-          isOpen ? "border-slate-900" : "border-slate-200"
+        className={`flex items-center gap-1.5 px-4 py-2 rounded-xl border text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 ${
+          isOpen ? "border-indigo-500" : "border-slate-200"
         }`}
       >
         {rangeLabel(currentRangeKey, currentFrom, currentTo)}

@@ -1,6 +1,5 @@
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import { Suspense } from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
@@ -62,9 +61,7 @@ export default async function DisputeFullDetailPage({
   if (!detail) {
     return (
       <div>
-        <Link href="/merchant/disputes" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" /> All Disputes
-        </Link>
+        <BackLink href="/merchant/disputes">All Disputes</BackLink>
         <p className="text-sm text-slate-500">This dispute could not be found.</p>
       </div>
     );
@@ -89,19 +86,17 @@ export default async function DisputeFullDetailPage({
 
   return (
     <div>
-      <Link href="/merchant/disputes" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" /> All Disputes
-      </Link>
+      <BackLink href="/merchant/disputes">All Disputes</BackLink>
 
-      <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2 space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           {/* Summary */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
               <span>Dispute · {formatDateTime(dispute.createdAtFinix)}</span>
               <CopyableIdBadge id={dispute.finixDisputeId} />
             </div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">{formatCents(dispute.amountCents ?? 0)}</span>
                 <span className="text-sm font-semibold text-slate-400">{dispute.currency || "USD"}</span>
@@ -123,15 +118,15 @@ export default async function DisputeFullDetailPage({
           />
 
           {/* Timeline */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Transaction Flow</h3>
             <TransactionTimeline events={timeline} />
           </div>
 
           {/* Dispute Details */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Dispute Details</h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
               <Row label="Reason" value={titleCase(dispute.reason)} />
               <Row label="Status" value={DISPUTE_DISPLAY_STATUS_LABELS[displayStatus]} />
               {dispute.outcome && <Row label="Outcome" value={titleCase(dispute.outcome)} />}
@@ -142,7 +137,7 @@ export default async function DisputeFullDetailPage({
           </div>
 
           {/* Evidence */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Evidence</h3>
             <EvidenceUpload
               disputeId={dispute.finixDisputeId}
@@ -166,7 +161,7 @@ export default async function DisputeFullDetailPage({
 
           {/* Original Payment */}
           {transfer && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Original Payment</h3>
               <Row label="Payment ID" value={<CopyableIdBadge id={transfer.finixTransferId} />} />
               <Row label="Amount" value={formatCents(transfer.amountCents ?? 0)} />
@@ -189,7 +184,7 @@ export default async function DisputeFullDetailPage({
 
         <div className="space-y-6">
           {/* Donor */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">{pw("Donor")}</h3>
             <Row label="Name" value={<DonorNameLink donorId={donor?.id} name={formatPersonName(donor?.name, instrument?.accountHolderName)} />} />
             <Row label="Email" value={donor?.email || "—"} />
@@ -198,7 +193,7 @@ export default async function DisputeFullDetailPage({
 
           {/* Payment Instrument */}
           {instrument && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Payment Instrument</h3>
               <Row label="State" value={instrumentStateLabel(instrument.state)} />
               <Row label="Type" value={instrument.cardBrand || (instrument.bankLast4 ? "Bank Account" : instrument.instrumentType || "—")} />
@@ -212,7 +207,7 @@ export default async function DisputeFullDetailPage({
 
           {/* Settlement Information */}
           {settlement && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Settlement Information</h3>
               <Row label="Settlement ID" value={<CopyableIdBadge id={settlement.finixSettlementId} />} />
               <Row label="State" value={titleCase(settlement.state)} />
@@ -227,7 +222,7 @@ export default async function DisputeFullDetailPage({
 
           {/* Deposit Information */}
           {deposit && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Deposit Information</h3>
               <Row label="Deposit ID" value={<CopyableIdBadge id={deposit.finixFundingTransferAttemptId} />} />
               <Row label="State" value={titleCase(deposit.state)} />
@@ -238,14 +233,14 @@ export default async function DisputeFullDetailPage({
           )}
 
           {/* Related Resources */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Related Resources</h3>
             <Row label="Organization" value={church?.name || "—"} />
             <RelatedResources resources={relatedResources} />
           </div>
 
           {/* Internal Notes */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Internal Notes</h3>
             <DisputeInternalNote
               disputeId={dispute.finixDisputeId}
@@ -255,7 +250,7 @@ export default async function DisputeFullDetailPage({
           </div>
 
           {/* Audit History — lazy-loaded, doesn't block the rest of the page */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Audit History</h3>
             <Suspense fallback={<p className="text-sm text-slate-400">Loading…</p>}>
               <DisputeAuditHistory finixDisputeId={dispute.finixDisputeId} churchId={churchId} />

@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import BackLink from "@/components/merchant/reporting/ui/BackLink";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { getSettlementPermissions } from "@/lib/finix/settlementPermissions";
@@ -32,9 +31,7 @@ export default async function DepositFullDetailPage({
   if (!detail) {
     return (
       <div>
-        <Link href="/merchant/deposits" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-          <ArrowLeft className="w-4 h-4" /> All Deposits
-        </Link>
+        <BackLink href="/merchant/deposits">All Deposits</BackLink>
         <p className="text-sm text-slate-500">This deposit could not be found.</p>
       </div>
     );
@@ -51,14 +48,12 @@ export default async function DepositFullDetailPage({
 
   return (
     <div>
-      <Link href="/merchant/deposits" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">
-        <ArrowLeft className="w-4 h-4" /> All Deposits
-      </Link>
+      <BackLink href="/merchant/deposits">All Deposits</BackLink>
 
-      <div className="grid grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left column */}
-        <div className="col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <div className="wgc-card p-6">
             <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
               <span>Deposit · {formatDateTimeCDT(deposit.createdAtFinix)}</span>
               <div className="flex items-center gap-1.5">
@@ -66,7 +61,7 @@ export default async function DepositFullDetailPage({
                 {deposit.traceId && <CopyableIdBadge id={deposit.traceId} label="Trace ID" />}
               </div>
             </div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">{formatCents(deposit.amountCents ?? 0)}</span>
                 <span className="text-sm font-semibold text-slate-400">{deposit.currency || "USD"}</span>
@@ -87,7 +82,7 @@ export default async function DepositFullDetailPage({
           </div>
 
           {/* Transaction Flow */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Transaction Flow</h3>
             <div className="space-y-4">
               <FlowStep
@@ -123,7 +118,7 @@ export default async function DepositFullDetailPage({
           </div>
 
           {/* Deposit Details */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Deposit Details</h3>
             <Row label="Deposit ID" value={<CopyableIdBadge id={deposit.finixFundingTransferAttemptId} />} />
             <Row label="Organization" value={church?.name || "—"} />
@@ -143,29 +138,29 @@ export default async function DepositFullDetailPage({
           </div>
 
           {/* Included Settlements */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Included Settlements ({settlements.length})</h3>
             {settlements.length === 0 ? (
               <p className="text-sm text-slate-500">No settlements linked to this deposit.</p>
             ) : (
-              <table className="w-full text-sm">
+              <table className="wgc-table">
                 <thead>
-                  <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide border-b border-slate-100">
-                    <th className="py-2">Settlement ID</th>
-                    <th className="py-2 text-right">Gross</th>
-                    <th className="py-2 text-right">Fees</th>
-                    <th className="py-2 text-right">Net</th>
-                    <th className="py-2">Status</th>
+                  <tr>
+                    <th>Settlement ID</th>
+                    <th className="text-right">Gross</th>
+                    <th className="text-right">Fees</th>
+                    <th className="text-right">Net</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {settlements.map((s) => (
                     <tr key={s.id} className="border-b border-slate-50 last:border-0">
-                      <td className="py-2"><CopyableIdBadge id={s.finixSettlementId} /></td>
-                      <td className="py-2 text-right text-slate-700">{formatCents(s.totalAmountCents ?? 0)}</td>
-                      <td className="py-2 text-right text-slate-700">{formatCents(s.feeAmountCents ?? 0)}</td>
-                      <td className="py-2 text-right font-semibold text-slate-900">{formatCents(s.netAmountCents ?? 0)}</td>
-                      <td className="py-2"><StateBadge state={s.state} /></td>
+                      <td><CopyableIdBadge id={s.finixSettlementId} /></td>
+                      <td className="text-right text-slate-700">{formatCents(s.totalAmountCents ?? 0)}</td>
+                      <td className="text-right text-slate-700">{formatCents(s.feeAmountCents ?? 0)}</td>
+                      <td className="text-right font-semibold text-slate-900">{formatCents(s.netAmountCents ?? 0)}</td>
+                      <td><StateBadge state={s.state} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -189,7 +184,7 @@ export default async function DepositFullDetailPage({
         {/* Right column */}
         <div className="space-y-6">
           {/* Bank Account */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Bank Account</h3>
             <Row label="Bank Name" value={bankName || "—"} />
             <Row label="Masked Account Number" value={bankAccountLast4 ? `•••• ${bankAccountLast4}` : "—"} />
@@ -199,7 +194,7 @@ export default async function DepositFullDetailPage({
           </div>
 
           {/* Related Resources */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <div className="wgc-card p-6">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Related Resources</h3>
             <Row label="Organization" value={church?.name || "—"} />
             <Row label="Settlements" value={String(settlements.length)} />
@@ -210,7 +205,7 @@ export default async function DepositFullDetailPage({
 
           {/* Tags */}
           {tags && Object.keys(tags).length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <div className="wgc-card p-6">
               <h3 className="text-sm font-bold text-slate-900 mb-4">Tags</h3>
               {Object.entries(tags).map(([key, value]) => (
                 <Row key={key} label={titleCase(key)} value={String(value)} />

@@ -1,3 +1,5 @@
+import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
+import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { getSettlementPermissions } from "@/lib/finix/settlementPermissions";
@@ -14,7 +16,7 @@ import DepositRowActions from "@/components/merchant/DepositRowActions";
 import { parseVisibleDepositColumns, formatFundingSpeed } from "@/lib/depositColumns";
 import { resolveActiveBankAccount } from "@/lib/organization/bankAccountResolver";
 import { PinButton } from "@/components/merchant/PaymentDetailActions";
-import { Landmark } from "lucide-react";
+import { Landmark, PiggyBank } from "lucide-react";
 
 function StackedDateTime({ date }: { date: Date | null | undefined }) {
   if (!date) return <span className="text-slate-400">—</span>;
@@ -106,41 +108,42 @@ export default async function DepositsPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-6">
-        <h2 className="text-lg font-bold text-slate-900">Deposits</h2>
+      <div className="mb-6">
+        <PageHeader
+          parent={{ label: "Money", href: "/merchant/transactions/payments" }}
+          current="Deposits"
+          title="Deposits"
+          subtitle="Payouts sent to your bank account."
+          actions={
+            <>
         <PinButton />
+            </>
+          }
+        />
       </div>
 
       <DepositFilterBar exportHref="/api/merchant/transactions/deposits/export" />
 
       <div className="flex items-start gap-6">
-        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
+        <div className="flex-1 min-w-0 wgc-card overflow-x-auto">
           {rows.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-              <div className="mx-auto w-14 h-14 rounded-full bg-slate-50 flex items-center justify-center mb-3">
-                <Landmark className="w-6 h-6 text-slate-300" />
-              </div>
-              <h3 className="text-sm font-bold text-slate-900 mb-1">No deposits yet</h3>
-              <p className="text-sm text-slate-500">
-                Deposits to your bank account will show here as settled funds are sent.
-              </p>
-            </div>
+            <EmptyState icon={<PiggyBank className="h-5 w-5" />} title="No deposits yet" body="Deposits to your bank account will show here as settled funds are sent." />
           ) : (
-            <table className="w-full text-sm min-w-[1300px]">
+            <table className="wgc-table min-w-[1300px]">
               <thead>
-                <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wide bg-slate-50">
-                  <th className="px-6 py-3">ID</th>
-                  {visibleCols.has("created") && <th className="px-6 py-3">Created (CDT)</th>}
-                  {visibleCols.has("organization") && <th className="px-6 py-3">Organization</th>}
-                  {visibleCols.has("amount") && <th className="px-6 py-3 text-right">Deposit Amount</th>}
-                  {visibleCols.has("bankAccount") && <th className="px-6 py-3">Bank Account</th>}
-                  {visibleCols.has("state") && <th className="px-6 py-3">Deposit State</th>}
-                  {visibleCols.has("fundingSpeed") && <th className="px-6 py-3">Funding Speed</th>}
-                  {visibleCols.has("settlementCount") && <th className="px-6 py-3 text-right">Settlement Count</th>}
-                  {visibleCols.has("paymentCount") && <th className="px-6 py-3 text-right">Payment Count</th>}
-                  {visibleCols.has("netAmount") && <th className="px-6 py-3 text-right">Net Amount</th>}
-                  {visibleCols.has("updated") && <th className="px-6 py-3">Updated (CDT)</th>}
-                  <th className="px-6 py-3 w-10" />
+                <tr>
+                  <th>ID</th>
+                  {visibleCols.has("created") && <th>Created (CDT)</th>}
+                  {visibleCols.has("organization") && <th>Organization</th>}
+                  {visibleCols.has("amount") && <th className="text-right">Deposit Amount</th>}
+                  {visibleCols.has("bankAccount") && <th>Bank Account</th>}
+                  {visibleCols.has("state") && <th>Deposit State</th>}
+                  {visibleCols.has("fundingSpeed") && <th>Funding Speed</th>}
+                  {visibleCols.has("settlementCount") && <th className="text-right">Settlement Count</th>}
+                  {visibleCols.has("paymentCount") && <th className="text-right">Payment Count</th>}
+                  {visibleCols.has("netAmount") && <th className="text-right">Net Amount</th>}
+                  {visibleCols.has("updated") && <th>Updated (CDT)</th>}
+                  <th className="w-10" />
                 </tr>
               </thead>
               <tbody>
@@ -151,27 +154,27 @@ export default async function DepositsPage({
                     <ClickableTableRow
                       key={d.id}
                       id={d.finixFundingTransferAttemptId}
-                      className={`border-t border-slate-50 hover:bg-slate-50 ${isSelected ? "bg-slate-50" : ""}`}
+                      className={isSelected ? "bg-indigo-50" : ""}
                     >
-                      <td className="px-6 py-3">
+                      <td>
                         <CopyableIdBadge id={d.finixFundingTransferAttemptId} />
                       </td>
                       {visibleCols.has("created") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StackedDateTime date={d.createdAtFinix} />
                         </td>
                       )}
                       {visibleCols.has("organization") && (
-                        <td className="px-6 py-3 text-slate-700">{church?.name || "—"}</td>
+                        <td className="text-slate-700">{church?.name || "—"}</td>
                       )}
                       {visibleCols.has("amount") && (
-                        <td className="px-6 py-3 text-right">
+                        <td className="text-right">
                           <span className="font-bold text-slate-900">{formatCents(d.amountCents ?? 0)}</span>{" "}
                           <span className="text-xs text-slate-400">{d.currency || "USD"}</span>
                         </td>
                       )}
                       {visibleCols.has("bankAccount") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <div className="flex items-center gap-2">
                             <Landmark className="w-4 h-4 text-slate-400 shrink-0" />
                             <div>
@@ -183,26 +186,26 @@ export default async function DepositsPage({
                         </td>
                       )}
                       {visibleCols.has("state") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StateBadge state={displayState} />
                           {d.failureCode && <p className="text-xs text-red-500 mt-0.5">{d.failureCode}</p>}
                         </td>
                       )}
                       {visibleCols.has("fundingSpeed") && (
-                        <td className="px-6 py-3 text-slate-700">{formatFundingSpeed(d.fundingSpeed)}</td>
+                        <td className="text-slate-700">{formatFundingSpeed(d.fundingSpeed)}</td>
                       )}
                       {visibleCols.has("settlementCount") && (
-                        <td className="px-6 py-3 text-right text-slate-700">
+                        <td className="text-right text-slate-700">
                           {d.settlementCount ?? (d.finixSettlementId ? 1 : 0)}
                         </td>
                       )}
                       {visibleCols.has("paymentCount") && (
-                        <td className="px-6 py-3 text-right text-slate-700">
+                        <td className="text-right text-slate-700">
                           {d.paymentCount ?? (d.finixSettlementId ? transactionCountBySettlementId.get(d.finixSettlementId) ?? "—" : "—")}
                         </td>
                       )}
                       {visibleCols.has("netAmount") && (
-                        <td className="px-6 py-3 text-right">
+                        <td className="text-right">
                           <span className="font-bold text-slate-900">
                             {formatCents(d.netAmountCents ?? d.amountCents ?? 0)}
                           </span>{" "}
@@ -210,11 +213,11 @@ export default async function DepositsPage({
                         </td>
                       )}
                       {visibleCols.has("updated") && (
-                        <td className="px-6 py-3">
+                        <td>
                           <StackedDateTime date={d.updatedAtFinix} />
                         </td>
                       )}
-                      <td className="px-6 py-3">
+                      <td>
                         <DepositRowActions depositId={d.finixFundingTransferAttemptId} settlementId={d.finixSettlementId} />
                       </td>
                     </ClickableTableRow>

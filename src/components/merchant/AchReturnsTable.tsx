@@ -44,11 +44,11 @@ export default function AchReturnsTable({ rows }: { rows: AchReturnRow[] }) {
   }
 
   return (
-    <table className="w-full text-sm">
+    <table className="wgc-table">
       <thead>
-        <tr className="text-left text-xs font-semibold text-slate-500 uppercase bg-slate-50">
+        <tr>
           {columns.map((col) => (
-            <th key={col.key} className="px-6 py-3">
+            <th key={col.key}>
               <button
                 onClick={() => handleSort(col.key)}
                 className="flex items-center gap-1 hover:text-slate-700"
@@ -58,16 +58,16 @@ export default function AchReturnsTable({ rows }: { rows: AchReturnRow[] }) {
               </button>
             </th>
           ))}
-          <th className="px-6 py-3">% of Returns</th>
+          <th>% of Returns</th>
         </tr>
       </thead>
       <tbody>
         {sorted.map((row) => (
-          <tr key={row.reason} className="border-t border-slate-50">
-            <td className="px-6 py-3 font-medium text-slate-900">{row.reason}</td>
-            <td className="px-6 py-3">{row.volume}</td>
-            <td className="px-6 py-3">{row.count}</td>
-            <td className="px-6 py-3">{row.pctOfReturns}</td>
+          <tr key={row.reason}>
+            <td className="font-medium text-slate-900">{row.reason}</td>
+            <td>{row.volume}</td>
+            <td>{row.count}</td>
+            <td>{row.pctOfReturns}</td>
           </tr>
         ))}
       </tbody>

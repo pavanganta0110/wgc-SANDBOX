@@ -36,7 +36,7 @@ export default async function MerchantUsersPage({
         <InviteNewMember churchId={churchId} />
       </div>
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-lg shadow-sm border">
           <div className="text-sm text-gray-500">Total Users</div>
           <div className="text-2xl font-semibold">{total}</div>

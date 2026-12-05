@@ -512,7 +512,7 @@ export default function CheckInTab({
   return (
     <div className="space-y-6 max-w-2xl">
       {stats && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[
             ["Checked in", `${stats.checkedIn} of ${stats.attendees}`],
             ["Door gifts", String(stats.doorSales)],
