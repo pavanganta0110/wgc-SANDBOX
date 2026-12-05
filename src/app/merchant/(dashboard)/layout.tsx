@@ -20,6 +20,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { allowedEmbeddedHrefs, limitEmbeddedMenuForRole } from "@/lib/partners/embeddedMenu";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveViewAsAuth } from "@/lib/auth/viewAsAccess";
+import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import ViewScopeSelector from "@/components/merchant/ViewScopeSelector";
 
 async function loadEmbeddedMenu(partnerId: string): Promise<string[] | null> {
@@ -134,6 +135,7 @@ export default async function MerchantDashboardLayout({
     canTakePayment: navAuth.role !== "viewer",
     canViewFunds: hasPermission(navAuth, "canViewDonors"),
     canViewStudents: church.studentGivingEnabled && hasPermission(navAuth, "canViewDonors"),
+    canViewEmailLogs: (await resolveEmailLogAccess(auth)).canView,
     // An organization billed through a partner has no WGC plan or invoices to show.
     canViewBillingPlan: !church.partnerId,
     // Inside a partner's frame, only the items that partner chose (null = everything).

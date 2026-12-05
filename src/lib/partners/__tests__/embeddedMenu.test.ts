@@ -8,6 +8,7 @@ const access = (embeddedMenu: string[] | null): NavAccess => ({
   canTakePayment: true,
   canViewFunds: true,
   canViewStudents: true,
+  canViewEmailLogs: true,
   canViewBillingPlan: true,
   embeddedMenu,
 });

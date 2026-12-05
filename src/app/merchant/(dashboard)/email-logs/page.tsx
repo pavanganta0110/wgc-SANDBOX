@@ -2,10 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
-import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { formatDateCDT } from "@/lib/formatDateTimeCDT";
 import { loadEmailLogsList } from "@/lib/emailLogs/loadEmailLogsList";
+import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import StateBadge from "@/components/merchant/StateBadge";
 import Pagination from "@/components/merchant/Pagination";
 import EmailLogResendButton from "@/components/merchant/EmailLogResendButton";
@@ -47,8 +47,8 @@ export default async function EmailLogsPage({
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewEmailLogs")) redirect("/merchant/dashboard");
-  const canResend = hasPermission(auth, "canResendEmails");
+  const { canView, canResend } = await resolveEmailLogAccess(auth);
+  if (!canView) redirect("/merchant/dashboard");
 
   const sp = await searchParams;
   const page = Math.max(1, parseInt(sp.page || "1", 10) || 1);

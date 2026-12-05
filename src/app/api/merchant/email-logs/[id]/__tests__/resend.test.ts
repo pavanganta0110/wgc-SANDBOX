@@ -12,7 +12,7 @@ const mockAuth = {
   authTime: null,
 };
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: vi.fn().mockResolvedValue(mockAuth) }));
-vi.mock("@/lib/auth/permissions", () => ({ requirePermission: vi.fn() }));
+vi.mock("@/lib/emailLogs/emailLogAccess", () => ({ resolveEmailLogAccess: vi.fn().mockResolvedValue({ canView: true, canResend: true }) }));
 
 const mockSendDonationReceipt = vi.fn().mockResolvedValue({ receiptNumber: "R-1", recipientEmail: "donor@example.com", version: 1 });
 vi.mock("@/lib/giving/generateReceipt", () => ({ sendDonationReceipt: (...a: unknown[]) => mockSendDonationReceipt(...a) }));

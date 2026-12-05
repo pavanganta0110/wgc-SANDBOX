@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
-import { requirePermission } from "@/lib/auth/permissions";
-import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
+import { isAuthError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
+import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import { sendDonationReceipt } from "@/lib/giving/generateReceipt";
 import { sendExternalDonationReceiptEmail } from "@/lib/donations/sendExternalDonationReceiptEmail";
 import { sendYearEndStatementEmail } from "@/lib/donors/generateStatement";
@@ -34,12 +34,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (isAuthError(err)) return toSafeErrorResponse(err.message, err.status);
     throw err;
   }
-  try {
-    requirePermission(auth, "canResendEmails");
-  } catch (err) {
-    if (err instanceof ForbiddenError) return toSafeErrorResponse(err.message, 403);
-    throw err;
-  }
+  const { canResend } = await resolveEmailLogAccess(auth);
+  if (!canResend) return toSafeErrorResponse("You don't have permission to resend this email.", 403);
 
   const { id } = await params;
   const log = await prisma.orgEmailLog.findFirst({ where: { id, churchId: auth.churchId } });
