@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ArrowUpDown, ShieldAlert } from "lucide-react";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { buildDisputeScope, resolveScopedUserId } from "@/lib/auth/scopes";
 import { resolveScopedTransferIds } from "@/lib/reports/insightsData";
 import { isAuthError } from "@/lib/auth/errors";
 import { getDisputePermissions } from "@/lib/finix/disputePermissions";
@@ -289,7 +289,7 @@ export default async function DisputesPage({
             </table>
           )}
         </div>
-        {sp.id && <DisputeDetailPanel disputeId={sp.id} churchId={churchId} />}
+        {sp.id && <DisputeDetailPanel disputeId={sp.id} churchId={churchId} scope={await buildDisputeScope(auth, viewScope)} />}
       </div>
     </div>
   );

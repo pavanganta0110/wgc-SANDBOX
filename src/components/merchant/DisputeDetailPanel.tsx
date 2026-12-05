@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { formatCents } from "@/lib/format";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
@@ -21,12 +22,15 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 export default async function DisputeDetailPanel({
   disputeId,
   churchId,
+  scope,
 }: {
   disputeId: string;
   churchId: string;
+  /** Which disputes the viewer may open (see buildDisputeScope). */
+  scope: Prisma.FinixDisputeWhereInput;
 }) {
   const { pw } = await getPaymentWording();
-  const detail = await loadDisputeDetail(disputeId, churchId);
+  const detail = await loadDisputeDetail(disputeId, churchId, scope);
 
   if (!detail) {
     return (

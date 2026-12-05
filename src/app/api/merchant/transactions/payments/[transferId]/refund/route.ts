@@ -5,6 +5,8 @@ import { checkRefundEligibility } from "@/lib/payments/refundEligibility";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
+import { ownViewScope } from "@/lib/auth/pageAccess";
+import { buildTransferRecordScope, resolveScopedUserId } from "@/lib/auth/scopes";
 import { requireFullOrganizationContext } from "@/lib/auth/viewScope";
 import { isAuthError } from "@/lib/auth/errors";
 import { logDashboardAction } from "@/lib/dashboardAudit";
@@ -41,9 +43,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ transfe
 
   const { transferId } = await params;
 
+  // Judged on the signed-in user's own access, not the view-as scope (which
+  // was already refused above): a refund permission never widens whose
+  // payments someone can reach.
+  const recordScope = await buildTransferRecordScope(auth.churchId, resolveScopedUserId(auth, ownViewScope(auth)));
+
   const [transfer, refunds, bankReturns] = await Promise.all([
     prisma.finixTransfer.findFirst({
-      where: { finixTransferId: transferId, churchId: auth.churchId },
+      where: { AND: [{ finixTransferId: transferId, churchId: auth.churchId }, recordScope] },
     }),
     prisma.finixRefundOrReversal.findMany({
       where: { finixOriginalTransferId: transferId, churchId: auth.churchId },

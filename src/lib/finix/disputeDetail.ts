@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -6,9 +7,9 @@ import { prisma } from "@/lib/prisma";
  * loadDepositDetail's pattern so the two never drift and every join happens
  * exactly once per request (no per-section N+1 queries).
  */
-export async function loadDisputeDetail(disputeId: string, churchId: string) {
+export async function loadDisputeDetail(disputeId: string, churchId: string, scope: Prisma.FinixDisputeWhereInput) {
   const dispute = await prisma.finixDispute.findFirst({
-    where: { finixDisputeId: disputeId, churchId },
+    where: { AND: [{ finixDisputeId: disputeId, churchId }, scope] },
     include: { evidence: { orderBy: { createdAt: "desc" } } },
   });
   if (!dispute) return null;

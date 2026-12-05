@@ -247,6 +247,33 @@ export async function buildRefundScope(
 }
 
 /**
+ * For opening (or acting on) one transfer by id, e.g. the payment side drawer:
+ * ownership rules only, without the donation-list exclusions above.
+ * `scopedUserId` null = any transfer in the organization.
+ */
+export async function buildTransferRecordScope(
+  churchId: string,
+  scopedUserId: string | null
+): Promise<Prisma.FinixTransferWhereInput> {
+  if (scopedUserId === null) return { churchId };
+  const transferIds = await getOwnPaymentTransferIds(churchId, scopedUserId);
+  if (transferIds.length === 0) return { churchId, id: "__no_match__" };
+  return { churchId, finixTransferId: { in: transferIds } };
+}
+
+/** Disputes carry no attribution either: bridged through the disputed transfer, like refunds. */
+export async function buildDisputeScope(
+  auth: MerchantAuthContext,
+  viewScope: ViewScope | ResolvedViewScope
+): Promise<Prisma.FinixDisputeWhereInput> {
+  const scopedUserId = resolveScopedUserId(auth, viewScope);
+  if (scopedUserId === null) return { churchId: auth.churchId };
+  const transferIds = await getOwnPaymentTransferIds(auth.churchId, scopedUserId);
+  if (transferIds.length === 0) return { churchId: auth.churchId, id: "__no_match__" };
+  return { churchId: auth.churchId, finixTransferId: { in: transferIds } };
+}
+
+/**
  * Checkpoint 4A donor scoping: Donor has no ownerUserId/attributedUserId
  * (per the approved spec — a donor can give through multiple team members'
  * links). A donor is visible in a user-specific scope only if they have at

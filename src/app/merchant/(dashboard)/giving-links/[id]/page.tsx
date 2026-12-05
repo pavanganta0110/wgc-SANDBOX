@@ -1,11 +1,12 @@
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { buildGivingLinkListScope } from "@/lib/auth/scopes";
+import { buildGivingLinkListScope, buildTransferRecordScope, resolveGivingLinkListUserId } from "@/lib/auth/scopes";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import { resolveGivingLinkStatus } from "@/lib/givingLinks/status";
@@ -103,7 +104,13 @@ export default async function GivingLinkDetailPage({
       {tab === "overview" && <GivingLinkOverviewTab link={link} />}
 
       {tab === "attempts" && (
-        <LinkAttemptsSection churchId={churchId} link={link} netCollectedCents={netCollectedCents} searchParams={sp} />
+        <LinkAttemptsSection
+          churchId={churchId}
+          link={link}
+          netCollectedCents={netCollectedCents}
+          searchParams={sp}
+          drawerScope={await buildTransferRecordScope(churchId, resolveGivingLinkListUserId(auth, viewScope))}
+        />
       )}
 
       {tab === "sharing" && <GivingLinkSharingHistoryTable givingLinkId={id} churchId={churchId} />}
@@ -118,11 +125,13 @@ async function LinkAttemptsSection({
   link,
   netCollectedCents,
   searchParams,
+  drawerScope,
 }: {
   churchId: string;
   link: NonNullable<Awaited<ReturnType<typeof prisma.givingLink.findFirst>>>;
   netCollectedCents: number;
   searchParams: Record<string, string | undefined>;
+  drawerScope: Prisma.FinixTransferWhereInput;
 }) {
   const { pw } = await getPaymentWording();
   const attempts = await loadGivingLinkAttempts(churchId, { givingLinkId: link.id, take: 500 });
@@ -147,7 +156,7 @@ async function LinkAttemptsSection({
         </div>
       </div>
 
-      <DonationAttemptsTable churchId={churchId} searchParams={searchParams} givingLinkId={link.id} />
+      <DonationAttemptsTable churchId={churchId} searchParams={searchParams} givingLinkId={link.id} drawerScope={drawerScope} />
     </div>
   );
 }

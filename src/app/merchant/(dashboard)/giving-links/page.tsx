@@ -7,7 +7,7 @@ import GivingLinksTable from "@/components/merchant/GivingLinksTable";
 import DonationAttemptsTable from "@/components/merchant/DonationAttemptsTable";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { buildGivingLinkListScope, resolveGivingLinkListUserId } from "@/lib/auth/scopes";
+import { buildGivingLinkListScope, buildTransferRecordScope, resolveGivingLinkListUserId } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 
@@ -70,7 +70,12 @@ export default async function GivingLinksPage({
           currentUserId={auth.userId}
         />
       ) : (
-        <DonationAttemptsTable churchId={churchId} searchParams={sp} attributedUserId={listUserId ?? undefined} />
+        <DonationAttemptsTable
+          churchId={churchId}
+          searchParams={sp}
+          attributedUserId={listUserId ?? undefined}
+          drawerScope={await buildTransferRecordScope(churchId, listUserId)}
+        />
       )}
     </div>
   );

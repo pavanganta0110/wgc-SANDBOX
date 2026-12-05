@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import ClickableTableRow from "@/components/merchant/ClickableTableRow";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
@@ -27,6 +28,7 @@ export default async function DonationAttemptsTable({
   searchParams,
   givingLinkId,
   attributedUserId,
+  drawerScope,
   exportHrefBase = "/api/merchant/giving-links/attempts/export",
 }: {
   churchId: string;
@@ -34,6 +36,8 @@ export default async function DonationAttemptsTable({
   givingLinkId?: string;
   /** Limit to attempts attributed to this team member (fundraisers). */
   attributedUserId?: string;
+  /** Which transfers the viewer may open in the side drawer (any `?id=`, not only listed rows). */
+  drawerScope: Prisma.FinixTransferWhereInput;
   exportHrefBase?: string;
 }) {
   const { pw } = await getPaymentWording();
@@ -148,7 +152,7 @@ export default async function DonationAttemptsTable({
           )}
         </div>
 
-        {id && <PaymentDetailPanel transferId={id} churchId={churchId} />}
+        {id && <PaymentDetailPanel transferId={id} churchId={churchId} scope={drawerScope} />}
       </div>
     </>
   );

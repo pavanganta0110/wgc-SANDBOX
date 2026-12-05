@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { platformFeeCents } from "@/lib/payments/platformFee";
 import { formatCents } from "@/lib/format";
@@ -30,14 +31,17 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 export default async function PaymentDetailPanel({
   transferId,
   churchId,
+  scope,
 }: {
   transferId: string;
   churchId: string;
+  /** Which transfers the viewer may open (see buildTransferRecordScope). */
+  scope: Prisma.FinixTransferWhereInput;
 }) {
   const { pw } = await getPaymentWording();
-  let transfer = await prisma.finixTransfer.findFirst({
-    where: { finixTransferId: transferId, churchId },
-  });
+  // AND, not a merged object: a user scope also filters on finixTransferId.
+  const where: Prisma.FinixTransferWhereInput = { AND: [{ finixTransferId: transferId, churchId }, scope] };
+  let transfer = await prisma.finixTransfer.findFirst({ where });
 
   // Self-healing fallback — opening a payment's own detail view is a strong
   // signal a merchant cares about its current status right now, so a
@@ -48,7 +52,7 @@ export default async function PaymentDetailPanel({
       const { reconcilePendingTransfer } = await import("@/lib/finix/sync/paymentReconciliation");
       const result = await reconcilePendingTransfer(transferId);
       if (result.changed) {
-        transfer = await prisma.finixTransfer.findFirst({ where: { finixTransferId: transferId, churchId } });
+        transfer = await prisma.finixTransfer.findFirst({ where });
       }
     } catch (err) {
       console.error("Payment detail reconciliation failed:", err);

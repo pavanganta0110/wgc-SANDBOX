@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { buildFinixTransferScope, buildPaymentScope } from "@/lib/auth/scopes";
+import { buildFinixTransferScope, buildPaymentScope, buildTransferRecordScope, resolveScopedUserId } from "@/lib/auth/scopes";
 import PaymentsFilterBar from "@/components/merchant/PaymentsFilterBar";
 import PaymentsHeaderActions from "@/components/merchant/PaymentsHeaderActions";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
@@ -423,7 +423,13 @@ export default async function PaymentsListPage({
           </table>
         )}
       </div>
-      {id && <PaymentDetailPanel transferId={id} churchId={churchId} />}
+      {id && (
+          <PaymentDetailPanel
+            transferId={id}
+            churchId={churchId}
+            scope={await buildTransferRecordScope(churchId, resolveScopedUserId(auth, viewScope))}
+          />
+        )}
       </div>
     </div>
   );
