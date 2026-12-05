@@ -486,10 +486,10 @@ export const ROLE_PERMISSIONS: Record<NormalizedOrgRole, PermissionMatrix> = {
     // No pledge campaign creation/management, no editing/canceling an
     // existing pledge, no export by default — override-able. Same for
     // fundraising campaigns: no create/edit/archive/roster-management.
-    // canViewEmailLogs/canResendEmails: false by default, override-able —
-    // no existing "owns donor communications" precedent for this role
-    // (unlike invoices, which fundraisers create themselves, these emails
-    // are system-triggered).
+    // Email Logs: view and resend, limited to emails about their own records
+    // (see buildEmailLogScope) — override-able.
+    canViewEmailLogs: true,
+    canResendEmails: true,
     // No refunds, no voiding, no offline-payment recording, no invoice
     // settings, no export by default — override-able per the approved spec.
   },

@@ -37,11 +37,19 @@ export interface EmailLogsListFilters {
  * The summary (totalSent / uniqueDonorsReached) is what answers "how many
  * donors has this actually gone to" for the current filter range.
  */
-export async function loadEmailLogsList(churchId: string, filters: EmailLogsListFilters, page = 1) {
+export async function loadEmailLogsList(
+  churchId: string,
+  filters: EmailLogsListFilters,
+  /** From buildEmailLogScope(): null for the whole organization. */
+  scope: Prisma.OrgEmailLogWhereInput | null,
+  page = 1
+) {
   const { category, status, search, from, to } = filters;
 
   const where: Prisma.OrgEmailLogWhereInput = {
     churchId,
+    // AND, not a merged object: the search below also uses OR.
+    ...(scope ? { AND: [scope] } : {}),
     ...(category ? { category } : {}),
     ...(status ? { status } : {}),
     ...(search

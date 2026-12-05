@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 let session: Record<string, unknown>;
-vi.mock("@/lib/emailLogs/emailLogAccess", () => ({ resolveEmailLogAccess: vi.fn().mockResolvedValue({ canView: true, canResend: true }) }));
+vi.mock("@/lib/emailLogs/emailLogAccess", () => ({
+  resolveEmailLogAccess: vi.fn().mockResolvedValue({ canView: true, canResend: true, ownerUserId: null }),
+  buildEmailLogScope: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: async () => session }));
 vi.mock("@/lib/dashboardAudit", () => ({ logDashboardAction: vi.fn().mockResolvedValue(undefined) }));
 

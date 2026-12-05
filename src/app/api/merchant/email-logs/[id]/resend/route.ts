@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
-import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
+import { buildEmailLogScope, resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import { sendDonationReceipt } from "@/lib/giving/generateReceipt";
 import { sendExternalDonationReceiptEmail } from "@/lib/donations/sendExternalDonationReceiptEmail";
 import { sendYearEndStatementEmail } from "@/lib/donors/generateStatement";
@@ -34,11 +34,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (isAuthError(err)) return toSafeErrorResponse(err.message, err.status);
     throw err;
   }
-  const { canResend } = await resolveEmailLogAccess(auth);
+  const { canResend, ownerUserId } = await resolveEmailLogAccess(auth);
   if (!canResend) return toSafeErrorResponse("You don't have permission to resend this email.", 403);
 
   const { id } = await params;
-  const log = await prisma.orgEmailLog.findFirst({ where: { id, churchId: auth.churchId } });
+  const scope = await buildEmailLogScope(auth.churchId, ownerUserId);
+  const log = await prisma.orgEmailLog.findFirst({ where: { id, churchId: auth.churchId, ...(scope ? { AND: [scope] } : {}) } });
   if (!log) return toSafeErrorResponse("Email not found", 404);
   if (!log.relatedEntityType || !log.relatedEntityId) {
     return toSafeErrorResponse("This email cannot be resent (no related record).", 400);

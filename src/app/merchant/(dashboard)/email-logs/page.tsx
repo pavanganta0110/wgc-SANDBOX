@@ -5,7 +5,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { formatDateCDT } from "@/lib/formatDateTimeCDT";
 import { loadEmailLogsList } from "@/lib/emailLogs/loadEmailLogsList";
-import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
+import { buildEmailLogScope, resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import StateBadge from "@/components/merchant/StateBadge";
 import Pagination from "@/components/merchant/Pagination";
 import EmailLogResendButton from "@/components/merchant/EmailLogResendButton";
@@ -47,7 +47,7 @@ export default async function EmailLogsPage({
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  const { canView, canResend } = await resolveEmailLogAccess(auth);
+  const { canView, canResend, ownerUserId } = await resolveEmailLogAccess(auth);
   if (!canView) redirect("/merchant/dashboard");
 
   const sp = await searchParams;
@@ -55,6 +55,7 @@ export default async function EmailLogsPage({
   const { logs, total, pageCount, pageSize, summary } = await loadEmailLogsList(
     auth.churchId,
     { category: sp.category, status: sp.status, search: sp.search, from: sp.from, to: sp.to },
+    await buildEmailLogScope(auth.churchId, ownerUserId),
     page
   );
 
@@ -63,7 +64,11 @@ export default async function EmailLogsPage({
       <div className="sm:flex sm:items-center sm:justify-between mb-6">
         <div>
           <h2 className="text-lg font-medium">Email Logs</h2>
-          <p className="mt-1 text-sm text-gray-500">{pw("Every email sent to your donors and contacts — receipts, statements, invoices, and more.")}</p>
+          <p className="mt-1 text-sm text-gray-500">
+            {ownerUserId
+              ? pw("Emails about gifts and records tied to this team member: receipts, setup links, invoices, and more.")
+              : pw("Every email sent to your donors and contacts — receipts, statements, invoices, and more.")}
+          </p>
         </div>
       </div>
 

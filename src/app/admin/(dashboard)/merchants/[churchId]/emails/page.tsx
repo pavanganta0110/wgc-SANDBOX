@@ -46,7 +46,7 @@ export default async function MerchantEmailsPage({
   // above (which go to this org's own dashboard users). Same churchId-
   // scoped loader the merchant-facing Email Logs page uses, reused as-is
   // since it takes no session/auth dependency.
-  const { logs: donorEmailLogs, total: donorEmailTotal, summary: donorEmailSummary } = await loadEmailLogsList(churchId, {}, 1);
+  const { logs: donorEmailLogs, total: donorEmailTotal, summary: donorEmailSummary } = await loadEmailLogsList(churchId, {}, null, 1);
 
   return (
     <div className="space-y-8">

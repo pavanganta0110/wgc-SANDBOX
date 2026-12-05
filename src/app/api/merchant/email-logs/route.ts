@@ -3,7 +3,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { loadEmailLogsList } from "@/lib/emailLogs/loadEmailLogsList";
-import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
+import { buildEmailLogScope, resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 
 export async function GET(req: Request) {
   let auth;
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     if (isAuthError(err)) return toSafeErrorResponse(err.message, err.status);
     throw err;
   }
-  const { canView } = await resolveEmailLogAccess(auth);
+  const { canView, ownerUserId } = await resolveEmailLogAccess(auth);
   if (!canView) return toSafeErrorResponse("You don't have access to email logs.", 403);
 
   const { searchParams } = new URL(req.url);
@@ -28,6 +28,7 @@ export async function GET(req: Request) {
       from: searchParams.get("from") || undefined,
       to: searchParams.get("to") || undefined,
     },
+    await buildEmailLogScope(auth.churchId, ownerUserId),
     page
   );
 

@@ -2,6 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
   user: { findFirst: vi.fn() },
+  payment: { findMany: vi.fn() },
+  externalDonation: { findMany: vi.fn() },
+  subscriptionSetupLink: { findMany: vi.fn() },
+  invoice: { findMany: vi.fn() },
+  invoicePayment: { findMany: vi.fn() },
+  merchandiseOrder: { findMany: vi.fn() },
+  finixRefundOrReversal: { findMany: vi.fn() },
+  finixSubscription: { findMany: vi.fn() },
   orgEmailLog: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -41,8 +49,8 @@ function user(role: string, permissionsJson: Record<string, boolean> | null = nu
 }
 const GRANTED = { canViewEmailLogs: true, canResendEmails: true };
 
-function ownView() {
-  scope.resolveViewScope.mockResolvedValue({ effective: { kind: "organization" }, isViewingAsOther: false });
+function ownView(kind: "organization" | "currentUser" = "organization") {
+  scope.resolveViewScope.mockResolvedValue({ effective: { kind }, isViewingAsOther: false });
 }
 function viewingAs(role: string, permissionsJson: Record<string, boolean> | null = null) {
   scope.resolveViewScope.mockResolvedValue({ effective: { kind: "user", userId: "u2" }, isViewingAsOther: true });
@@ -67,8 +75,23 @@ beforeEach(() => {
     relatedEntityType: "Payment",
     relatedEntityId: "someone-elses-payment",
   });
+  for (const m of ["payment", "externalDonation", "subscriptionSetupLink", "invoice", "invoicePayment", "merchandiseOrder", "finixRefundOrReversal", "finixSubscription"] as const) {
+    prismaMock[m].findMany.mockResolvedValue([]);
+  }
   ownView();
 });
+
+/** One record of each kind belonging to the scoped person. */
+function ownRecords() {
+  prismaMock.payment.findMany.mockResolvedValue([{ id: "pay-own", finixTransferId: "t-own" }]);
+  prismaMock.externalDonation.findMany.mockResolvedValue([{ id: "ext-own" }]);
+  prismaMock.subscriptionSetupLink.findMany.mockResolvedValue([{ id: "link-own" }]);
+  prismaMock.invoice.findMany.mockResolvedValue([{ id: "inv-own" }]);
+  prismaMock.invoicePayment.findMany.mockResolvedValue([{ id: "invpay-own" }]);
+  prismaMock.merchandiseOrder.findMany.mockResolvedValue([{ id: "order-own" }]);
+  prismaMock.finixRefundOrReversal.findMany.mockResolvedValue([{ finixReversalId: "RV-own" }]);
+}
+const listWhere = () => JSON.stringify(prismaMock.orgEmailLog.findMany.mock.calls[0][0].where);
 
 async function expectLockedOut() {
   expect((await list()).status).toBe(403);
@@ -80,40 +103,126 @@ async function expectLockedOut() {
   expect(senders.sendDonationReceipt).not.toHaveBeenCalled();
 }
 
-describe("email logs: a fundraiser's own login", () => {
-  it("cannot list, open the page, or resend", async () => {
+describe.each([
+  ["a fundraiser's own login", () => session.requireMerchantSession.mockResolvedValue(user("fundraiser")), "u1"],
+  [
+    "an owner viewing as a fundraiser",
+    () => {
+      session.requireMerchantSession.mockResolvedValue(user("owner", GRANTED));
+      viewingAs("fundraiser");
+    },
+    "u2",
+  ],
+] as const)("email logs: %s", (_who, arrange, ownerId) => {
+  beforeEach(() => {
+    arrange();
+    ownRecords();
+  });
+
+  it("lists only emails about their own records, including on the page and in the totals", async () => {
+    expect((await list()).status).toBe(200);
+    await page();
+    const calls = [...prismaMock.orgEmailLog.findMany.mock.calls, ...prismaMock.orgEmailLog.count.mock.calls];
+    expect(calls).toHaveLength(8);
+    for (const [args] of calls) {
+      const where = JSON.stringify(args.where);
+      expect(where).toContain('"churchId":"c1"');
+      expect(where).toContain('{"category":"DONATION_RECEIPT","relatedEntityType":"Payment","relatedEntityId":{"in":["pay-own"]}}');
+    }
+    const where = listWhere();
+    for (const id of ["ext-own", "link-own", "inv-own", "invpay-own", "order-own", "RV-own"]) expect(where).toContain(id);
+    expect(where).not.toContain("ANNUAL_STATEMENT");
+    expect(where).not.toContain("Settlement");
+    expect(prismaMock.payment.findMany.mock.calls[0][0].where).toEqual({ churchId: "c1", attributedUserId: ownerId });
+    for (const m of ["externalDonation", "subscriptionSetupLink", "invoice"] as const) {
+      expect(prismaMock[m].findMany.mock.calls[0][0].where).toEqual({ churchId: "c1", createdByUserId: ownerId });
+    }
+  });
+
+  it("a search or filter cannot widen the list", async () => {
+    await GET(new Request("http://x/api/merchant/email-logs?search=a&category=ANNUAL_STATEMENT"));
+    expect(listWhere()).toContain("pay-own");
+    expect(listWhere()).toContain("recipientEmail");
+  });
+
+  it("shows nothing when they have no records", async () => {
+    for (const m of ["payment", "externalDonation", "subscriptionSetupLink", "invoice", "invoicePayment", "merchandiseOrder", "finixRefundOrReversal"] as const) {
+      prismaMock[m].findMany.mockResolvedValue([]);
+    }
+    await list();
+    expect(listWhere()).toContain('"id":"__no_match__"');
+  });
+
+  it("resends only an email inside that list", async () => {
+    prismaMock.orgEmailLog.findFirst.mockResolvedValue(null);
+    expect((await resend()).status).toBe(404);
+    expect(JSON.stringify(prismaMock.orgEmailLog.findFirst.mock.calls[0][0].where)).toContain('"in":["pay-own"]');
+    expect(senders.sendDonationReceipt).not.toHaveBeenCalled();
+
+    prismaMock.orgEmailLog.findFirst.mockResolvedValue({ id: "log-1", churchId: "c1", category: "DONATION_RECEIPT", relatedEntityType: "Payment", relatedEntityId: "pay-own" });
+    expect((await resend()).status).toBe(200);
+    expect(senders.sendDonationReceipt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("email logs: recurring confirmations", () => {
+  it("shows them only for donors whose recurring gifts are all theirs", async () => {
     session.requireMerchantSession.mockResolvedValue(user("fundraiser"));
+    prismaMock.finixSubscription.findMany.mockResolvedValueOnce([{ donorId: "d-only-mine" }, { donorId: "d-shared" }]).mockResolvedValueOnce([{ donorId: "d-shared" }]);
+    await list();
+    expect(listWhere()).toContain('{"category":"RECURRING_CONFIRMATION","donorId":{"in":["d-only-mine"]}}');
+  });
+});
+
+describe("email logs: access can still be switched off", () => {
+  it("a fundraiser whose email log permission was removed cannot list, open or resend", async () => {
+    session.requireMerchantSession.mockResolvedValue(user("fundraiser", { canViewEmailLogs: false }));
     await expectLockedOut();
   });
 
-  it("still cannot with permission overrides, because the log cannot be narrowed to their own emails", async () => {
-    session.requireMerchantSession.mockResolvedValue(user("fundraiser", { ...GRANTED, canViewAllTransactions: true }));
+  it("an owner viewing as that fundraiser cannot either", async () => {
+    session.requireMerchantSession.mockResolvedValue(user("owner"));
+    viewingAs("fundraiser", { canViewEmailLogs: false });
     await expectLockedOut();
   });
 
-  it("neither can a viewer who was granted email logs but not the whole organization", async () => {
-    session.requireMerchantSession.mockResolvedValue(user("viewer", GRANTED));
+  it("a fundraiser can be allowed to view without resending", async () => {
+    session.requireMerchantSession.mockResolvedValue(user("fundraiser", { canResendEmails: false }));
+    expect((await list()).status).toBe(200);
+    expect((await resend()).status).toBe(403);
+  });
+
+  it("a viewer has no access by default", async () => {
+    session.requireMerchantSession.mockResolvedValue(user("viewer"));
     await expectLockedOut();
   });
 
-  it("neither can an admin restricted to their own transactions", async () => {
+  it.each([
+    ["a viewer granted email logs", user("viewer", GRANTED)],
+    ["an admin restricted to their own transactions", user("admin", { canViewAllTransactions: false })],
+  ])("%s sees only their own records", async (_name, who) => {
+    session.requireMerchantSession.mockResolvedValue(who);
+    ownView("currentUser");
+    ownRecords();
+    expect((await list()).status).toBe(200);
+    expect(listWhere()).toContain('"in":["pay-own"]');
+    expect(prismaMock.payment.findMany.mock.calls[0][0].where).toEqual({ churchId: "c1", attributedUserId: "u1" });
+  });
+
+  it("someone limited to their own records cannot widen that by viewing as a teammate", async () => {
     session.requireMerchantSession.mockResolvedValue(user("admin", { canViewAllTransactions: false }));
+    viewingAs("owner");
     await expectLockedOut();
   });
 });
 
-describe("email logs: viewing the dashboard as a fundraiser", () => {
-  it.each(["owner", "admin"])("an %s sees nothing and cannot resend", async (role) => {
-    session.requireMerchantSession.mockResolvedValue(user(role, GRANTED));
-    viewingAs("fundraiser");
-    await expectLockedOut();
-    expect(prismaMock.user.findFirst.mock.calls[0][0].where).toEqual({ id: "u2", churchId: "c1" });
-  });
-
-  it("an owner viewing as an admin can read but not resend, like that admin", async () => {
+describe("email logs: viewing the dashboard as a teammate", () => {
+  it("an owner viewing as an admin reads that admin's records and cannot resend, like that admin", async () => {
     session.requireMerchantSession.mockResolvedValue(user("owner"));
     viewingAs("admin");
+    ownRecords();
     expect((await list()).status).toBe(200);
+    expect(prismaMock.payment.findMany.mock.calls[0][0].where).toEqual({ churchId: "c1", attributedUserId: "u2" });
     expect((await resend()).status).toBe(403);
     expect(senders.sendDonationReceipt).not.toHaveBeenCalled();
   });
@@ -129,14 +238,15 @@ describe("email logs: people who see the whole organization", () => {
   it("an owner lists and resends, scoped to their organization", async () => {
     session.requireMerchantSession.mockResolvedValue(user("owner"));
     expect((await list()).status).toBe(200);
-    expect(prismaMock.orgEmailLog.findMany.mock.calls[0][0].where.churchId).toBe("c1");
+    expect(prismaMock.orgEmailLog.findMany.mock.calls[0][0].where).toEqual({ churchId: "c1" });
     expect((await resend()).status).toBe(200);
     expect(prismaMock.orgEmailLog.findFirst.mock.calls[0][0].where).toEqual({ id: "log-1", churchId: "c1" });
+    expect(prismaMock.payment.findMany).not.toHaveBeenCalled();
   });
 
   it("an admin reads by default and resends only when granted", async () => {
-    expect(await resolveEmailLogAccess(user("admin"))).toEqual({ canView: true, canResend: false });
-    expect(await resolveEmailLogAccess(user("admin", GRANTED))).toEqual({ canView: true, canResend: true });
+    expect(await resolveEmailLogAccess(user("admin"))).toEqual({ canView: true, canResend: false, ownerUserId: null });
+    expect(await resolveEmailLogAccess(user("admin", GRANTED))).toEqual({ canView: true, canResend: true, ownerUserId: null });
   });
 });
 
