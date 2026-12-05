@@ -8,6 +8,8 @@ import { withJobRunTracking } from "@/lib/monitoring/jobRunTracking";
  * scheduledFor time has passed. Same CRON_SECRET bearer-auth pattern as
  * /api/cron/reconcile.
  */
+export const maxDuration = 300;
+
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
   if (process.env.NODE_ENV === "production") {

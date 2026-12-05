@@ -30,6 +30,8 @@ const DUE_WHERE = () => ({
   ],
 });
 
+export const maxDuration = 300;
+
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
   if (process.env.NODE_ENV === "production") {
@@ -46,36 +48,51 @@ export async function GET(req: Request) {
   }
 
   const result = await withJobRunTracking({ jobName: "webhook-retry", jobType: "webhook" }, async () => {
-    const due = await prisma.webhookDelivery.findMany({
-      where: DUE_WHERE(),
-      select: { id: true },
-      take: 200,
-    });
-
+    const startedAt = Date.now();
+    let processed = 0;
     let succeeded = 0;
     let stillFailing = 0;
-    for (const row of due) {
-      const before = await prisma.webhookDelivery.findUnique({ where: { id: row.id }, select: { status: true } });
-      await attemptWebhookDelivery(row.id);
-      const after = await prisma.webhookDelivery.findUnique({ where: { id: row.id }, select: { status: true } });
-      if (before?.status !== "SUCCEEDED" && after?.status === "SUCCEEDED") succeeded++;
-      else if (after?.status !== "SUCCEEDED") stillFailing++;
+
+    /** Pages through what is due until nothing is left or the time is used; each delivery is tried once per run. */
+    async function drain(find: (tried: string[]) => Promise<{ id: string }[]>, attempt: (id: string) => Promise<void>, until: number) {
+      const tried: string[] = [];
+      while (Date.now() < until) {
+        const rows = await find(tried);
+        if (rows.length === 0) return;
+        for (const row of rows) {
+          if (Date.now() >= until) return;
+          tried.push(row.id);
+          processed++;
+          await attempt(row.id);
+        }
+      }
     }
 
-    // Partner webhook deliveries wait on the same backoff schedule.
-    const duePartner = await prisma.partnerWebhookDelivery.findMany({
-      where: DUE_WHERE(),
-      select: { id: true },
-      take: 200,
-    });
-    for (const row of duePartner) {
-      await attemptPartnerWebhookDelivery(row.id);
-      const after = await prisma.partnerWebhookDelivery.findUnique({ where: { id: row.id }, select: { status: true } });
-      if (after?.status === "SUCCEEDED") succeeded++;
-      else stillFailing++;
-    }
+    await drain(
+      (tried) => prisma.webhookDelivery.findMany({ where: { ...DUE_WHERE(), id: { notIn: tried } }, select: { id: true }, take: 200 }),
+      async (id) => {
+        const before = await prisma.webhookDelivery.findUnique({ where: { id }, select: { status: true } });
+        await attemptWebhookDelivery(id);
+        const after = await prisma.webhookDelivery.findUnique({ where: { id }, select: { status: true } });
+        if (before?.status !== "SUCCEEDED" && after?.status === "SUCCEEDED") succeeded++;
+        else if (after?.status !== "SUCCEEDED") stillFailing++;
+      },
+      startedAt + 160_000
+    );
 
-    return { processedCount: due.length + duePartner.length, successCount: succeeded, failedCount: stillFailing };
+    // Partner webhook deliveries wait on the same backoff schedule; they have the rest of the time.
+    await drain(
+      (tried) => prisma.partnerWebhookDelivery.findMany({ where: { ...DUE_WHERE(), id: { notIn: tried } }, select: { id: true }, take: 200 }),
+      async (id) => {
+        await attemptPartnerWebhookDelivery(id);
+        const after = await prisma.partnerWebhookDelivery.findUnique({ where: { id }, select: { status: true } });
+        if (after?.status === "SUCCEEDED") succeeded++;
+        else stillFailing++;
+      },
+      startedAt + 270_000
+    );
+
+    return { processedCount: processed, successCount: succeeded, failedCount: stillFailing };
   });
 
   return NextResponse.json({ success: true, attempted: result.processedCount, succeeded: result.successCount, stillFailing: result.failedCount });

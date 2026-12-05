@@ -1,3 +1,4 @@
+import { runAfterResponse } from "@/lib/runAfterResponse";
 import { syncEventRegistrationWithPayment } from "@/lib/eventRegistration/paymentOutcome";
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
@@ -446,18 +447,22 @@ export async function syncFinixDataFromWebhookEvent(
           priorPayment.status !== "SUCCEEDED" &&
           (data.state || "").toUpperCase() === "SUCCEEDED"
         ) {
-          try {
-            const { sendDonationReceipt } = await import("@/lib/giving/generateReceipt");
-            await sendDonationReceipt(priorPayment.id, churchId);
-          } catch (err) {
-            console.error("Failed to send async donation receipt:", err);
-          }
-          try {
-            const { notifyMerchantOfNewDonation } = await import("@/lib/giving/generateReceipt");
-            await notifyMerchantOfNewDonation(priorPayment.id, churchId);
-          } catch (err) {
-            console.error("Failed to notify merchant of new donation (async):", err);
-          }
+          // The emails go after the response: waiting on the email provider
+          // (including its rate limit) must not hold up the webhook.
+          runAfterResponse(async () => {
+            try {
+              const { sendDonationReceipt } = await import("@/lib/giving/generateReceipt");
+              await sendDonationReceipt(priorPayment.id, churchId);
+            } catch (err) {
+              console.error("Failed to send async donation receipt:", err);
+            }
+            try {
+              const { notifyMerchantOfNewDonation } = await import("@/lib/giving/generateReceipt");
+              await notifyMerchantOfNewDonation(priorPayment.id, churchId);
+            } catch (err) {
+              console.error("Failed to notify merchant of new donation (async):", err);
+            }
+          });
           try {
             await syncPaymentToQuickBooks(priorPayment.id);
           } catch (err) {
@@ -649,13 +654,19 @@ export async function syncFinixDataFromWebhookEvent(
                 // notification. Both are idempotent-safe to add here (this
                 // payment didn't exist before this exact webhook call, so
                 // there's no way this fires twice for it).
-                try {
+                runAfterResponse(async () => {
                   const { sendDonationReceipt, notifyMerchantOfNewDonation } = await import("@/lib/giving/generateReceipt");
-                  await sendDonationReceipt(newRecurringPayment.id, churchId);
-                  await notifyMerchantOfNewDonation(newRecurringPayment.id, churchId);
-                } catch (err) {
-                  console.error("Failed to send receipt/notify merchant for recurring charge:", err);
-                }
+                  try {
+                    await sendDonationReceipt(newRecurringPayment.id, churchId);
+                  } catch (err) {
+                    console.error("Failed to send receipt for recurring charge:", err);
+                  }
+                  try {
+                    await notifyMerchantOfNewDonation(newRecurringPayment.id, churchId);
+                  } catch (err) {
+                    console.error("Failed to notify merchant for recurring charge:", err);
+                  }
+                });
                 try {
                   await emitEvent({ type: "donation.created", churchId, data: await withLedgerRow(churchId, newRecurringPayment.id, { paymentId: newRecurringPayment.id, donorId: newRecurringPayment.donorId, recurring: true }) });
                 } catch (err) {

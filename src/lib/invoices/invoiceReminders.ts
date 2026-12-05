@@ -65,17 +65,28 @@ export async function scheduleInvoiceReminders(invoiceId: string, churchId: stri
  * reminder goes out — an accepted tradeoff of the single-active-token
  * design, not a bug.
  */
-export async function sendDueInvoiceReminders(now: Date = new Date()) {
-  const due = await prisma.invoiceReminder.findMany({
-    where: { status: "SCHEDULED", scheduledFor: { lte: now } },
-    take: 200,
-  });
-
+export async function sendDueInvoiceReminders(now: Date = new Date(), budgetMs = 270_000) {
+  const deadline = Date.now() + budgetMs;
+  const tried: string[] = [];
   let sent = 0;
   let skipped = 0;
   let failed = 0;
 
-  for (const reminder of due) {
+  // Page by page until nothing due is left or the time is used; each reminder is tried once per run.
+  let due: Awaited<ReturnType<typeof prisma.invoiceReminder.findMany>> = [];
+  for (;;) {
+    if (due.length === 0) {
+      if (Date.now() >= deadline) break;
+      due = await prisma.invoiceReminder.findMany({
+        where: { status: "SCHEDULED", scheduledFor: { lte: now }, id: { notIn: tried } },
+        orderBy: { scheduledFor: "asc" },
+        take: 200,
+      });
+      if (due.length === 0) break;
+    }
+    if (Date.now() >= deadline) break;
+    const reminder = due.shift()!;
+    tried.push(reminder.id);
     const invoice = await prisma.invoice.findUnique({ where: { id: reminder.invoiceId } });
     if (!invoice || !canAcceptPayment(invoice.status as InvoiceStatus) || invoice.balanceCents <= 0) {
       await prisma.invoiceReminder.update({ where: { id: reminder.id }, data: { status: "SKIPPED" } });
@@ -107,7 +118,7 @@ export async function sendDueInvoiceReminders(now: Date = new Date()) {
     }
   }
 
-  return { processed: due.length, sent, skipped, failed };
+  return { processed: tried.length, sent, skipped, failed };
 }
 
 /**

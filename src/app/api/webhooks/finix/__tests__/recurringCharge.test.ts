@@ -92,7 +92,8 @@ describe("recurring charge webhooks", () => {
       createdAt: new Date("2026-11-30T21:45:33.350Z"),
     });
     expect(mockPrisma.finixTransfer.upsert.mock.calls[0][0].create.finixSubscriptionId).toBe(SUB);
-    expect(receipts.sendDonationReceipt).toHaveBeenCalledTimes(1);
+    // Receipts go out after the webhook has answered.
+    await vi.waitFor(() => expect(receipts.sendDonationReceipt).toHaveBeenCalledTimes(1));
     expect(mockPrisma.givingLink.updateMany).toHaveBeenCalledTimes(1);
   });
 
@@ -115,7 +116,8 @@ describe("recurring charge webhooks", () => {
     priorTransferState = "SUCCEEDED";
     await sync(transfer());
     expect(payments).toHaveLength(1);
-    expect(receipts.sendDonationReceipt).toHaveBeenCalledTimes(1);
+    // Receipts go out after the webhook has answered.
+    await vi.waitFor(() => expect(receipts.sendDonationReceipt).toHaveBeenCalledTimes(1));
   });
 
   it("applies SUCCEEDED when a concurrent PENDING event created the Payment first", async () => {
@@ -126,7 +128,8 @@ describe("recurring charge webhooks", () => {
     await sync(transfer());
     expect(payments).toHaveLength(1);
     expect(payments[0].status).toBe("SUCCEEDED");
-    expect(receipts.sendDonationReceipt).toHaveBeenCalledTimes(1);
+    // Receipts go out after the webhook has answered.
+    await vi.waitFor(() => expect(receipts.sendDonationReceipt).toHaveBeenCalledTimes(1));
   });
 
   it("never moves a succeeded Payment back to PENDING", async () => {

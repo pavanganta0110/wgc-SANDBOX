@@ -8,7 +8,7 @@ import { runDueSeries } from "@/lib/giving/campaignSeries";
  * Giving Campaign that is due, and finishes any earlier run that didn't fit
  * in one invocation. Same CRON_SECRET bearer-auth pattern as the other crons.
  */
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   }
 
   const result = await withJobRunTracking({ jobName: "scheduled-campaigns", jobType: "email" }, async () => {
-    const r = await runDueSeries();
+    const r = await runDueSeries(new Date(), 270_000);
     return { processedCount: r.campaignsCreated + r.resumed, successCount: r.emailsSent, failedCount: r.emailsFailed, metadata: { seriesDue: r.seriesDue, skippedEmptyAudience: r.skippedEmptyAudience } };
   });
   return NextResponse.json({ success: true, ...result });

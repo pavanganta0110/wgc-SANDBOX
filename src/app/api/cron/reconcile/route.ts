@@ -28,6 +28,11 @@ import { withJobRunTracking } from "@/lib/monitoring/jobRunTracking";
  *    upsert, already used by the manual admin "sync everything" button)
  *    run per active merchant here is what actually discovers those.
  */
+export const maxDuration = 300;
+/** The replay may use this much of the run; the settlement loops stop at STOP_AT_MS. */
+const REPLAY_UNTIL_MS = 150_000;
+const STOP_AT_MS = 270_000;
+
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
   if (process.env.NODE_ENV === "production") {
@@ -44,85 +49,10 @@ export async function GET(req: Request) {
   }
 
   const result = await withJobRunTracking({ jobName: "reconcile", jobType: "settlement" }, async () => {
-    const openSettlements = await prisma.finixSettlement.findMany({
-      where: {
-        state: { not: "SETTLED" },
-        churchId: { not: null },
-        finixMerchantId: { not: null },
-        updatedAtFinix: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
-      },
-    });
+    const startedAt = Date.now();
+    const stopAt = startedAt + STOP_AT_MS;
 
-    let settlementsResynced = 0;
-    let settlementErrors = 0;
-    for (const settlement of openSettlements) {
-      try {
-        await syncSettlementById(settlement.finixSettlementId, settlement.finixMerchantId!, settlement.churchId ?? undefined);
-        settlementsResynced++;
-      } catch (err) {
-        console.error(`Reconcile: failed to re-sync settlement ${settlement.finixSettlementId}:`, err);
-        settlementErrors++;
-      }
-    }
-
-    // Discover settlements WGC has no row for yet at all (see point 3 above)
-    // — separate from the openSettlements resync loop above, which only
-    // re-checks settlements we already know about. Same
-    // finixMerchantId-not-null filter as the manual "sync everything"
-    // button (src/app/api/admin/finix-sync/all/route.ts), run sequentially
-    // to avoid hammering Finix.
-    const activeMerchants = await prisma.church.findMany({
-      where: { finixMerchantId: { not: null } },
-      select: { id: true, finixMerchantId: true },
-    });
-
-    let settlementsDiscovered = 0;
-    let settlementsUpdated = 0;
-    let merchantDiscoveryErrors = 0;
-    for (const merchant of activeMerchants) {
-      if (!merchant.finixMerchantId) continue;
-      try {
-        const result = await syncSettlements(merchant.finixMerchantId, merchant.id);
-        settlementsDiscovered += result.created;
-        settlementsUpdated += result.updated;
-      } catch (err) {
-        console.error(`Reconcile: settlement discovery failed for church ${merchant.id}:`, err);
-        merchantDiscoveryErrors++;
-      }
-    }
-
-    const failedEvents = await prisma.finixRawEventArchive.findMany({
-      where: { processingStatus: "FAILED" },
-      take: 50,
-    });
-
-    let eventsRetried = 0;
-    let eventsStillFailing = 0;
-    for (const event of failedEvents) {
-      try {
-        await syncFinixDataFromWebhookEvent(
-          event.entity ?? "",
-          event.eventType ?? "",
-          event.payloadRedactedJson,
-          event.finixEventId ?? event.id,
-          event.createdAt
-        );
-        await prisma.finixRawEventArchive.update({
-          where: { id: event.id },
-          data: { processingStatus: "COMPLETED", processedAt: new Date(), errorMessage: null },
-        });
-        eventsRetried++;
-      } catch (err: any) {
-        console.error(`Reconcile: retry still failing for event ${event.finixEventId}:`, err);
-        await prisma.finixRawEventArchive.update({
-          where: { id: event.id },
-          data: { errorMessage: err?.message ?? String(err) },
-        });
-        eventsStillFailing++;
-      }
-    }
-
-    // 3. Stuck PaymentAttempt sweep — a payment route calls Finix (the real
+    // Stuck PaymentAttempt sweep — a payment route calls Finix (the real
     // charge) before writing the local Payment/FinixTransfer record. If that
     // local write fails after Finix already succeeded, nothing else in the
     // codebase ever discovers it (the existing transfer reconciliation only
@@ -183,7 +113,103 @@ export async function GET(req: Request) {
       }
     }
 
-    const totalProcessed = openSettlements.length + activeMerchants.length + failedEvents.length + stuckAttempts.length;
+    // Replay of failed webhook syncs, oldest first, page by page until none are
+    // left or its share of the time is used. Each event is tried once per run.
+    let failedEventsFound = 0;
+    let eventsRetried = 0;
+    let eventsStillFailing = 0;
+    const replayDeadline = startedAt + REPLAY_UNTIL_MS;
+    const replayed: string[] = [];
+    while (Date.now() < replayDeadline) {
+      const failedEvents = await prisma.finixRawEventArchive.findMany({
+        where: { processingStatus: "FAILED", id: { notIn: replayed } },
+        orderBy: { createdAt: "asc" },
+        take: 50,
+      });
+      if (failedEvents.length === 0) break;
+      for (const event of failedEvents) {
+        if (Date.now() >= replayDeadline) break;
+        replayed.push(event.id);
+        failedEventsFound++;
+        try {
+          await syncFinixDataFromWebhookEvent(
+            event.entity ?? "",
+            event.eventType ?? "",
+            event.payloadRedactedJson,
+            event.finixEventId ?? event.id,
+            event.createdAt
+          );
+          await prisma.finixRawEventArchive.update({
+            where: { id: event.id },
+            data: { processingStatus: "COMPLETED", processedAt: new Date(), errorMessage: null },
+          });
+          eventsRetried++;
+        } catch (err: any) {
+          console.error(`Reconcile: retry still failing for event ${event.finixEventId}:`, err);
+          await prisma.finixRawEventArchive.update({
+            where: { id: event.id },
+            data: { errorMessage: err?.message ?? String(err) },
+          });
+          eventsStillFailing++;
+        }
+      }
+    }
+
+    const openSettlements = await prisma.finixSettlement.findMany({
+      where: {
+        state: { not: "SETTLED" },
+        churchId: { not: null },
+        finixMerchantId: { not: null },
+        updatedAtFinix: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
+      },
+    });
+
+    let settlementsResynced = 0;
+    let settlementErrors = 0;
+    for (const settlement of openSettlements) {
+      if (Date.now() >= stopAt) break;
+      try {
+        await syncSettlementById(settlement.finixSettlementId, settlement.finixMerchantId!, settlement.churchId ?? undefined);
+        settlementsResynced++;
+      } catch (err) {
+        console.error(`Reconcile: failed to re-sync settlement ${settlement.finixSettlementId}:`, err);
+        settlementErrors++;
+      }
+    }
+
+    // Discover settlements WGC has no row for yet at all (see point 3 above)
+    // — separate from the openSettlements resync loop above, which only
+    // re-checks settlements we already know about. Same
+    // finixMerchantId-not-null filter as the manual "sync everything"
+    // button (src/app/api/admin/finix-sync/all/route.ts), run sequentially
+    // to avoid hammering Finix.
+    const activeMerchants = await prisma.church.findMany({
+      where: { finixMerchantId: { not: null } },
+      select: { id: true, finixMerchantId: true },
+    });
+
+    let settlementsDiscovered = 0;
+    let settlementsUpdated = 0;
+    let merchantDiscoveryErrors = 0;
+    // Start somewhere different each run, so that if time runs out it is not
+    // always the same organizations that are left out.
+    const first = Math.floor(Math.random() * activeMerchants.length);
+    let merchantsChecked = 0;
+    for (const merchant of [...activeMerchants.slice(first), ...activeMerchants.slice(0, first)]) {
+      if (Date.now() >= stopAt) break;
+      merchantsChecked++;
+      if (!merchant.finixMerchantId) continue;
+      try {
+        const result = await syncSettlements(merchant.finixMerchantId, merchant.id);
+        settlementsDiscovered += result.created;
+        settlementsUpdated += result.updated;
+      } catch (err) {
+        console.error(`Reconcile: settlement discovery failed for church ${merchant.id}:`, err);
+        merchantDiscoveryErrors++;
+      }
+    }
+
+    const totalProcessed = settlementsResynced + settlementErrors + merchantsChecked + failedEventsFound + stuckAttempts.length;
     const totalFailed = settlementErrors + merchantDiscoveryErrors + eventsStillFailing + stuckSweepErrors;
     const totalSucceeded = totalProcessed - totalFailed;
 
@@ -195,11 +221,12 @@ export async function GET(req: Request) {
         settlementsChecked: openSettlements.length,
         settlementsResynced,
         settlementErrors,
-        merchantsCheckedForNewSettlements: activeMerchants.length,
+        merchantsCheckedForNewSettlements: merchantsChecked,
+        merchantsNotReached: activeMerchants.length - merchantsChecked,
         settlementsDiscovered,
         settlementsUpdated,
         merchantDiscoveryErrors,
-        failedEventsFound: failedEvents.length,
+        failedEventsFound,
         eventsRetried,
         eventsStillFailing,
         stuckAttemptsChecked: stuckAttempts.length,
