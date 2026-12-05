@@ -8,6 +8,7 @@ import { POST } from '@/app/api/onboarding/route';
 // Mock the modules
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    user: { findUnique: vi.fn().mockResolvedValue(null) },
     onboardingApplication: {
       create: vi.fn(),
       update: vi.fn(),

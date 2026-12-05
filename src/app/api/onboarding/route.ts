@@ -163,6 +163,23 @@ export async function POST(req: Request) {
       }
     }
 
+    // The contact email becomes the owner's login. If it already belongs to another organization's
+    // account, that owner invite can never be sent, so say so now instead of after approval.
+    // Checked after the CAPTCHA, so the form cannot be used to probe which emails have accounts.
+    if (typeof contactEmail === "string" && contactEmail.trim()) {
+      const existingContactUser = await prisma.user.findUnique({ where: { email: contactEmail.trim() }, select: { churchId: true } });
+      if (existingContactUser?.churchId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "That contact email already belongs to another organization's account. Use a different email: the one of the person who will own this organization's account.",
+            code: "contact_email_in_use",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     // The Payout Bank / Processing form fields are labeled in whole dollars,
     // but both our DB columns (*Cents) and Finix's underwriting fields
     // (annual_card_volume, max_transaction_amount, etc.) are in cents.
