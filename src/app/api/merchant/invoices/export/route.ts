@@ -6,6 +6,9 @@ import { logDashboardAction } from "@/lib/dashboardAudit";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveInvoiceOwnerId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 type InvoiceExportRow = {
   invoice: Awaited<ReturnType<typeof prisma.invoice.findMany>>[number];
@@ -59,7 +62,10 @@ export async function GET(req: Request) {
   // Fundraiser/viewer exports are scoped to their own invoices, mirroring
   // the list page's own visibility rule — export must never leak a wider
   // slice of data than the dashboard already shows this role.
-  const scopedToUserId = auth.role === "fundraiser" || auth.role === "viewer" ? auth.userId : undefined;
+  if (!(await hasPermissionAsViewed(auth, "canExportInvoices"))) {
+    return NextResponse.json({ error: "Missing required permission: canExportInvoices" }, { status: 403 });
+  }
+  const scopedToUserId = resolveInvoiceOwnerId(auth, await resolveViewScope(auth)) ?? undefined;
 
   const invoices = await prisma.invoice.findMany({
     where: { churchId: auth.churchId, ...(status ? { status } : {}), ...(scopedToUserId ? { createdByUserId: scopedToUserId } : {}) },

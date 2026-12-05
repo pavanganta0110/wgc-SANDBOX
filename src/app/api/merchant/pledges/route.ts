@@ -6,6 +6,9 @@ import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { loadPledgesList } from "@/lib/pledges/loadPledgesList";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed, ownViewScope } from "@/lib/auth/pageAccess";
 
 export async function GET(req: Request) {
   let auth;
@@ -22,13 +25,15 @@ export async function GET(req: Request) {
     throw err;
   }
 
+  if (!(await hasPermissionAsViewed(auth, "canViewPledges"))) return toSafeErrorResponse("Missing required permission: canViewPledges", 403);
+
   const { searchParams } = new URL(req.url);
   const pledges = await loadPledgesList(auth.churchId, {
     pledgeCampaignId: searchParams.get("campaignId") || undefined,
     donorId: searchParams.get("donorId") || undefined,
     status: searchParams.get("status") || undefined,
-    // A fundraiser only sees pledges they recorded.
-    attributedUserId: auth.role === "fundraiser" ? auth.userId : undefined,
+    // A fundraiser (or someone viewing as a teammate) only sees pledges that person recorded.
+    attributedUserId: resolveScopedUserId(auth, await resolveViewScope(auth)) ?? undefined,
   });
   return NextResponse.json({ pledges });
 }
@@ -71,7 +76,9 @@ export async function POST(req: Request) {
   let donor = null;
   if (donorId) {
     donor = await prisma.donor.findFirst({ where: { id: donorId, churchId: auth.churchId, archivedAt: null } });
-    if (!donor) return toSafeErrorResponse("Donor not found", 404);
+    // Someone limited to their own records may only name a donor of theirs.
+    const ownDonorIds = await resolveScopedDonorIds(auth, ownViewScope(auth));
+    if (!donor || (ownDonorIds && !ownDonorIds.includes(donor.id))) return toSafeErrorResponse("Donor not found", 404);
   }
   if (!donor && !isAnonymous) {
     return toSafeErrorResponse("Select a donor, or mark this pledge as anonymous", 400);

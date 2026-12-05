@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
-import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import ApiKeySettingsPanel from "@/components/merchant/ApiKeySettingsPanel";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function ApiKeysPage() {
   let auth;
@@ -12,7 +12,7 @@ export default async function ApiKeysPage() {
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canManageApiKeys")) redirect("/merchant/settings");
+  if (!(await hasPermissionAsViewed(auth, "canManageApiKeys"))) redirect("/merchant/settings");
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">

@@ -6,6 +6,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { getEmbedSignInMode } from "@/lib/partners/embedEntry";
 import { teamInvitationStatus } from "@/lib/auth/teamInvitationStatus";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 const MANAGEABLE_ORG_ROLES = ["church_admin", "owner", "admin", "fundraiser", "viewer"] as const;
 
@@ -17,8 +18,9 @@ export default async function TeamSettingsPage() {
     if (isAuthError(err)) redirect("/merchant/dashboard");
     throw err;
   }
+  const canView = await allowedAsViewed(auth, (a) => getSettingsPermissions(a.impersonation ? "owner" : a.rawRole).canView);
+  if (!canView) redirect("/merchant/dashboard");
   const permissions = getSettingsPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canView) redirect("/merchant/dashboard");
 
   const [users, church] = await Promise.all([
     // Team-access: was filtered to role: "church_admin" only — hid every

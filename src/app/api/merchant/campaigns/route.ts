@@ -12,6 +12,7 @@ import { isValidPageBackground, isValidWallBackground } from "@/lib/campaigns/ba
 import { provisionCampaignGivingLink } from "@/lib/campaigns/campaignGivingLinks";
 import { getCampaignRaisedCents } from "@/lib/campaigns/campaignTotals";
 import { emitEvent } from "@/lib/events/emitEvent";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export async function GET(req: Request) {
   let auth;
@@ -21,6 +22,10 @@ export async function GET(req: Request) {
   } catch (err) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
+  }
+
+  if (!(await hasPermissionAsViewed(auth, "canViewFundraisingCampaigns"))) {
+    return NextResponse.json({ error: "Missing required permission: canViewFundraisingCampaigns" }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);

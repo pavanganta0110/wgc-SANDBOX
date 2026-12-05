@@ -19,6 +19,7 @@ import { getAuthorizationPermissions } from "@/lib/finix/authorizationPermission
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 const STATES = ["CAPTURED", "SUCCEEDED", "VOIDED", "EXPIRED", "PENDING", "FAILED"];
 
@@ -50,8 +51,9 @@ export default async function AuthorizationsListPage({
     if (isAuthError(err)) redirect("/merchant/dashboard");
     throw err;
   }
+  const canView = await allowedAsViewed(auth, (a) => getAuthorizationPermissions(a.impersonation ? "owner" : a.rawRole).canView);
+  if (!canView) redirect("/merchant/dashboard");
   const permissions = getAuthorizationPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canView) redirect("/merchant/dashboard");
   const churchId = auth.churchId;
   const { state, range, from, to, buyer, last4, org, captured, id } = await searchParams;
   const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));

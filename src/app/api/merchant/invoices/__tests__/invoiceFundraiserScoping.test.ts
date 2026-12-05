@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * invoice.
  */
 
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 const mockAuth = vi.fn();
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: () => mockAuth() }));
 vi.mock("@/lib/dashboardAudit", () => ({ logDashboardAction: vi.fn().mockResolvedValue(undefined) }));

@@ -5,6 +5,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { getCampaignOverview } from "@/lib/campaigns/campaignTotals";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export async function GET(req: Request, { params }: { params: Promise<{ campaignId: string }> }) {
   const { campaignId } = await params;
@@ -15,6 +16,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ campaign
   } catch (err) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
+  }
+
+  if (!(await hasPermissionAsViewed(auth, "canViewFundraisingCampaigns"))) {
+    return NextResponse.json({ error: "Missing required permission: canViewFundraisingCampaigns" }, { status: 403 });
   }
 
   const campaign = await prisma.fundraisingCampaign.findFirst({

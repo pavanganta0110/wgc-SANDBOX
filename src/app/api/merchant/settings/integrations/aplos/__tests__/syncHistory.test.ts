@@ -29,17 +29,28 @@ describe("GET /api/merchant/settings/integrations/aplos/sync-history", () => {
     expect(res.status).toBe(401);
   });
 
-  it("is viewable by a read-only viewer (no canManageIntegrations required)", async () => {
+  it("is viewable by an admin", async () => {
     const { GET, createSessionToken } = await loadModule();
     const { prisma } = await import("@/lib/prisma");
-    mockCookieStore.get.mockReturnValue({ value: sessionCookie(createSessionToken, "viewer") });
-    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser("viewer") as never);
+    mockCookieStore.get.mockReturnValue({ value: sessionCookie(createSessionToken, "admin") });
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser("admin") as never);
     vi.mocked(prisma.aplosSyncRecord.findMany).mockResolvedValue([{ id: "sync-1", status: "SYNCED" }] as never);
 
     const res = await GET(new Request("http://x"));
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.records).toHaveLength(1);
+  });
+
+  it("is refused to a viewer or fundraiser", async () => {
+    const { GET, createSessionToken } = await loadModule();
+    const { prisma } = await import("@/lib/prisma");
+    for (const role of ["viewer", "fundraiser"] as const) {
+      mockCookieStore.get.mockReturnValue({ value: sessionCookie(createSessionToken, role) });
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser(role) as never);
+      expect((await GET(new Request("http://x"))).status).toBe(403);
+    }
+    expect(prisma.aplosSyncRecord.findMany).not.toHaveBeenCalled();
   });
 
   it("scopes the query to the caller's own church", async () => {

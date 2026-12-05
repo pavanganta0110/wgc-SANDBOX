@@ -5,6 +5,16 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { resolveViewScope, type ViewScope, type ResolvedViewScope } from "@/lib/auth/viewScope";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed, ownViewScope } from "@/lib/auth/pageAccess";
+import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
+
+/** The pledge, if it is within `viewScope`: someone limited to their own records only reaches pledges they recorded. */
+function findPledge(auth: MerchantAuthContext, pledgeId: string, viewScope: ViewScope | ResolvedViewScope) {
+  const ownerId = resolveScopedUserId(auth, viewScope);
+  return prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId, ...(ownerId ? { attributedUserId: ownerId } : {}) } });
+}
 
 export async function GET(_req: Request, { params }: { params: Promise<{ pledgeId: string }> }) {
   let auth;
@@ -21,9 +31,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ pledgeI
     throw err;
   }
 
+  if (!(await hasPermissionAsViewed(auth, "canViewPledges"))) return toSafeErrorResponse("Missing required permission: canViewPledges", 403);
+
   const { pledgeId } = await params;
-  // A fundraiser can only open pledges they recorded themselves.
-  const pledge = await prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId, ...(auth.role === "fundraiser" ? { attributedUserId: auth.userId } : {}) } });
+  const pledge = await findPledge(auth, pledgeId, await resolveViewScope(auth));
   if (!pledge) return toSafeErrorResponse("Pledge not found", 404);
 
   const [externalDonations, payments] = await Promise.all([
@@ -50,7 +61,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ pledge
   }
 
   const { pledgeId } = await params;
-  const existing = await prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId, ...(auth.role === "fundraiser" ? { attributedUserId: auth.userId } : {}) } });
+  const existing = await findPledge(auth, pledgeId, ownViewScope(auth));
   if (!existing) return toSafeErrorResponse("Pledge not found", 404);
 
   const body = await req.json().catch(() => ({}));
@@ -99,7 +110,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ pledg
   }
 
   const { pledgeId } = await params;
-  const existing = await prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId } });
+  const existing = await findPledge(auth, pledgeId, ownViewScope(auth));
   if (!existing) return toSafeErrorResponse("Pledge not found", 404);
 
   const body = await req.json().catch(() => ({}));

@@ -4,6 +4,7 @@ import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import { formatDateCDT } from "@/lib/formatDateTimeCDT";
@@ -31,7 +32,7 @@ export default async function PledgesPage({ searchParams }: { searchParams: Prom
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewPledges")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewPledges"))) redirect("/merchant/dashboard");
   const canCreatePledge = hasPermission(auth, "canCreatePledge");
   const canRecordFulfillment = hasPermission(auth, "canRecordPledgeFulfillment");
 

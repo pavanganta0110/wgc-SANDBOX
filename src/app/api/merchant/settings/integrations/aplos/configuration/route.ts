@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { canViewIntegrations } from "@/lib/auth/pageAccess";
 import { listFundMappingStatus } from "@/lib/integrations/aplos/mappingService";
 import { computeSyncEligibility } from "@/lib/integrations/aplos/syncEligibility";
 
 /**
  * Combined read model for the mapping/configuration UI — account
  * configuration, every active fund with its current mapping, and
- * automatic-sync eligibility, in one call. Read-only: any authenticated
- * org member may view it (matches status/route.ts's convention), same as
- * every other GET in this integration — only mutating actions require
+ * automatic-sync eligibility, in one call. Read-only, for people who may
+ * see integrations (see canViewIntegrations); mutating actions require
  * canManageIntegrations.
  */
 export async function GET() {
@@ -20,6 +20,10 @@ export async function GET() {
   } catch (err) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
+  }
+
+  if (!(await canViewIntegrations(auth))) {
+    return NextResponse.json({ error: "You do not have permission to view integrations." }, { status: 403 });
   }
 
   const [accountConfiguration, fundMappings, eligibility] = await Promise.all([

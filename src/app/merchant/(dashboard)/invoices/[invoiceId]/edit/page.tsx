@@ -5,6 +5,9 @@ import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { prisma } from "@/lib/prisma";
 import InvoiceBuilderForm, { type InvoiceFormValues } from "@/components/merchant/InvoiceBuilderForm";
 import { canEditFinancials, type InvoiceStatus } from "@/lib/invoices/invoiceStatus";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveInvoiceOwnerId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function EditInvoicePage({ params }: { params: Promise<{ invoiceId: string }> }) {
   let auth;
@@ -21,11 +24,14 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ in
     throw err;
   }
 
+  if (!(await hasPermissionAsViewed(auth, "canEditInvoices"))) redirect("/merchant/invoices");
+
   const { invoiceId } = await params;
   const invoice = await prisma.invoice.findFirst({ where: { id: invoiceId, churchId: auth.churchId } });
   if (!invoice) notFound();
 
-  if (auth.role === "fundraiser" && invoice.createdByUserId !== auth.userId) {
+  const ownerId = resolveInvoiceOwnerId(auth, await resolveViewScope(auth));
+  if (ownerId && invoice.createdByUserId !== ownerId) {
     redirect(`/merchant/invoices/${invoiceId}`);
   }
 

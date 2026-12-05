@@ -4,6 +4,7 @@ import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { formatCalendarDateUTC } from "@/lib/formatDateTimeCDT";
 import { loadPledgeCampaignsList } from "@/lib/pledges/loadPledgeCampaignsList";
 
@@ -25,7 +26,7 @@ export default async function PledgeCampaignsPage({ searchParams }: { searchPara
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewPledges")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewPledges"))) redirect("/merchant/dashboard");
 
   const { status } = await searchParams;
   const campaigns = await loadPledgeCampaignsList(auth.churchId, { status });

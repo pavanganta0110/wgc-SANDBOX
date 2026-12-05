@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
-import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { prisma } from "@/lib/prisma";
 import InvoiceSettingsForm from "@/components/merchant/InvoiceSettingsForm";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function InvoiceSettingsPage() {
   let auth;
@@ -13,7 +13,7 @@ export default async function InvoiceSettingsPage() {
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canManageInvoiceSettings")) redirect("/merchant/settings");
+  if (!(await hasPermissionAsViewed(auth, "canManageInvoiceSettings"))) redirect("/merchant/settings");
 
   const [settings, church] = await Promise.all([
     prisma.invoiceSettings.upsert({ where: { churchId: auth.churchId }, create: { churchId: auth.churchId }, update: {} }),

@@ -12,6 +12,7 @@ import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedUserId } from "@/lib/auth/scopes";
 import { resolveScopedTransferIds } from "@/lib/reports/insightsData";
 import { isAuthError } from "@/lib/auth/errors";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 function csvEscape(value: string) {
   if (value.includes(",") || value.includes('"') || value.includes("\n")) {
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
   // Team-access Checkpoint 4A: same policy as the bank-returns page —
   // no row-level attribution exists for ACH returns yet, so FUNDRAISER/VIEWER
   // are denied entirely rather than shown organization-wide data.
-  if (!getSettlementPermissions(auth.impersonation ? "owner" : auth.rawRole).canExport) {
+  if (!(await allowedAsViewed(auth, (a) => getSettlementPermissions(a.impersonation ? "owner" : a.rawRole).canExport))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

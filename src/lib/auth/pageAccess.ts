@@ -4,7 +4,7 @@ import { isAuthError } from "./errors";
 import { hasPermission } from "./permissions";
 import { isForcedToOwnData } from "./scopes";
 import { resolveViewAsAuth } from "./viewAsAccess";
-import type { ViewScope } from "./viewScope";
+import { resolveViewScope, type ViewScope } from "./viewScope";
 import type { PermissionKey } from "./roles";
 import { getDonorPermissions, type DonorPermissions } from "@/lib/donors/donorPermissions";
 
@@ -24,8 +24,17 @@ export function ownViewScope(auth: MerchantAuthContext): ViewScope {
   return canReadOrganizationData(auth) ? { kind: "organization" } : { kind: "currentUser" };
 }
 
-async function allowedAsViewed(auth: MerchantAuthContext, allowed: (a: MerchantAuthContext) => boolean): Promise<boolean> {
-  return allowed(auth) && allowed(await resolveViewAsAuth(auth));
+/** The viewed teammate's context, including their user id, or `auth` itself when not viewing as anyone. */
+export async function viewedContext(auth: MerchantAuthContext): Promise<MerchantAuthContext> {
+  const viewAuth = await resolveViewAsAuth(auth);
+  if (viewAuth === auth) return auth;
+  const { effective } = await resolveViewScope(auth);
+  return effective.kind === "user" ? { ...viewAuth, userId: effective.userId } : viewAuth;
+}
+
+/** The one rule behind every gate here: the signed-in user AND any viewed teammate must pass. */
+export async function allowedAsViewed(auth: MerchantAuthContext, allowed: (a: MerchantAuthContext) => boolean): Promise<boolean> {
+  return allowed(auth) && allowed(await viewedContext(auth));
 }
 
 export function hasPermissionAsViewed(auth: MerchantAuthContext, permission: PermissionKey): Promise<boolean> {
@@ -35,6 +44,11 @@ export function hasPermissionAsViewed(auth: MerchantAuthContext, permission: Per
 /** For summaries that cannot be narrowed to one person's records. */
 export function canReadOrganizationDataAsViewed(auth: MerchantAuthContext): Promise<boolean> {
   return allowedAsViewed(auth, canReadOrganizationData);
+}
+
+/** Integration connection details, configuration and sync history. */
+export function canViewIntegrations(auth: MerchantAuthContext): Promise<boolean> {
+  return allowedAsViewed(auth, (a) => hasPermission(a, "canManageOrgSettings") || hasPermission(a, "canManageIntegrations"));
 }
 
 /** Impersonating WGC admins act with the merchant owner's page access. */

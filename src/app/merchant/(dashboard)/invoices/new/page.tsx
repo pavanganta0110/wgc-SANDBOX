@@ -8,7 +8,7 @@ import { emptyInvoiceForm } from "@/lib/invoices/invoiceFormDefaults";
 import { findOrCreateClientForDonor } from "@/lib/clients/findOrCreateClientForDonor";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { buildClientScope, resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
-import { ownViewScope } from "@/lib/auth/pageAccess";
+import { hasPermissionAsViewed, ownViewScope } from "@/lib/auth/pageAccess";
 
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   let auth;
@@ -24,6 +24,8 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     if (err instanceof ForbiddenError) redirect("/merchant/invoices");
     throw err;
   }
+
+  if (!(await hasPermissionAsViewed(auth, "canCreateInvoices"))) redirect("/merchant/invoices");
 
   const sp = await searchParams;
   const initial = emptyInvoiceForm();

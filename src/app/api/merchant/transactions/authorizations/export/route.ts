@@ -12,6 +12,7 @@ import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedUserId } from "@/lib/auth/scopes";
 import { resolveScopedTransferIds } from "@/lib/reports/insightsData";
 import { isAuthError } from "@/lib/auth/errors";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 function csvEscape(value: string) {
   if (value.includes(",") || value.includes('"') || value.includes("\n")) {
@@ -33,8 +34,8 @@ export async function GET(req: Request) {
   // all — per the approved fallback policy, this stays organization-scope
   // only (OWNER always, ADMIN per canViewSettlements), FUNDRAISER/VIEWER
   // denied entirely rather than exposing unscoped organization-wide data.
-  const permissions = getAuthorizationPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canExport) {
+  const canExport = await allowedAsViewed(auth, (a) => getAuthorizationPermissions(a.impersonation ? "owner" : a.rawRole).canExport);
+  if (!canExport) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

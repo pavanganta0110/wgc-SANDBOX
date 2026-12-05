@@ -15,6 +15,7 @@ import { partnerSuppressesMerchantEmails } from "@/lib/partners/onboardingCode";
 import { getEmbedSignInMode } from "@/lib/partners/embedEntry";
 import { hashFramePasscode, validateFramePasscode } from "@/lib/auth/framePasscode";
 import { CHECKIN_ONLY_BASE_ROLE, CHECKIN_ONLY_PERMISSION_OVERRIDES, isTeamInvitePreset } from "@/lib/auth/checkinPreset";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 // Team-access Checkpoint 4: the set of role strings that represent a real,
 // manageable organization member on the Team page — mirrors
@@ -60,8 +61,7 @@ export async function GET() {
     throw err;
   }
 
-  const permissions = getSettingsPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canView) {
+  if (!(await allowedAsViewed(auth, (a) => getSettingsPermissions(a.impersonation ? "owner" : a.rawRole).canView))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

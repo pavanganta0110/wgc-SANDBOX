@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSettingsPermissions } from "@/lib/settings/settingsPermissions";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 const MANAGEABLE_ORG_ROLES = ["church_admin", "owner", "admin", "fundraiser", "viewer"] as const;
 
@@ -22,8 +23,7 @@ export async function GET() {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  const permissions = getSettingsPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canManageTeam) {
+  if (!(await allowedAsViewed(auth, (a) => getSettingsPermissions(a.impersonation ? "owner" : a.rawRole).canManageTeam))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

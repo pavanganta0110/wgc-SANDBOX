@@ -10,6 +10,7 @@ import { getCampaignRaisedCents } from "@/lib/campaigns/campaignTotals";
 import { emitEvent } from "@/lib/events/emitEvent";
 import { parseDisplayUpdate } from "@/lib/campaigns/display";
 import { isValidPageBackground, isValidWallBackground } from "@/lib/campaigns/backgrounds";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 const VALID_STATUSES = ["DRAFT", "ACTIVE", "PAUSED", "COMPLETED"];
 
@@ -22,6 +23,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ campaign
   } catch (err) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
+  }
+
+  if (!(await hasPermissionAsViewed(auth, "canViewFundraisingCampaigns"))) {
+    return NextResponse.json({ error: "Missing required permission: canViewFundraisingCampaigns" }, { status: 403 });
   }
 
   const campaign = await prisma.fundraisingCampaign.findFirst({

@@ -4,6 +4,7 @@ import { isAuthError } from "@/lib/auth/errors";
 import { getSettingsPermissions } from "@/lib/settings/settingsPermissions";
 import { hasPermission } from "@/lib/auth/permissions";
 import AplosIntegrationClient from "@/components/merchant/integrations/AplosIntegrationClient";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 /**
  * Page-level gate mirrors every other settings page (getSettingsPermissions
@@ -21,8 +22,8 @@ export default async function AplosIntegrationPage() {
     if (isAuthError(err)) redirect("/merchant/dashboard");
     throw err;
   }
-  const settingsPermissions = getSettingsPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!settingsPermissions.canView) redirect("/merchant/dashboard");
+  const canView = await allowedAsViewed(auth, (a) => getSettingsPermissions(a.impersonation ? "owner" : a.rawRole).canView);
+  if (!canView) redirect("/merchant/dashboard");
 
   const canManage = hasPermission(auth, "canManageIntegrations");
 

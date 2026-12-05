@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { prisma } from "@/lib/prisma";
 import CampaignDetailClient from "@/components/merchant/CampaignDetailClient";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function CampaignDetailPage({ params }: { params: Promise<{ campaignId: string }> }) {
   const { campaignId } = await params;
@@ -15,7 +16,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewFundraisingCampaigns")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewFundraisingCampaigns"))) redirect("/merchant/dashboard");
 
   const [campaign, church] = await Promise.all([
     prisma.fundraisingCampaign.findFirst({ where: { id: campaignId, churchId: auth.churchId, ...(await campaignVisibilityWhere(auth)) } }),

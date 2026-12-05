@@ -4,6 +4,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import NewFundraisingCampaignForm from "@/components/merchant/NewFundraisingCampaignForm";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function NewFundraisingCampaignPage() {
   let auth;
@@ -13,7 +14,7 @@ export default async function NewFundraisingCampaignPage() {
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canCreateFundraisingCampaign")) redirect("/merchant/campaigns");
+  if (!(await hasPermissionAsViewed(auth, "canCreateFundraisingCampaign"))) redirect("/merchant/campaigns");
 
   const church = await prisma.church.findUnique({ where: { id: auth.churchId }, select: { name: true, logoUrl: true } });
 

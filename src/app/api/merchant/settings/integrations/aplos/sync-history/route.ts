@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { canViewIntegrations } from "@/lib/auth/pageAccess";
 
 /**
- * Read-only sync history for the merchant's own organization — every
- * authenticated org member can view this (same rule as connection status;
- * only the mutating retry action below requires canManageIntegrations).
- * Never returns aplosContributionId's raw JSON bookkeeping format or any
+ * Read-only sync history for the merchant's own organization, for people who
+ * may see integrations (see canViewIntegrations). Never returns aplosContributionId's raw JSON bookkeeping format or any
  * Aplos response content — only the safe, documented fields.
  */
 export async function GET(req: Request) {
@@ -17,6 +16,10 @@ export async function GET(req: Request) {
   } catch (err) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
+  }
+
+  if (!(await canViewIntegrations(auth))) {
+    return NextResponse.json({ error: "You do not have permission to view integrations." }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);

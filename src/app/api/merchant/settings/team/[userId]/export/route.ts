@@ -6,6 +6,7 @@ import { canExportTeamMemberData } from "@/lib/settings/teamMemberAccess";
 import { loadTeamMemberSummary } from "@/lib/settings/teamMemberDetail";
 import { buildTransactionReportData, renderTransactionReportCsv, renderTransactionReportPdf } from "@/lib/exports/transactionReportData";
 import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/transactionExport";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 export const maxDuration = 300;
 
@@ -30,7 +31,7 @@ async function handleExport(req: Request, { params }: { params: Promise<{ userId
   const { userId } = await params;
   const summary = await loadTeamMemberSummary(auth.churchId, userId);
   if (!summary) return NextResponse.json({ error: "Team member not found" }, { status: 404 });
-  if (!canExportTeamMemberData(auth, { id: summary.userId, churchId: auth.churchId })) {
+  if (!(await allowedAsViewed(auth, (a) => canExportTeamMemberData(a, { id: summary.userId, churchId: auth.churchId })))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

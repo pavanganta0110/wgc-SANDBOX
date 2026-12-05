@@ -8,6 +8,7 @@ import { computePledgeFulfillment } from "@/lib/pledges/pledgeFulfillment";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed, ownViewScope } from "@/lib/auth/pageAccess";
 
 /**
  * Lists this pledge's donor's own external donations that aren't already
@@ -29,6 +30,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ pledgeI
     if (err instanceof ForbiddenError) return toSafeErrorResponse(err.message, 403);
     throw err;
   }
+
+  if (!(await hasPermissionAsViewed(auth, "canRecordPledgeFulfillment"))) return toSafeErrorResponse("Missing required permission: canRecordPledgeFulfillment", 403);
 
   const { pledgeId } = await params;
   const ownerId = resolveScopedUserId(auth, await resolveViewScope(auth));
@@ -74,7 +77,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ pledgeI
   }
 
   const { pledgeId } = await params;
-  const pledge = await prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId } });
+  // Judged on the signed-in user's own access: limited to their own records = their own pledges.
+  const callerOwnerId = resolveScopedUserId(auth, ownViewScope(auth));
+  const pledge = await prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId, ...(callerOwnerId ? { attributedUserId: callerOwnerId } : {}) } });
   if (!pledge) return toSafeErrorResponse("Pledge not found", 404);
   if (pledge.status === "CANCELED") return toSafeErrorResponse("Cannot record fulfillment for a canceled pledge", 400);
 
@@ -85,7 +90,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ pledgeI
   }
 
   const donation = await prisma.externalDonation.findFirst({ where: { id: externalDonationId, churchId: auth.churchId } });
-  if (!donation) return toSafeErrorResponse("External donation not found", 404);
+  // ...and, as in the picker above, only to gifts from that pledge's own donor.
+  if (!donation || (callerOwnerId && (!pledge.donorId || donation.donorId !== pledge.donorId))) {
+    return toSafeErrorResponse("External donation not found", 404);
+  }
   if (donation.pledgeId && donation.pledgeId !== pledgeId) {
     return toSafeErrorResponse("This donation is already linked to a different pledge", 409);
   }

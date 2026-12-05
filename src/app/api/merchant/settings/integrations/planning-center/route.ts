@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { canViewIntegrations } from "@/lib/auth/pageAccess";
 import { isPlanningCenterIntegrationConfigured, isPlanningCenterIntegrationEnabled } from "@/lib/integrations/planningcenter/config";
 
-/** Read-only status — any authenticated org member can view it; state-
+/** Read-only status, for people who may see integrations; state-
  * changing actions are gated by canManageIntegrations in their own routes.
  * Never returns token material. */
 export async function GET() {
@@ -14,6 +15,10 @@ export async function GET() {
   } catch (err) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
+  }
+
+  if (!(await canViewIntegrations(auth))) {
+    return NextResponse.json({ error: "You do not have permission to view integrations." }, { status: 403 });
   }
 
   if (!isPlanningCenterIntegrationEnabled()) {

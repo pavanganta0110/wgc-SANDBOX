@@ -325,6 +325,14 @@ export function buildClientScope(auth: MerchantAuthContext, viewScope: ViewScope
   return userId ? { churchId: auth.churchId, createdByUserId: userId } : { churchId: auth.churchId };
 }
 
+/** Whose invoices may be shown: null = every invoice in the organization. Fundraisers and viewers see
+ * the ones they created; viewing as a teammate narrows to that teammate's. */
+export function resolveInvoiceOwnerId(auth: MerchantAuthContext, viewScope: ViewScope | ResolvedViewScope): string | null {
+  if (auth.role === "fundraiser" || auth.role === "viewer") return auth.userId;
+  const scope = "effective" in viewScope ? viewScope.effective : viewScope;
+  return scope.kind === "user" ? scope.userId : null;
+}
+
 /** Merchandise orders carry no attribution of their own: bridged through the Payment that paid for
  * the order, like buildFinixTransferScope. An order with no payment belongs to nobody's own view. */
 export async function buildMerchandiseOrderScope(

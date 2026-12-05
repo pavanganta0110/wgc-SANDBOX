@@ -8,6 +8,7 @@ import { isAuthError } from "@/lib/auth/errors";
 import { prisma } from "@/lib/prisma";
 import { getCampaignRaisedCents } from "@/lib/campaigns/campaignTotals";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function FundraisingCampaignsPage() {
   const { pw } = await getPaymentWording();
@@ -18,7 +19,7 @@ export default async function FundraisingCampaignsPage() {
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewFundraisingCampaigns")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewFundraisingCampaigns"))) redirect("/merchant/dashboard");
 
   const campaigns = await prisma.fundraisingCampaign.findMany({
     where: { churchId: auth.churchId, archivedAt: null, ...(await campaignVisibilityWhere(auth)) },

@@ -30,18 +30,29 @@ describe("GET /api/merchant/settings/integrations/aplos/configuration", () => {
     expect((await GET()).status).toBe(401);
   });
 
-  it("is viewable by a viewer (read-only)", async () => {
+  it("is viewable by an admin", async () => {
     const { GET, createSessionToken } = await loadModule();
     const { prisma } = await import("@/lib/prisma");
     const { listFundMappingStatus } = await import("@/lib/integrations/aplos/mappingService");
     const { computeSyncEligibility } = await import("@/lib/integrations/aplos/syncEligibility");
-    mockCookieStore.get.mockReturnValue({ value: sessionCookie(createSessionToken, "viewer") });
-    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser("viewer") as never);
+    mockCookieStore.get.mockReturnValue({ value: sessionCookie(createSessionToken, "admin") });
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser("admin") as never);
     vi.mocked(prisma.aplosAccountConfiguration.findUnique).mockResolvedValue(null);
     vi.mocked(listFundMappingStatus).mockResolvedValue([]);
     vi.mocked(computeSyncEligibility).mockResolvedValue({ eligible: false, reasons: [] } as never);
 
     expect((await GET()).status).toBe(200);
+  });
+
+  it("is refused to a viewer or fundraiser", async () => {
+    const { GET, createSessionToken } = await loadModule();
+    const { prisma } = await import("@/lib/prisma");
+    for (const role of ["viewer", "fundraiser"] as const) {
+      mockCookieStore.get.mockReturnValue({ value: sessionCookie(createSessionToken, role) });
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser(role) as never);
+      expect((await GET()).status).toBe(403);
+    }
+    expect(prisma.aplosAccountConfiguration.findUnique).not.toHaveBeenCalled();
   });
 
   it("computes mappedCount/unmappedCount from the fund mapping list", async () => {

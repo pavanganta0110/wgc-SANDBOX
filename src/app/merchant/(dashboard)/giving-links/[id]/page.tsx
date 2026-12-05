@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import { resolveGivingLinkStatus } from "@/lib/givingLinks/status";
 import { loadGivingLinkAttempts } from "@/lib/givingLinks/attempts";
+import { attemptTotals } from "@/lib/givingLinks/attemptTotals";
 import GivingLinkDetailHeader from "@/components/merchant/GivingLinkDetailHeader";
 import GivingLinkOverviewTab from "@/components/merchant/GivingLinkOverviewTab";
 import GivingLinkSharingHistoryTable from "@/components/merchant/GivingLinkSharingHistoryTable";
@@ -53,7 +54,6 @@ export default async function GivingLinkDetailPage({
   if (!link) notFound();
 
   const status = resolveGivingLinkStatus(link);
-  const netCollectedCents = link.totalCollectedCents - link.refundedCents - link.returnedCents;
 
   return (
     <div>
@@ -107,8 +107,8 @@ export default async function GivingLinkDetailPage({
         <LinkAttemptsSection
           churchId={churchId}
           link={link}
-          netCollectedCents={netCollectedCents}
           searchParams={sp}
+          attributedUserId={resolveGivingLinkListUserId(auth, viewScope) ?? undefined}
           drawerScope={await buildTransferRecordScope(churchId, resolveGivingLinkListUserId(auth, viewScope))}
         />
       )}
@@ -123,40 +123,43 @@ export default async function GivingLinkDetailPage({
 async function LinkAttemptsSection({
   churchId,
   link,
-  netCollectedCents,
   searchParams,
+  attributedUserId,
   drawerScope,
 }: {
   churchId: string;
   link: NonNullable<Awaited<ReturnType<typeof prisma.givingLink.findFirst>>>;
-  netCollectedCents: number;
   searchParams: Record<string, string | undefined>;
+  /** Set when the viewer is limited to one person's records: rows and figures cover only their attempts. */
+  attributedUserId?: string;
   drawerScope: Prisma.FinixTransferWhereInput;
 }) {
   const { pw } = await getPaymentWording();
-  const attempts = await loadGivingLinkAttempts(churchId, { givingLinkId: link.id, take: 500 });
+  const attempts = await loadGivingLinkAttempts(churchId, { givingLinkId: link.id, take: 500, attributedUserId });
   const failed = attempts.filter(({ transfer, payment }) => (transfer?.state || payment.status || "").toUpperCase() === "FAILED").length;
   const pending = attempts.filter(({ transfer, payment }) => (transfer?.state || payment.status || "").toUpperCase() === "PENDING").length;
-  const validSubmitted = attempts.length;
-  const conversionRate = validSubmitted > 0 ? ((link.successfulDonations / validSubmitted) * 100).toFixed(1) : "0.0";
+  // The link's stored totals cover everyone's gifts, so a limited viewer's figures come from their own attempts.
+  const figures = attributedUserId ? await attemptTotals(churchId, attempts) : link;
+  const netCents = figures.totalCollectedCents - figures.refundedCents - figures.returnedCents;
+  const conversionRate = attempts.length > 0 ? ((figures.successfulDonations / attempts.length) * 100).toFixed(1) : "0.0";
 
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          <MetricCard label="Total Attempts" value={String(link.totalAttempts)} />
-          <MetricCard label={pw("Successful Donations")} value={String(link.successfulDonations)} />
+          <MetricCard label="Total Attempts" value={String(figures.totalAttempts)} />
+          <MetricCard label={pw("Successful Donations")} value={String(figures.successfulDonations)} />
           <MetricCard label="Failed Attempts" value={String(failed)} />
           <MetricCard label="Pending Attempts" value={String(pending)} />
-          <MetricCard label="Refunded Amount" value={formatCents(link.refundedCents)} />
-          <MetricCard label="Returned ACH Amount" value={formatCents(link.returnedCents)} />
-          <MetricCard label="Gross Collected" value={formatCents(link.totalCollectedCents)} />
-          <MetricCard label="Net Collected" value={formatCents(netCollectedCents)} />
+          <MetricCard label="Refunded Amount" value={formatCents(figures.refundedCents)} />
+          <MetricCard label="Returned ACH Amount" value={formatCents(figures.returnedCents)} />
+          <MetricCard label="Gross Collected" value={formatCents(figures.totalCollectedCents)} />
+          <MetricCard label="Net Collected" value={formatCents(netCents)} />
           <MetricCard label="Conversion Rate" value={`${conversionRate}%`} />
         </div>
       </div>
 
-      <DonationAttemptsTable churchId={churchId} searchParams={searchParams} givingLinkId={link.id} drawerScope={drawerScope} />
+      <DonationAttemptsTable churchId={churchId} searchParams={searchParams} givingLinkId={link.id} attributedUserId={attributedUserId} drawerScope={drawerScope} />
     </div>
   );
 }

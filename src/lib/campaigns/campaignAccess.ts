@@ -1,6 +1,17 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
+import { viewedContext } from "@/lib/auth/pageAccess";
+
+/**
+ * The campaign filter for read pages and APIs: what the signed-in user may see and, while viewing as a
+ * teammate, also what that teammate may see.
+ */
+export async function campaignVisibilityWhere(auth: MerchantAuthContext): Promise<Prisma.FundraisingCampaignWhereInput> {
+  const viewed = await viewedContext(auth);
+  const filters = [await visibleTo(auth), ...(viewed === auth ? [] : [await visibleTo(viewed)])].filter((w) => Object.keys(w).length > 0);
+  return filters.length > 1 ? { AND: filters } : (filters[0] ?? {});
+}
 
 /**
  * Which fundraising campaigns a user may see. Owners and admins see all of
@@ -8,7 +19,7 @@ import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
  * or ones with a giving link they own, so they can't browse other campaigns'
  * totals, teams and fundraisers.
  */
-export async function campaignVisibilityWhere(auth: MerchantAuthContext): Promise<Prisma.FundraisingCampaignWhereInput> {
+async function visibleTo(auth: MerchantAuthContext): Promise<Prisma.FundraisingCampaignWhereInput> {
   if (auth.role !== "fundraiser") return {};
   const links = await prisma.givingLink.findMany({
     where: { churchId: auth.churchId, ownerUserId: auth.userId, fundraisingCampaignId: { not: null } },

@@ -16,6 +16,7 @@ import { frequencyLabel } from "@/lib/subscriptions/subscriptionStatus";
 import StateBadge from "@/components/merchant/StateBadge";
 import ViewMemberDashboardButton from "@/components/merchant/ViewMemberDashboardButton";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 const ROLE_LABELS: Record<string, string> = { owner: "Owner", admin: "Admin", fundraiser: "Fundraiser", viewer: "Viewer", church_admin: "Admin" };
 const TABS = ["overview", "giving-links", "transactions", "recurring"] as const;
@@ -65,10 +66,11 @@ export default async function TeamMemberDetailPage({
   // churchId — a cross-church userId simply returns null above, which is
   // the 404-shaped redirect just taken). This second check additionally
   // enforces the self-or-team-management-permission rule.
-  if (!canOpenTeamMemberDetail(auth, { id: summary.userId, churchId: auth.churchId })) {
+  const target = { id: summary.userId, churchId: auth.churchId };
+  if (!(await allowedAsViewed(auth, (a) => canOpenTeamMemberDetail(a, target)))) {
     redirect("/merchant/settings/team");
   }
-  const canExport = canExportTeamMemberData(auth, { id: summary.userId, churchId: auth.churchId });
+  const canExport = await allowedAsViewed(auth, (a) => canExportTeamMemberData(a, target));
   const isSelf = summary.userId === auth.userId;
   const status = summary.disabled ? "DISABLED" : "ACTIVE";
 

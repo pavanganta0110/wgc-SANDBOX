@@ -27,6 +27,8 @@ const titleCaseFromSnake = (value: string | null | undefined) => titleCaseFromSn
 
 import { checkRefundEligibility } from "@/lib/payments/refundEligibility";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { canOfferRefund } from "@/lib/payments/refundAccess";
+import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 
 export default async function PaymentDetailPanel({
   transferId,
@@ -131,6 +133,7 @@ export default async function PaymentDetailPanel({
   const eligibility = checkRefundEligibility(transfer, refunds, bankReturns, churchId);
   const remainingRefundableCents =
     (transfer.state || "").toUpperCase() === "SUCCEEDED" ? refund.netAmountCents : 0;
+  const mayRefund = await canOfferRefund(await requireMerchantSession(), transfer.finixTransferId);
 
   const settlementIds = Array.from(
     new Set(
@@ -528,7 +531,7 @@ export default async function PaymentDetailPanel({
         title="Refunds"
         action={
           eligibility.eligible ? (
-            <IssueRefundButton transferId={transfer.finixTransferId} maxAmountCents={remainingRefundableCents} />
+            mayRefund && <IssueRefundButton transferId={transfer.finixTransferId} maxAmountCents={remainingRefundableCents} />
           ) : (
             <span className="text-xs font-semibold text-slate-400 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1">
               {eligibility.reason || "This transaction is not eligible for a refund."}

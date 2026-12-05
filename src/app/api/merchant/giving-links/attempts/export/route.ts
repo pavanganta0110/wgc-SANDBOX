@@ -9,6 +9,7 @@ import { normalizeMerchantRole, ROLE_PERMISSIONS } from "@/lib/auth/roles";
 import { buildTransactionReportData, renderTransactionReportCsv, renderTransactionReportPdf, resolveUserIdentity } from "@/lib/exports/transactionReportData";
 import { parseCsvColumnGroups, parsePdfSections } from "@/lib/exports/transactionExportOptions";
 import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/transactionExport";
+import { allowedAsViewed } from "@/lib/auth/pageAccess";
 
 export const maxDuration = 300;
 
@@ -30,9 +31,12 @@ async function handleExport(req: Request) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  const normalized = normalizeMerchantRole(auth.rawRole);
-  const base = normalized ? ROLE_PERMISSIONS[normalized] : null;
-  if (!base?.canExportReports || !base.canViewAllTransactions) {
+  const canExport = await allowedAsViewed(auth, (a) => {
+    const normalized = normalizeMerchantRole(a.rawRole);
+    const base = normalized ? ROLE_PERMISSIONS[normalized] : null;
+    return Boolean(base?.canExportReports && base.canViewAllTransactions);
+  });
+  if (!canExport) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

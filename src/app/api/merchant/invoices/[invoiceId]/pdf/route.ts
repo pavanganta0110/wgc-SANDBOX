@@ -4,6 +4,9 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { generateInvoicePdf } from "@/lib/invoices/generateInvoicePdf";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveInvoiceOwnerId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 /**
  * Merchant-facing PDF download. Never mints a fresh public token just to
@@ -34,7 +37,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ invoiceI
   if (!invoice) {
     return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
   }
-  if (auth.role === "fundraiser" && invoice.createdByUserId !== auth.userId) {
+  if (!(await hasPermissionAsViewed(auth, "canViewInvoices"))) {
+    return NextResponse.json({ error: "Missing required permission: canViewInvoices" }, { status: 403 });
+  }
+  const ownerId = resolveInvoiceOwnerId(auth, await resolveViewScope(auth));
+  if (ownerId && invoice.createdByUserId !== ownerId) {
     return NextResponse.json({ error: "You do not have permission to view this invoice." }, { status: 403 });
   }
 

@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
-import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import WebhookSettingsPanel from "@/components/merchant/WebhookSettingsPanel";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function DeveloperWebhooksPage() {
   const { pw } = await getPaymentWording();
@@ -14,7 +14,7 @@ export default async function DeveloperWebhooksPage() {
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canManageWebhooks")) redirect("/merchant/settings");
+  if (!(await hasPermissionAsViewed(auth, "canManageWebhooks"))) redirect("/merchant/settings");
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">

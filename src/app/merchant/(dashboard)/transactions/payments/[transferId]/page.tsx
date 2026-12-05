@@ -29,6 +29,7 @@ const titleCaseFromSnake = (value: string | null | undefined) => titleCaseFromSn
 import { checkRefundEligibility } from "@/lib/payments/refundEligibility";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 import TransactionDocuments from "@/components/merchant/TransactionDocuments";
+import { canOfferRefund } from "@/lib/payments/refundAccess";
 
 export default async function PaymentFullDetailPage({
   params,
@@ -132,6 +133,7 @@ export default async function PaymentFullDetailPage({
   const eligibility = checkRefundEligibility(transfer, refunds, bankReturns, churchId);
   const remainingRefundableCents =
     (transfer.state || "").toUpperCase() === "SUCCEEDED" ? refund.netAmountCents : 0;
+  const mayRefund = await canOfferRefund(auth, transfer.finixTransferId);
 
   type FlowEvent = { label: string; sublabel?: string; date: Date };
   const flowEvents: { label: string; sublabel?: string; date: Date | null }[] = [
@@ -430,7 +432,7 @@ export default async function PaymentFullDetailPage({
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="text-sm font-bold text-slate-900">Refunds</h3>
               {eligibility.eligible ? (
-                <IssueRefundButton transferId={transfer.finixTransferId} maxAmountCents={remainingRefundableCents} />
+                mayRefund && <IssueRefundButton transferId={transfer.finixTransferId} maxAmountCents={remainingRefundableCents} />
               ) : (
                 <span className="text-xs font-semibold text-slate-400 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1">
                   {eligibility.reason || "This transaction is not eligible for a refund."}

@@ -9,6 +9,9 @@ import { loadInvoicesList, loadInvoiceSummaryCards, type InvoicesListSort } from
 import { formatCents } from "@/lib/format";
 import Pagination from "@/components/merchant/Pagination";
 import StateBadge from "@/components/merchant/StateBadge";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveInvoiceOwnerId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 const PAGE_SIZE = 25;
 const STATUSES = ["DRAFT", "SCHEDULED", "SENT", "VIEWED", "PARTIALLY_PAID", "PAID", "PAST_DUE", "VOID", "UNCOLLECTIBLE"];
@@ -21,13 +24,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewInvoices")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewInvoices"))) redirect("/merchant/dashboard");
   const canCreate = hasPermission(auth, "canCreateInvoices");
 
   // Fundraiser/viewer are always scoped to their own invoices, per the
   // approved spec — "No access to invoices created by other users unless
-  // granted." Owner/admin see the whole organization.
-  const scopedToUserId = auth.role === "fundraiser" || auth.role === "viewer" ? auth.userId : undefined;
+  // granted." Owner/admin see the whole organization, unless viewing as a teammate.
+  const scopedToUserId = resolveInvoiceOwnerId(auth, await resolveViewScope(auth)) ?? undefined;
 
   const sp = await searchParams;
   const page = Math.max(1, parseInt(sp.page || "1", 10) || 1);
@@ -67,7 +70,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-bold text-slate-900">Invoices</h2>
         <div className="flex items-center gap-2">
-          {hasPermission(auth, "canExportInvoices") && (
+          {(await hasPermissionAsViewed(auth, "canExportInvoices")) && (
             <a href={`/api/merchant/invoices/export${sp.status ? `?status=${encodeURIComponent(sp.status)}` : ""}`} className="px-4 py-2 rounded-xl text-sm font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50">
               Export CSV
             </a>
