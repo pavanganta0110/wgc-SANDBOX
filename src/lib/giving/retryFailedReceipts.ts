@@ -2,12 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { sendDonationReceipt } from "@/lib/giving/generateReceipt";
 
 /** Failures where the email provider refused the send for being over a limit: nothing went out. */
-const REFUSED_FOR_LIMIT = /^(rate_limit_exceeded|daily_quota_exceeded|monthly_quota_exceeded)\b/;
-const LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
+const LIMIT_REFUSALS = ["rate_limit_exceeded", "daily_quota_exceeded", "monthly_quota_exceeded"];
+const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_VERSIONS = 4;
-const BATCH = 200;
-/** Keeps this job under the provider's 10 requests per second, leaving room for live receipts. */
-const PAUSE_MS = 250;
+const PAGE = 100;
+/** At most this many sends per interval: under the provider's 10 requests per second, leaving room for live receipts. */
+const PER_INTERVAL = 4;
+const INTERVAL_MS = 1_000;
 
 export interface ReceiptRetrySummary {
   checked: number;
@@ -17,38 +18,51 @@ export interface ReceiptRetrySummary {
 
 /**
  * Sends again the receipts of recent succeeded payments that the email provider
- * refused for being over a limit. A receipt that was sent, or failed for any
- * other reason (bad address, unknown network failure), is left alone.
+ * refused for being over a limit, oldest first, until none are left or the time
+ * budget is used. A receipt that was sent, or failed for any other reason (bad
+ * address, unknown network failure), is left alone.
  */
-export async function retryFailedReceipts(now: Date = new Date(), budgetMs = 45_000, pauseMs = PAUSE_MS): Promise<ReceiptRetrySummary> {
+export async function retryFailedReceipts(now: Date = new Date(), budgetMs = 270_000, intervalMs = INTERVAL_MS): Promise<ReceiptRetrySummary> {
   const deadline = Date.now() + budgetMs;
   const summary: ReceiptRetrySummary = { checked: 0, sent: 0, failed: 0 };
+  const tried = new Set<string>();
 
-  const payments = await prisma.payment.findMany({
-    where: { status: "SUCCEEDED", receiptStatus: "FAILED", createdAt: { gte: new Date(now.getTime() - LOOKBACK_MS) } },
-    select: { id: true, churchId: true },
-    orderBy: { createdAt: "asc" },
-    take: BATCH,
-  });
-
-  for (const payment of payments) {
-    if (Date.now() >= deadline) break;
-    const latest = await prisma.donationReceipt.findFirst({
-      where: { paymentId: payment.id, churchId: payment.churchId },
-      orderBy: { version: "desc" },
-      select: { version: true, sentAt: true, failureReason: true },
+  while (Date.now() < deadline) {
+    // The current version of each refused receipt. A retry supersedes it, so a
+    // payment drops out once sent, or after its last allowed version.
+    const refused = await prisma.donationReceipt.findMany({
+      where: {
+        sentAt: null,
+        supersededAt: null,
+        version: { lt: MAX_VERSIONS },
+        createdAt: { gte: new Date(now.getTime() - LOOKBACK_MS) },
+        OR: LIMIT_REFUSALS.map((name) => ({ failureReason: { startsWith: name } })),
+        payment: { status: "SUCCEEDED", receiptStatus: "FAILED" },
+        paymentId: { notIn: [...tried] },
+      },
+      select: { paymentId: true, churchId: true },
+      orderBy: { createdAt: "asc" },
+      take: PAGE,
     });
-    if (!latest || latest.sentAt || latest.version >= MAX_VERSIONS || !REFUSED_FOR_LIMIT.test(latest.failureReason ?? "")) continue;
+    if (refused.length === 0) break;
 
-    summary.checked++;
-    try {
-      await sendDonationReceipt(payment.id, payment.churchId);
-      summary.sent++;
-    } catch (err) {
-      summary.failed++;
-      console.error(`Receipt retry failed for payment ${payment.id}:`, err);
+    for (let i = 0; i < refused.length && Date.now() < deadline; i += PER_INTERVAL) {
+      const started = Date.now();
+      await Promise.all(
+        refused.slice(i, i + PER_INTERVAL).map(async ({ paymentId, churchId }) => {
+          tried.add(paymentId);
+          summary.checked++;
+          try {
+            await sendDonationReceipt(paymentId, churchId);
+            summary.sent++;
+          } catch (err) {
+            summary.failed++;
+            console.error(`Receipt retry failed for payment ${paymentId}:`, err);
+          }
+        })
+      );
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, intervalMs - (Date.now() - started))));
     }
-    await new Promise((resolve) => setTimeout(resolve, pauseMs));
   }
 
   return summary;

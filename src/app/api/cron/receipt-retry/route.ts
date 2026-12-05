@@ -8,7 +8,7 @@ import { withJobRunTracking } from "@/lib/monitoring/jobRunTracking";
  * refused for being over a limit. Same CRON_SECRET bearer-auth pattern as the
  * other crons.
  */
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
