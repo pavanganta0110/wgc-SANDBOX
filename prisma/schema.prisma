@@ -15,6 +15,10 @@ model OnboardingApplication {
   contactName                       String
   contactEmail                      String
   contactPhone                      String?
+  /// Software partner / consultant who filled the form for the org. Nullable; the columns
+  /// exist in the sandbox database, so they are declared here to keep db push from dropping them.
+  submittedByName                   String?
+  submittedByEmail                  String?
   website                           String?
   status                            String
   finixIdentityId                   String?
