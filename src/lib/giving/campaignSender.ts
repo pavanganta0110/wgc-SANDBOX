@@ -20,6 +20,10 @@ import { escapeHtml } from "@/lib/eventRegistration/emailTemplates";
 
 export const SEND_CHUNK_SIZE = 5;
 
+/** A recipient claimed this long ago and never finished belongs to a send that was cut off. */
+const STALE_CLAIM_MS = 15 * 60 * 1000;
+export const INTERRUPTED_SEND_ERROR = "Sending was interrupted, so this message may or may not have gone out. It was not sent again.";
+
 export interface CampaignChunkResult {
   done: boolean;
   processed: number;
@@ -48,6 +52,14 @@ export async function sendCampaignChunk(params: { campaignId: string; churchId: 
 
   const eventVars = campaign.eventId ? await loadCampaignEventVars(churchId, campaign.eventId) : null;
 
+  // A send that was cut off left its recipient claimed. Close it out rather than
+  // send again: a missed message is better than the same person getting two.
+  // While a row is SENDING, sentAt holds the time it was claimed.
+  await prisma.givingCampaignRecipient.updateMany({
+    where: { campaignId: campaign.id, churchId, sendStatus: "SENDING", sentAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) } },
+    data: { sendStatus: "FAILED", sendError: INTERRUPTED_SEND_ERROR, sentAt: null },
+  });
+
   const pending = await prisma.givingCampaignRecipient.findMany({
     where: { campaignId: campaign.id, churchId, sendStatus: "PENDING" },
     take: SEND_CHUNK_SIZE,
@@ -60,6 +72,14 @@ export async function sendCampaignChunk(params: { campaignId: string; churchId: 
   let sent = 0;
   let failed = 0;
   for (const recipient of pending) {
+    // Claim before sending, so another browser tab or the monthly job that read
+    // the same pending rows cannot also send to this person.
+    const claim = await prisma.givingCampaignRecipient.updateMany({
+      where: { id: recipient.id, sendStatus: "PENDING" },
+      data: { sendStatus: "SENDING", sentAt: new Date() },
+    });
+    if (claim.count === 0) continue;
+
     const vars = {
       firstName: recipient.recipientName?.split(" ")[0] || "there",
       churchName,
@@ -71,19 +91,19 @@ export async function sendCampaignChunk(params: { campaignId: string; churchId: 
 
     if (campaign.channel === "TEXT") {
       if (!recipient.recipientPhone) {
-        await prisma.givingCampaignRecipient.update({ where: { id: recipient.id }, data: { sendStatus: "FAILED", sendError: "No phone number on file" } });
+        await prisma.givingCampaignRecipient.update({ where: { id: recipient.id }, data: { sendStatus: "FAILED", sendError: "No phone number on file", sentAt: null } });
         failed++;
         continue;
       }
       result = await sendText(recipient.recipientPhone, renderCampaignTemplate(campaign.textBodyTemplate || "", vars));
     } else {
       if (!recipient.recipientEmail) {
-        await prisma.givingCampaignRecipient.update({ where: { id: recipient.id }, data: { sendStatus: "FAILED", sendError: "No email on file" } });
+        await prisma.givingCampaignRecipient.update({ where: { id: recipient.id }, data: { sendStatus: "FAILED", sendError: "No email on file", sentAt: null } });
         failed++;
         continue;
       }
       if (await isEmailOptedOut(churchId, recipient.recipientEmail)) {
-        await prisma.givingCampaignRecipient.update({ where: { id: recipient.id }, data: { sendStatus: "SKIPPED", sendError: "Unsubscribed" } });
+        await prisma.givingCampaignRecipient.update({ where: { id: recipient.id }, data: { sendStatus: "SKIPPED", sendError: "Unsubscribed", sentAt: null } });
         continue;
       }
       const subject = renderCampaignTemplate(campaign.emailSubject || "", vars);
@@ -124,12 +144,15 @@ export async function sendCampaignChunk(params: { campaignId: string; churchId: 
       where: { id: recipient.id },
       data: result.success
         ? { sendStatus: "SENT", sentAt: new Date() }
-        : { sendStatus: "FAILED", sendError: result.error ? String(result.error) : "Send failed" },
+        : { sendStatus: "FAILED", sendError: result.error ? String(result.error) : "Send failed", sentAt: null },
     });
   }
 
-  const remaining = await prisma.givingCampaignRecipient.count({ where: { campaignId: campaign.id, churchId, sendStatus: "PENDING" } });
+  // Rows another caller is sending right now still count: the campaign is not done until they finish.
+  const remaining = await prisma.givingCampaignRecipient.count({ where: { campaignId: campaign.id, churchId, sendStatus: { in: ["PENDING", "SENDING"] } } });
   const done = remaining === 0;
+  // Only others' claims are left: pause so the caller's send loop does not spin.
+  if (!done && pending.length === 0) await new Promise((resolve) => setTimeout(resolve, 1_000));
   const updated = done ? await prisma.givingCampaign.update({ where: { id: campaign.id }, data: { status: "SENT", sentAt: new Date() } }) : campaign;
 
   return { done, processed: pending.length, remaining, sent, failed, campaign: updated };

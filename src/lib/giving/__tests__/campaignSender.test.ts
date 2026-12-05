@@ -4,6 +4,7 @@ const campaignFindFirst = vi.fn();
 const churchFindUnique = vi.fn();
 const recipientFindMany = vi.fn();
 const recipientUpdate = vi.fn();
+const recipientUpdateMany = vi.fn();
 const recipientCount = vi.fn();
 const campaignUpdate = vi.fn();
 const isOptedOut = vi.fn();
@@ -16,6 +17,7 @@ vi.mock("@/lib/prisma", () => ({
     givingCampaignRecipient: {
       findMany: (...a: unknown[]) => recipientFindMany(...a),
       update: (...a: unknown[]) => recipientUpdate(...a),
+      updateMany: (...a: unknown[]) => recipientUpdateMany(...a),
       count: (...a: unknown[]) => recipientCount(...a),
     },
   },
@@ -35,6 +37,7 @@ beforeEach(() => {
   churchFindUnique.mockResolvedValue({ name: "Riverbend School", logoUrl: null, primaryColor: "#123456", statementSenderName: null });
   recipientFindMany.mockResolvedValue([recipient()]);
   recipientUpdate.mockResolvedValue({});
+  recipientUpdateMany.mockResolvedValue({ count: 1 });
   recipientCount.mockResolvedValue(0);
   campaignUpdate.mockImplementation(async ({ data }: { data: object }) => ({ ...campaign, ...data }));
   isOptedOut.mockResolvedValue(false);
@@ -56,7 +59,7 @@ describe("sendCampaignChunk", () => {
     isOptedOut.mockResolvedValue(true);
     await sendCampaignChunk({ campaignId: "c1", churchId: "churchA", actorUserId: null });
     expect(sendEmail).not.toHaveBeenCalled();
-    expect(recipientUpdate).toHaveBeenCalledWith({ where: { id: "r1" }, data: { sendStatus: "SKIPPED", sendError: "Unsubscribed" } });
+    expect(recipientUpdate).toHaveBeenCalledWith({ where: { id: "r1" }, data: { sendStatus: "SKIPPED", sendError: "Unsubscribed", sentAt: null } });
     expect(isOptedOut).toHaveBeenCalledWith("churchA", "pat@example.com");
   });
 
@@ -66,6 +69,25 @@ describe("sendCampaignChunk", () => {
     const r = await sendCampaignChunk({ campaignId: "c1", churchId: "churchA", actorUserId: null });
     expect(r).toMatchObject({ done: true, sent: 1, failed: 1, processed: 2 });
     expect(campaignUpdate).toHaveBeenCalledWith({ where: { id: "c1" }, data: expect.objectContaining({ status: "SENT" }) });
+  });
+
+  it("claims a recipient before sending", async () => {
+    await sendCampaignChunk({ campaignId: "c1", churchId: "churchA", actorUserId: null });
+    expect(recipientUpdateMany).toHaveBeenCalledWith({ where: { id: "r1", sendStatus: "PENDING" }, data: { sendStatus: "SENDING", sentAt: expect.any(Date) } });
+  });
+
+  it("sends nothing to a recipient another caller claimed, and does not finish while they are sending", async () => {
+    recipientUpdateMany.mockResolvedValue({ count: 0 });
+    recipientCount.mockResolvedValue(1);
+    const r = await sendCampaignChunk({ campaignId: "c1", churchId: "churchA", actorUserId: null });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ done: false, sent: 0, remaining: 1 });
+    expect(recipientCount.mock.calls[0][0].where.sendStatus).toEqual({ in: ["PENDING", "SENDING"] });
+  });
+
+  it("closes out a send that was cut off instead of sending it again", async () => {
+    await sendCampaignChunk({ campaignId: "c1", churchId: "churchA", actorUserId: null });
+    expect(recipientUpdateMany.mock.calls[0][0]).toMatchObject({ where: { campaignId: "c1", churchId: "churchA", sendStatus: "SENDING" }, data: { sendStatus: "FAILED" } });
   });
 
   it("is scoped to the church and returns null for a campaign that isn't theirs", async () => {
