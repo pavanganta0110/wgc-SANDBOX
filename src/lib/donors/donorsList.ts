@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { loadDonorAggregatesBatch, type DonorAggregates, type DateRangeFilter } from "@/lib/donors/donorAggregates";
@@ -126,10 +127,10 @@ export async function loadDonorsList(
     loadDonorAggregatesBatch(donorIds, churchId),
     loadDonorRiskSignals(donorIds, churchId),
     donorIds.length
-      ? prisma.finixPaymentInstrumentSnapshot.findMany({
-          where: { churchId, donorId: { in: donorIds } },
+      ? findManyInChunks(donorIds, (chunk) => prisma.finixPaymentInstrumentSnapshot.findMany({
+          where: { churchId, donorId: { in: chunk } },
           orderBy: { updatedAtFinix: "desc" },
-        })
+        }))
       : Promise.resolve([]),
   ]);
   const sourcesMap = await loadDonorSourceBadges(donorIds, churchId, aggregatesMap);
@@ -150,10 +151,10 @@ export async function loadDonorsList(
   const instrumentIds = [...instrumentToDonor.keys()];
   const givingLinksByDonor = new Map<string, Set<string>>();
   if (instrumentIds.length > 0) {
-    const transfers = await prisma.finixTransfer.findMany({
-      where: { churchId, finixPaymentInstrumentId: { in: instrumentIds } },
+    const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+      where: { churchId, finixPaymentInstrumentId: { in: chunk } },
       select: { finixTransferId: true, finixPaymentInstrumentId: true },
-    });
+    }));
     const transferIdToDonor = new Map<string, string>();
     for (const t of transfers) {
       const donorId = t.finixPaymentInstrumentId ? instrumentToDonor.get(t.finixPaymentInstrumentId) : undefined;
@@ -161,10 +162,10 @@ export async function loadDonorsList(
     }
     const transferIds = [...transferIdToDonor.keys()];
     const givingLinkPayments = transferIds.length
-      ? await prisma.payment.findMany({
-          where: { churchId, finixTransferId: { in: transferIds }, givingLinkId: { not: null } },
+      ? await findManyInChunks(transferIds, (chunk) => prisma.payment.findMany({
+          where: { churchId, finixTransferId: { in: chunk }, givingLinkId: { not: null } },
           select: { finixTransferId: true, givingLinkId: true },
-        })
+        }))
       : [];
     for (const p of givingLinkPayments) {
       const donorId = p.finixTransferId ? transferIdToDonor.get(p.finixTransferId) : undefined;

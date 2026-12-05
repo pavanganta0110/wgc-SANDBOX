@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import { startOfDayCentral } from "@/lib/formatDateTimeCDT";
 import { formatPersonName } from "@/lib/formatPersonName";
@@ -84,10 +85,10 @@ export async function loadDonationTrend(
 
   const [transfers, externalDonations] = await Promise.all([
     sourceFilter !== "external" && instrumentIds.length
-      ? prisma.finixTransfer.findMany({
+      ? findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
           where: {
             churchId,
-            finixPaymentInstrumentId: { in: instrumentIds },
+            finixPaymentInstrumentId: { in: chunk },
             state: "SUCCEEDED",
             ...(dateFilter ? { createdAtFinix: dateFilter } : {}),
           },
@@ -97,7 +98,7 @@ export async function loadDonationTrend(
             amountCents: true,
             createdAtFinix: true,
           },
-        })
+        }))
       : Promise.resolve([]),
     sourceFilter !== "wgc"
       ? prisma.externalDonation
@@ -120,10 +121,10 @@ export async function loadDonationTrend(
 
   const [refunds, bankReturns] = await Promise.all([
     transferIds.length
-      ? prisma.finixRefundOrReversal.findMany({
+      ? findManyInChunks(transferIds, (chunk) => prisma.finixRefundOrReversal.findMany({
           where: {
             churchId,
-            finixOriginalTransferId: { in: transferIds },
+            finixOriginalTransferId: { in: chunk },
             state: "SUCCEEDED",
           },
           select: {
@@ -131,17 +132,17 @@ export async function loadDonationTrend(
             amountCents: true,
             createdAtFinix: true,
           },
-        })
+        }))
       : Promise.resolve([]),
     transferIds.length
-      ? prisma.bankReturn.findMany({
-          where: { churchId, originalTransferId: { in: transferIds } },
+      ? findManyInChunks(transferIds, (chunk) => prisma.bankReturn.findMany({
+          where: { churchId, originalTransferId: { in: chunk } },
           select: {
             originalTransferId: true,
             amountCents: true,
             createdAtFinix: true,
           },
-        })
+        }))
       : Promise.resolve([]),
   ]);
 
@@ -288,10 +289,10 @@ export async function loadTopDonors(
 
   if (metric === "recurring") {
     if (instrumentIds.length === 0) return { rows: [], totalForMetricCents: 0 };
-    const subs = await prisma.finixSubscription.findMany({
+    const subs = await findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({
       where: {
         churchId,
-        finixPaymentInstrumentId: { in: instrumentIds },
+        finixPaymentInstrumentId: { in: chunk },
         state: "ACTIVE",
       },
       select: {
@@ -299,7 +300,7 @@ export async function loadTopDonors(
         amountCents: true,
         billingInterval: true,
       },
-    });
+    }));
     const monthlyByDonor = new Map<string, number>();
     for (const s of subs) {
       const donorId = s.finixPaymentInstrumentId
@@ -312,9 +313,9 @@ export async function loadTopDonors(
           normalizeToMonthly(s.amountCents ?? 0, s.billingInterval),
       );
     }
-    const donors = await prisma.donor.findMany({
-      where: { id: { in: [...monthlyByDonor.keys()] }, churchId },
-    });
+    const donors = await findManyInChunks([...monthlyByDonor.keys()], (chunk) =>
+      prisma.donor.findMany({ where: { id: { in: chunk }, churchId } }),
+    );
     const donorMap = new Map(donors.map((d) => [d.id, d]));
     const total = [...monthlyByDonor.values()].reduce((s, v) => s + v, 0);
     const rows = [...monthlyByDonor.entries()]
@@ -340,10 +341,10 @@ export async function loadTopDonors(
   }
 
   const transfers = instrumentIds.length
-    ? await prisma.finixTransfer.findMany({
+    ? await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
         where: {
           churchId,
-          finixPaymentInstrumentId: { in: instrumentIds },
+          finixPaymentInstrumentId: { in: chunk },
           state: "SUCCEEDED",
           ...(dateFilter ? { createdAtFinix: dateFilter } : {}),
         },
@@ -353,37 +354,37 @@ export async function loadTopDonors(
           amountCents: true,
           createdAtFinix: true,
         },
-      })
+      }))
     : [];
   const transferIds = transfers.map((t) => t.finixTransferId);
 
   const [refunds, bankReturns, activeSubInstruments, externalDonations] =
     await Promise.all([
       metric === "net" && transferIds.length
-        ? prisma.finixRefundOrReversal.findMany({
+        ? findManyInChunks(transferIds, (chunk) => prisma.finixRefundOrReversal.findMany({
             where: {
               churchId,
-              finixOriginalTransferId: { in: transferIds },
+              finixOriginalTransferId: { in: chunk },
               state: "SUCCEEDED",
             },
             select: { finixOriginalTransferId: true, amountCents: true },
-          })
+          }))
         : Promise.resolve([]),
       metric === "net" && transferIds.length
-        ? prisma.bankReturn.findMany({
-            where: { churchId, originalTransferId: { in: transferIds } },
+        ? findManyInChunks(transferIds, (chunk) => prisma.bankReturn.findMany({
+            where: { churchId, originalTransferId: { in: chunk } },
             select: { originalTransferId: true, amountCents: true },
-          })
+          }))
         : Promise.resolve([]),
       instrumentIds.length
-        ? prisma.finixSubscription.findMany({
+        ? findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({
             where: {
               churchId,
-              finixPaymentInstrumentId: { in: instrumentIds },
+              finixPaymentInstrumentId: { in: chunk },
               state: "ACTIVE",
             },
             select: { finixPaymentInstrumentId: true },
-          })
+          }))
         : Promise.resolve([]),
       prisma.externalDonation
         .findMany({

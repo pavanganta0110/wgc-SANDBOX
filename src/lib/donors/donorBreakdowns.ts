@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 
 export interface FundBreakdownRow {
@@ -85,16 +86,16 @@ function classifyInstrument(instrument: { instrumentType: string | null; payment
 export async function loadDonorPaymentMethodMix(instrumentIds: string[], churchId: string): Promise<PaymentMethodMixRow[]> {
   if (instrumentIds.length === 0) return [];
 
-  const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
-    where: { churchId, finixPaymentInstrumentId: { in: instrumentIds } },
+  const instruments = await findManyInChunks(instrumentIds, (chunk) => prisma.finixPaymentInstrumentSnapshot.findMany({
+    where: { churchId, finixPaymentInstrumentId: { in: chunk } },
     select: { finixPaymentInstrumentId: true, instrumentType: true, paymentMethodType: true, cardBrand: true, bankLast4: true },
-  });
+  }));
   const kindByInstrument = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, classifyInstrument(i)]));
 
-  const transfers = await prisma.finixTransfer.findMany({
-    where: { churchId, finixPaymentInstrumentId: { in: instrumentIds }, state: "SUCCEEDED" },
+  const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+    where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED" },
     select: { finixPaymentInstrumentId: true, amountCents: true },
-  });
+  }));
 
   const totals = new Map<PaymentMethodKind, { amount: number; count: number }>();
   for (const t of transfers) {

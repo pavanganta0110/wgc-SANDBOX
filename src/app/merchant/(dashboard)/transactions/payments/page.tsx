@@ -1,3 +1,4 @@
+import { newestTransfersByIds } from "@/lib/payments/newestTransfersByIds";
 import { allowedFundIdsFor } from "@/lib/giving/fundPermissions";
 import GroupLabel from "@/components/merchant/reporting/ui/GroupLabel";
 import KpiTile from "@/components/merchant/reporting/overview/KpiTile";
@@ -133,19 +134,22 @@ export default async function PaymentsListPage({
     : null;
   const idFilter = intersectIdSets([fundMatchedTransferIds, sourceMatchedTransferIds, searchMatchedTransferIds]);
 
-  const transfers = await prisma.finixTransfer.findMany({
-    where: {
-      ...transferScope,
-      AND: [
-        { OR: [{ subtype: null }, { NOT: { subtype: { contains: "RETURN" } } }] },
-      ],
-      ...(state && !isRefundDerivedFilter ? { state } : {}),
-      ...(dateFilter ? { createdAtFinix: dateFilter } : {}),
-      ...(idFilter ? { finixTransferId: { in: idFilter } } : {}),
-    },
-    orderBy: { createdAtFinix: "desc" },
-    take: 100,
-  });
+  // A source, fund or search filter can match more ids than one query accepts.
+  const transfers = await newestTransfersByIds(idFilter, 100, (ids) =>
+    prisma.finixTransfer.findMany({
+      where: {
+        ...transferScope,
+        AND: [
+          { OR: [{ subtype: null }, { NOT: { subtype: { contains: "RETURN" } } }] },
+        ],
+        ...(state && !isRefundDerivedFilter ? { state } : {}),
+        ...(dateFilter ? { createdAtFinix: dateFilter } : {}),
+        ...(ids ? { finixTransferId: { in: ids } } : {}),
+      },
+      orderBy: { createdAtFinix: "desc" },
+      take: 100,
+    }),
+  );
 
   const instrumentIds = transfers
     .map((t) => t.finixPaymentInstrumentId)

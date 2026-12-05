@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import {
   DONOR_ACTIVITY_WINDOW_DAYS,
@@ -45,19 +46,19 @@ export async function loadDonorRiskSignals(
   const activityCutoff = daysAgo(DONOR_ACTIVITY_WINDOW_DAYS);
   const failureCutoff = daysAgo(DONOR_REPEATED_FAILURE_WINDOW_DAYS);
 
-  const donors = await prisma.donor.findMany({
-    where: { id: { in: donorIds }, churchId },
+  const donors = await findManyInChunks(donorIds, (chunk) => prisma.donor.findMany({
+    where: { id: { in: chunk }, churchId },
     select: { id: true, archivedAt: true },
-  });
+  }));
   for (const d of donors) {
     const entry = result.get(d.id);
     if (entry) entry.archivedAt = d.archivedAt;
   }
 
-  const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
-    where: { churchId, donorId: { in: donorIds } },
+  const instruments = await findManyInChunks(donorIds, (chunk) => prisma.finixPaymentInstrumentSnapshot.findMany({
+    where: { churchId, donorId: { in: chunk } },
     select: { finixPaymentInstrumentId: true, donorId: true, enabled: true, state: true },
-  });
+  }));
   const instrumentToDonor = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, i.donorId!]));
   const disabledInstrumentIds = new Set(
     instruments.filter((i) => i.enabled === false || i.state === "DISABLED" || i.state === "EXPIRED").map((i) => i.finixPaymentInstrumentId),
@@ -66,10 +67,10 @@ export async function loadDonorRiskSignals(
 
   if (instrumentIds.length === 0) return result;
 
-  const transfers = await prisma.finixTransfer.findMany({
-    where: { churchId, finixPaymentInstrumentId: { in: instrumentIds } },
+  const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+    where: { churchId, finixPaymentInstrumentId: { in: chunk } },
     select: { finixTransferId: true, finixPaymentInstrumentId: true, state: true, createdAtFinix: true },
-  });
+  }));
 
   const transferIdToDonor = new Map<string, string>();
   const failuresByDonor = new Map<string, number>();
@@ -92,16 +93,16 @@ export async function loadDonorRiskSignals(
 
   const [bankReturns, openDisputes] = await Promise.all([
     transferIds.length
-      ? prisma.bankReturn.findMany({
-          where: { churchId, originalTransferId: { in: transferIds }, createdAtFinix: { gte: activityCutoff } },
+      ? findManyInChunks(transferIds, (chunk) => prisma.bankReturn.findMany({
+          where: { churchId, originalTransferId: { in: chunk }, createdAtFinix: { gte: activityCutoff } },
           select: { originalTransferId: true },
-        })
+        }))
       : Promise.resolve([]),
     transferIds.length
-      ? prisma.finixDispute.findMany({
-          where: { churchId, finixTransferId: { in: transferIds }, resolvedAt: null },
+      ? findManyInChunks(transferIds, (chunk) => prisma.finixDispute.findMany({
+          where: { churchId, finixTransferId: { in: chunk }, resolvedAt: null },
           select: { finixTransferId: true },
-        })
+        }))
       : Promise.resolve([]),
   ]);
 
@@ -130,10 +131,10 @@ export async function loadDonorRiskSignals(
     if (entry) entry.hasRecentSuccessfulDonation = true;
   }
 
-  const subs = await prisma.finixSubscription.findMany({
-    where: { churchId, finixPaymentInstrumentId: { in: instrumentIds } },
+  const subs = await findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({
+    where: { churchId, finixPaymentInstrumentId: { in: chunk } },
     select: { finixPaymentInstrumentId: true, state: true },
-  });
+  }));
 
   for (const s of subs) {
     const donorId = s.finixPaymentInstrumentId ? instrumentToDonor.get(s.finixPaymentInstrumentId) : undefined;

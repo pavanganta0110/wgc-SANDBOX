@@ -1,3 +1,4 @@
+import { queryInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import {
   loadDonorAggregatesBatch,
@@ -44,6 +45,17 @@ export interface DonorSummary {
  * than client-side, which is the distinction the "no loading all donors
  * into the browser" rule is actually protecting against.
  */
+/** Adds up a transfer total over a list too large for one query (see inChunks). */
+async function sumTransfers(ids: string[], query: (chunk: string[]) => PromiseLike<{ _sum: { amountCents: number | null }; _count: number }>) {
+  let amountCents = 0;
+  let count = 0;
+  for (const part of await queryInChunks(ids, query)) {
+    amountCents += part._sum.amountCents ?? 0;
+    count += part._count;
+  }
+  return { _sum: { amountCents }, _count: count };
+}
+
 export async function loadDonorSummary(
   churchId: string,
   dateFilter?: DateRangeFilter,
@@ -66,16 +78,18 @@ export async function loadDonorSummary(
   const [wgcProcessedAgg, externalAgg, invoiceContribution] = await Promise.all(
     [
       instrumentIds.length
-        ? prisma.finixTransfer.aggregate({
-            where: {
-              churchId,
-              finixPaymentInstrumentId: { in: instrumentIds },
-              state: "SUCCEEDED",
-              ...(dateFilter ? { createdAtFinix: dateFilter } : {}),
-            },
-            _sum: { amountCents: true },
-            _count: true,
-          })
+        ? sumTransfers(instrumentIds, (chunk) =>
+            prisma.finixTransfer.aggregate({
+              where: {
+                churchId,
+                finixPaymentInstrumentId: { in: chunk },
+                state: "SUCCEEDED",
+                ...(dateFilter ? { createdAtFinix: dateFilter } : {}),
+              },
+              _sum: { amountCents: true },
+              _count: true,
+            }),
+          )
         : Promise.resolve({ _sum: { amountCents: 0 }, _count: 0 }),
       prisma.externalDonation.findMany({
         where: externalDonationEligibilityWhere(churchId, {
