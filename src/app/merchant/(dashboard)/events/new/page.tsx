@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
-import { hasPermission } from "@/lib/auth/permissions";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { isAuthError } from "@/lib/auth/errors";
 import EventSettingsForm from "@/components/events/merchant/EventSettingsForm";
 import { loadOrganizationBrand } from "@/lib/eventRegistration/organizationBrand";
@@ -14,7 +14,7 @@ export default async function NewEventPage() {
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canManageEvents")) redirect("/merchant/events");
+  if (!(await hasPermissionAsViewed(auth, "canManageEvents"))) redirect("/merchant/events");
 
   const organization = await loadOrganizationBrand(auth.churchId);
 

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
-import { hasPermission } from "@/lib/auth/permissions";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { isAuthError } from "@/lib/auth/errors";
 import { loadEventStats } from "@/lib/eventRegistration/eventStats";
 import { formatEventDate } from "@/lib/eventRegistration/timezone";
@@ -22,7 +22,8 @@ export default async function EventsPage() {
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewEvents")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewEvents"))) redirect("/merchant/dashboard");
+  const canManage = await hasPermissionAsViewed(auth, "canManageEvents");
 
   const events = await prisma.event.findMany({
     where: { churchId: auth.churchId, archivedAt: null },
@@ -38,7 +39,7 @@ export default async function EventsPage() {
           <h2 className="text-lg font-medium">Events</h2>
           <p className="mt-1 text-sm text-gray-500">Registration pages for galas, tournaments, camps, classes and any other event — free or paid.</p>
         </div>
-        {hasPermission(auth, "canManageEvents") && (
+        {canManage && (
           <Link href="/merchant/events/new" className="mt-4 sm:mt-0 inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">
             New Event
           </Link>

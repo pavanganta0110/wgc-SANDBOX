@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // and refuse roles without the matching event permission.
 let session: Record<string, unknown>;
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: async () => session }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/lib/dashboardAudit", () => ({ logDashboardAction: vi.fn().mockResolvedValue(undefined) }));
 
 const eventFindFirst = vi.fn();

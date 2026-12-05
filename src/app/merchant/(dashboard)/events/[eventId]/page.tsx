@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
+import { allowedAsViewed, hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { isAuthError } from "@/lib/auth/errors";
 import { prisma } from "@/lib/prisma";
 import EventDetailClient from "@/components/events/merchant/EventDetailClient";
@@ -16,7 +17,10 @@ export default async function EventDetailPage({ params, searchParams }: { params
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewEvents")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewEvents"))) redirect("/merchant/dashboard");
+  const [canManage, canManageAttendees, canExport] = await Promise.all(
+    (["canManageEvents", "canManageEventAttendees", "canExportEvents"] as const).map((permission) => hasPermissionAsViewed(auth, permission))
+  );
 
   const { eventId } = await params;
   const { created } = await searchParams;
@@ -27,8 +31,10 @@ export default async function EventDetailPage({ params, searchParams }: { params
   // Who this event's gifts are credited to = the owner of its ticket page.
   // Assigning needs event management plus the giving-page reassignment
   // rights enforced by the API (owner, or admin who can edit all pages).
-  const canAssign =
-    hasPermission(auth, "canManageEvents") && (auth.role === "owner" || (auth.role === "admin" && hasPermission(auth, "canEditAllGivingLinks")));
+  const canAssign = await allowedAsViewed(
+    auth,
+    (a) => hasPermission(a, "canManageEvents") && (a.role === "owner" || (a.role === "admin" && hasPermission(a, "canEditAllGivingLinks")))
+  );
   const [ticketLink, members] = await Promise.all([
     event.givingLinkId
       ? prisma.givingLink.findFirst({ where: { id: event.givingLinkId, churchId: auth.churchId }, select: { ownerUserId: true } })
@@ -68,9 +74,9 @@ export default async function EventDetailPage({ params, searchParams }: { params
         eventId={event.id}
         organization={organization}
         justCreated={created === "draft" || created === "published" ? created : undefined}
-        canManage={hasPermission(auth, "canManageEvents")}
-        canManageAttendees={hasPermission(auth, "canManageEventAttendees")}
-        canExport={hasPermission(auth, "canExportEvents")}
+        canManage={canManage}
+        canManageAttendees={canManageAttendees}
+        canExport={canExport}
       />
     </div>
   );

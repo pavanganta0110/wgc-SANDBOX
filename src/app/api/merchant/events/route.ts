@@ -10,7 +10,7 @@ import { provisionEventGivingLink, resolveEventDonationLink } from "@/lib/eventR
 import { generateEventSlug } from "@/lib/eventRegistration/eventSlug";
 
 export async function GET() {
-  const guard = await guardEventsRoute("canViewEvents");
+  const guard = await guardEventsRoute("canViewEvents", { read: true });
   if ("response" in guard) return guard.response;
   const { auth } = guard;
 

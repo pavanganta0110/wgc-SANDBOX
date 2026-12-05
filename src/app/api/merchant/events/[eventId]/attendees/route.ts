@@ -6,7 +6,7 @@ import { parseCustomFields } from "@/lib/eventRegistration/customFields";
 type Ctx = { params: Promise<{ eventId: string }> };
 
 export async function GET(req: Request, { params }: Ctx) {
-  const guard = await guardEventsRoute("canViewEvents");
+  const guard = await guardEventsRoute("canViewEvents", { read: true });
   if ("response" in guard) return guard.response;
   const { auth } = guard;
   const { eventId } = await params;

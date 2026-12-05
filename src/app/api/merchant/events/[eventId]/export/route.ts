@@ -9,7 +9,7 @@ import { slugifyEventName } from "@/lib/eventRegistration/eventSlug";
 type Ctx = { params: Promise<{ eventId: string }> };
 
 export async function GET(req: Request, { params }: Ctx) {
-  const guard = await guardEventsRoute("canExportEvents");
+  const guard = await guardEventsRoute("canExportEvents", { read: true });
   if ("response" in guard) return guard.response;
   const { auth } = guard;
   const { eventId } = await params;
