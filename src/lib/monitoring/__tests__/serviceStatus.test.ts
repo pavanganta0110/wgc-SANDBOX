@@ -206,6 +206,39 @@ describe("getAllServiceStatuses — Supabase", () => {
 });
 
 describe("getAllServiceStatuses — Finix", () => {
+  const rejected = (httpStatus: number) => ({ createdAt: new Date(), severity: "ERROR", metadata: { kind: "CLIENT_ERROR", httpStatus } });
+  async function finixWith(events: unknown[], succeeded = 0) {
+    mockPrisma.systemHealthEvent.findFirst.mockResolvedValue({ createdAt: new Date() });
+    mockPrisma.systemHealthEvent.findMany.mockImplementation(({ where }: { where: { service: string } }) =>
+      Promise.resolve(where.service === "Finix" ? events : [])
+    );
+    mockPrisma.paymentAttempt.count.mockResolvedValue(succeeded);
+    const { finixStatus } = await loadModule();
+    return finixStatus();
+  }
+
+  it("rejected requests (400/404/422) alone leave Finix OPERATIONAL", async () => {
+    const status = await finixWith([rejected(422), rejected(404), rejected(400)]);
+    expect(status.status).toBe("OPERATIONAL");
+    expect(status.recentFailureCount).toBe(0);
+    expect(status.lastFailureAt).toBeNull();
+  });
+
+  it("rejected requests do not inflate the failure rate at higher volume", async () => {
+    const status = await finixWith([rejected(422), rejected(422), rejected(422)], 10);
+    expect(status.status).toBe("OPERATIONAL");
+  });
+
+  it("still counts other client errors, timeouts, and auth failures", async () => {
+    const other = await finixWith([{ createdAt: new Date(), severity: "ERROR", metadata: { kind: "CLIENT_ERROR", httpStatus: 405 } }]);
+    expect(other.status).toBe("DEGRADED");
+    const timeout = await finixWith([rejected(422), { createdAt: new Date(), severity: "ERROR", metadata: { kind: "TIMEOUT", httpStatus: null } }]);
+    expect(timeout.status).toBe("DEGRADED");
+    expect(timeout.recentFailureCount).toBe(1);
+    const auth = await finixWith([{ createdAt: new Date(), severity: "CRITICAL", metadata: { kind: "AUTH_FAILURE", httpStatus: 403 } }]);
+    expect(auth.status).toBe("OUTAGE");
+  });
+
   it("is UNKNOWN when no Finix technical failure has ever been observed", async () => {
     const { getAllServiceStatuses } = await loadModule();
     const statuses = await getAllServiceStatuses();

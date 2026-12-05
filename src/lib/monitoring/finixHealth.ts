@@ -41,6 +41,20 @@ function severityForFinixFailure(kind: FinixFailureKind): HealthEventSeverity {
   }
 }
 
+const REJECTED_REQUEST_HTTP_STATUSES = [400, 404, 422];
+
+/**
+ * True when Finix answered promptly and refused this particular request (bad
+ * input, unknown id). The event is still recorded and grouped as an error, but
+ * it says nothing about Finix's health, so finixStatus() leaves it out of the
+ * degraded/outage calculation. Anything else, including events with missing or
+ * unreadable metadata, still counts.
+ */
+export function isRejectedFinixRequest(metadata: unknown): boolean {
+  const m = metadata as { kind?: unknown; httpStatus?: unknown } | null | undefined;
+  return m?.kind === "CLIENT_ERROR" && typeof m.httpStatus === "number" && REJECTED_REQUEST_HTTP_STATUSES.includes(m.httpStatus);
+}
+
 /**
  * Strips a Finix resource path down to a stable operation label —
  * "/transfers/TRxxxxxxxxxxxx/reversals" -> "/transfers/:id/reversals" — so

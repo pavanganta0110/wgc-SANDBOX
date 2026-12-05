@@ -23,6 +23,7 @@ import {
   WEBHOOK_PENDING_AGE_THRESHOLD_MS,
 } from "./thresholds";
 import { isRecipientSpecificTwilioError } from "./twilioHealth";
+import { isRejectedFinixRequest } from "./finixHealth";
 
 /**
  * Server-only. Computes each System Health service card's status from
@@ -170,14 +171,16 @@ const FINIX_MIN_SAMPLE_SIZE = 5;
 
 export async function finixStatus(): Promise<ServiceStatus> {
   const since = new Date(Date.now() - FINIX_STATUS_WINDOW_MS);
-  const [failureEvents, successCount, lastEverFailure] = await Promise.all([
+  const [recentEvents, successCount, lastEverFailure] = await Promise.all([
     prisma.systemHealthEvent.findMany({
       where: { service: "Finix", createdAt: { gte: since } },
-      select: { createdAt: true, severity: true },
+      select: { createdAt: true, severity: true, metadata: true },
     }),
     prisma.paymentAttempt.count({ where: { status: "SUCCEEDED", createdAt: { gte: since } } }),
     prisma.systemHealthEvent.findFirst({ where: { service: "Finix" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
+
+  const failureEvents = recentEvents.filter((e) => !isRejectedFinixRequest(e.metadata));
 
   if (failureEvents.length === 0 && !lastEverFailure) {
     // Not "no data" the way Resend/Twilio/Aplos start out — the moment a
@@ -212,7 +215,7 @@ export async function finixStatus(): Promise<ServiceStatus> {
     note:
       totalSample < FINIX_MIN_SAMPLE_SIZE
         ? `${failureEvents.length} technical failure${failureEvents.length === 1 ? "" : "s"} in the last 15 minutes (low volume — showing failures, not a rate).`
-        : `${failureEvents.length} technical failure${failureEvents.length === 1 ? "" : "s"} of ~${totalSample} Finix operations in the last 15 minutes. Card declines are never counted here.`,
+        : `${failureEvents.length} technical failure${failureEvents.length === 1 ? "" : "s"} of ~${totalSample} Finix operations in the last 15 minutes. Card declines and rejected requests (400/404/422) are never counted here.`,
   };
 }
 
