@@ -187,6 +187,14 @@ export async function renderDonationReceiptPdfForPayment(paymentId: string, chur
   return { pdf, fileName };
 }
 
+/** "rate_limit_exceeded: Too many requests" — the name first, so the receipt retry job can tell why it failed. */
+function describeSendFailure(error: unknown): string {
+  const e = error as { name?: string; message?: string } | string | null | undefined;
+  if (!e) return "Email send failed";
+  if (typeof e === "string") return e;
+  return [e.name, e.message].filter(Boolean).join(": ") || "Email send failed";
+}
+
 export async function sendDonationReceipt(
   paymentId: string,
   churchId: string,
@@ -327,7 +335,7 @@ export async function sendDonationReceipt(
         acknowledgmentTextSnapshot: acknowledgmentText,
         recipientEmail: toEmail,
         sentAt: result.success ? new Date() : null,
-        failureReason: result.success ? null : String((result as any).error ?? "Email send failed"),
+        failureReason: result.success ? null : describeSendFailure(result.error),
         createdByUserId: actorUserId,
       },
     });

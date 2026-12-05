@@ -32,6 +32,7 @@ const RETRIGGERABLE_JOB_PATHS: Record<string, string> = {
   "reconcile-subscriptions": "/api/cron/reconcile-subscriptions",
   "invoice-reminders": "/api/cron/invoice-reminders",
   "event-emails": "/api/cron/event-emails",
+  "receipt-retry": "/api/cron/receipt-retry",
   "scheduled-campaigns": "/api/cron/scheduled-campaigns",
   "promo-shortfall-check": "/api/cron/promo-shortfall-check",
   "sms-addon-overage-check": "/api/cron/sms-addon-overage-check",

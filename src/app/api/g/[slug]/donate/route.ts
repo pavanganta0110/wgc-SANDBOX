@@ -9,6 +9,7 @@ import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { parseFinixDate } from "@/lib/finix/parseFinixDate";
 import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
 import { sendReceiptEmail } from "@/lib/giving/sendReceiptEmail";
+import { runAfterResponse } from "@/lib/runAfterResponse";
 import { sendDonationReceipt, notifyMerchantOfNewDonation } from "@/lib/giving/generateReceipt";
 import { syncPaymentToQuickBooks } from "@/lib/integrations/quickbooks/sync";
 import { triggerPlanningCenterSync } from "@/lib/integrations/planningcenter/syncTrigger";
@@ -890,7 +891,8 @@ async function handleDonate(req: Request, slug: string) {
         data: { status: "SUCCEEDED", donorId: donorRecord.id },
       });
 
-      await sendReceiptEmail(donor.email, fullName, church.name, totalCents, true, interval, church.id, donorRecord.id);
+      // After the response: the donor does not wait for the email provider.
+      runAfterResponse(() => sendReceiptEmail(donor.email, fullName, church.name, totalCents, true, interval, church.id, donorRecord.id));
 
       await prisma.givingLink.update({
         where: { id: link.id },
@@ -1074,69 +1076,75 @@ async function handleDonate(req: Request, slug: string) {
       }
     }
 
-    const receiptSettings = link.receiptSettingsJson as { sendAutomatically?: boolean } | null;
-    if (succeeded && (receiptSettings?.sendAutomatically ?? true)) {
-      try {
-        await sendDonationReceipt(newPayment.id, church.id);
-      } catch (err) {
-        console.error("Failed to send donation receipt:", err);
-      }
-    }
-
-    // Independent of receiptSettings.sendAutomatically (that setting is
-    // about the donor's own receipt) — gated only by the org's own
-    // DONATION_RECEIVED notification preference, same as every other
-    // seller-facing event.
-    if (succeeded) {
-      try {
-        await notifyMerchantOfNewDonation(newPayment.id, church.id);
-      } catch (err) {
-        console.error("Failed to notify merchant of new donation:", err);
-      }
-    }
-
-    if (succeeded) {
-      try {
-        await syncPaymentToQuickBooks(newPayment.id);
-      } catch (err) {
-        console.error("Failed to sync payment to QuickBooks:", err);
-      }
-      // Planning Center: send the gift now. Runs after the response and can never affect this payment.
-      triggerPlanningCenterSync(newPayment.id);
-    }
-
-    if (succeeded) {
-      try {
-        await emitEvent({
-          type: "donation.created",
-          churchId: church.id,
-          data: await withLedgerRow(church.id, newPayment.id, { paymentId: newPayment.id, donorId: donorRecord.id, amountCents: totalCents, donationAmountCents, givingLinkId: link.id }),
-        });
-      } catch (err) {
-        console.error("Failed to emit donation.created event:", err);
-      }
-
-      // A brand-new donor on a succeeded gift: look for an existing donor with the
-      // same name on a different email and, if found, queue a possible-match review
-      // for a human. Runs only after the payment and never merges or changes it.
-      if (donorRecord.created) {
+    // Receipt, merchant notice, QuickBooks, the donation.created event and the
+    // duplicate-donor check run after the response, in this order (the event's
+    // ledger row carries the receipt number). The money has already moved, so a
+    // slow or busy email provider must not keep the donor waiting.
+    runAfterResponse(async () => {
+      const receiptSettings = link.receiptSettingsJson as { sendAutomatically?: boolean } | null;
+      if (succeeded && (receiptSettings?.sendAutomatically ?? true)) {
         try {
-          await raisePossibleMatchForNewDonor({
-            churchId: church.id,
-            donorId: donorRecord.id,
-            name: fullName,
-            email: donor.email,
-            phone: donor.phone || null,
-            sourceType: "ONLINE_DONATION",
-            sourceId: newPayment.id,
-            donationAmountCents: totalCents,
-            donationDate: newPayment.createdAt,
-          });
+          await sendDonationReceipt(newPayment.id, church.id);
         } catch (err) {
-          console.error("Failed to check new donor for possible duplicates:", err);
+          console.error("Failed to send donation receipt:", err);
         }
       }
-    }
+
+      // Independent of receiptSettings.sendAutomatically (that setting is
+      // about the donor's own receipt) — gated only by the org's own
+      // DONATION_RECEIVED notification preference, same as every other
+      // seller-facing event.
+      if (succeeded) {
+        try {
+          await notifyMerchantOfNewDonation(newPayment.id, church.id);
+        } catch (err) {
+          console.error("Failed to notify merchant of new donation:", err);
+        }
+      }
+
+      if (succeeded) {
+        try {
+          await syncPaymentToQuickBooks(newPayment.id);
+        } catch (err) {
+          console.error("Failed to sync payment to QuickBooks:", err);
+        }
+        // Planning Center: send the gift now. Runs after the response and can never affect this payment.
+        triggerPlanningCenterSync(newPayment.id);
+      }
+
+      if (succeeded) {
+        try {
+          await emitEvent({
+            type: "donation.created",
+            churchId: church.id,
+            data: await withLedgerRow(church.id, newPayment.id, { paymentId: newPayment.id, donorId: donorRecord.id, amountCents: totalCents, donationAmountCents, givingLinkId: link.id }),
+          });
+        } catch (err) {
+          console.error("Failed to emit donation.created event:", err);
+        }
+
+        // A brand-new donor on a succeeded gift: look for an existing donor with the
+        // same name on a different email and, if found, queue a possible-match review
+        // for a human. Runs only after the payment and never merges or changes it.
+        if (donorRecord.created) {
+          try {
+            await raisePossibleMatchForNewDonor({
+              churchId: church.id,
+              donorId: donorRecord.id,
+              name: fullName,
+              email: donor.email,
+              phone: donor.phone || null,
+              sourceType: "ONLINE_DONATION",
+              sourceId: newPayment.id,
+              donationAmountCents: totalCents,
+              donationDate: newPayment.createdAt,
+            });
+          } catch (err) {
+            console.error("Failed to check new donor for possible duplicates:", err);
+          }
+        }
+      }
+    });
 
     // Giving Campaign attribution — if this donor arrived via a campaign's
     // per-recipient /gc/[token] link (see that route), credit their click

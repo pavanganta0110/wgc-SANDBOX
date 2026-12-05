@@ -83,6 +83,29 @@ interface WgcEmailOptions {
   };
 }
 
+/** Waits before each retry of a rate-limited send; about 15s in all. */
+const RATE_LIMIT_WAITS_MS = [1_000, 2_000, 4_000, 8_000];
+const MAX_RETRY_AFTER_MS = 10_000;
+
+type ResendPayload = Parameters<Resend["emails"]["send"]>[0];
+
+/**
+ * Sends, waiting and trying again while Resend answers "too many requests per
+ * second". Only that answer is retried: Resend refused the request, so nothing
+ * was sent and a second try cannot duplicate the email. A used-up daily or
+ * monthly quota, a rejected address or an unknown network failure is not retried.
+ */
+async function sendWithRateLimitRetry(payload: ResendPayload) {
+  for (let attempt = 0; ; attempt++) {
+    const response = await getResendClient().emails.send(payload);
+    if (response.error?.name !== "rate_limit_exceeded" || attempt >= RATE_LIMIT_WAITS_MS.length) return response;
+    const retryAfterMs = Number((response as { headers?: Record<string, string> | null }).headers?.["retry-after"]) * 1000;
+    const base = retryAfterMs > 0 ? Math.min(retryAfterMs, MAX_RETRY_AFTER_MS) : RATE_LIMIT_WAITS_MS[attempt];
+    // Jitter, so sends refused together do not all come back together.
+    await new Promise((resolve) => setTimeout(resolve, base + Math.random() * 500));
+  }
+}
+
 const MAX_ADDITIONAL_RECIPIENTS = 5;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -233,7 +256,7 @@ support@wgcpayments.com
 
   let result: { success: boolean; data?: any; error?: any };
   try {
-    const response = await getResendClient().emails.send({
+    const response = await sendWithRateLimitRetry({
       from: process.env.EMAIL_FROM || "WGC Payments <no-reply@wgcpayments.com>",
       replyTo: options.replyTo || process.env.SUPPORT_EMAIL || "support@wgcpayments.com",
       to: options.to,
