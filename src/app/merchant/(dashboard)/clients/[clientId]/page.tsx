@@ -9,6 +9,9 @@ import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import StateBadge from "@/components/merchant/StateBadge";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveScopedUserId, buildClientScope } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function ClientDetailPage({ params }: { params: Promise<{ clientId: string }> }) {
   const { pw } = await getPaymentWording();
@@ -19,14 +22,16 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ c
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewInvoices") && !hasPermission(auth, "canManageClients")) {
+  if (!(await hasPermissionAsViewed(auth, "canViewInvoices")) && !(await hasPermissionAsViewed(auth, "canManageClients"))) {
     redirect("/merchant/dashboard");
   }
+  const viewScope = await resolveViewScope(auth);
+  const ownerId = resolveScopedUserId(auth, viewScope);
   const canManage = hasPermission(auth, "canManageClients");
   const canCreateInvoices = hasPermission(auth, "canCreateInvoices");
 
   const { clientId } = await params;
-  const client = await prisma.client.findFirst({ where: { id: clientId, churchId: auth.churchId } });
+  const client = await prisma.client.findFirst({ where: { id: clientId, ...buildClientScope(auth, viewScope) } });
   if (!client) notFound();
 
   const linkedDonor = client.linkedDonorId
@@ -34,7 +39,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ c
     : null;
 
   const invoices = await prisma.invoice.findMany({
-    where: { clientId: client.id },
+    where: { clientId: client.id, ...(ownerId ? { createdByUserId: ownerId } : {}) },
     orderBy: { createdAt: "desc" },
     take: 50,
     select: { id: true, invoiceNumber: true, status: true, totalCents: true, amountPaidCents: true, balanceCents: true, dueDate: true, createdAt: true },

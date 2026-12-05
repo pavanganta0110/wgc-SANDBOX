@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import PrintfulConnectionCard from "@/components/merchant/PrintfulConnectionCard";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
-export default function PrintfulIntegrationPage() {
+export default async function PrintfulIntegrationPage() {
+  await requireOrganizationSettingsPage();
   return (
     <div>
       <Link href="/merchant/settings/integrations" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">

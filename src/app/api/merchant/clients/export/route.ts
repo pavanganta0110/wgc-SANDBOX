@@ -7,6 +7,9 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { loadClientAggregatesBatch, type ClientAggregates } from "@/lib/clients/clientsList";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { buildClientScope, resolveScopedUserId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 type ClientExportRow = {
   client: Awaited<ReturnType<typeof prisma.client.findMany>>[number];
@@ -50,11 +53,16 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const includeArchived = searchParams.get("includeArchived") === "true";
 
+  if (!(await hasPermissionAsViewed(auth, "canManageClients"))) {
+    return NextResponse.json({ error: "Missing required permission: canManageClients" }, { status: 403 });
+  }
+  const viewScope = await resolveViewScope(auth);
+
   const clients = await prisma.client.findMany({
-    where: { churchId: auth.churchId, ...(includeArchived ? {} : { archivedAt: null }) },
+    where: { ...buildClientScope(auth, viewScope), ...(includeArchived ? {} : { archivedAt: null }) },
     orderBy: { displayName: "asc" },
   });
-  const aggregates = await loadClientAggregatesBatch(clients.map((c) => c.id));
+  const aggregates = await loadClientAggregatesBatch(clients.map((c) => c.id), resolveScopedUserId(auth, viewScope) ?? undefined);
 
   const rows: ClientExportRow[] = clients.map((client) => ({ client, aggregates: aggregates.get(client.id) }));
   const csv = buildCsvExport(rows, columns());

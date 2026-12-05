@@ -315,7 +315,7 @@ export default async function RefundsPage({
           )}
         </div>
 
-        {id && <RefundDetailPanel refundId={id} churchId={churchId} canSendReceipt={hasPermission(auth, "canViewAllTransactions")} />}
+        {id && <RefundDetailPanel refundId={id} churchId={churchId} scope={refundScope} canSendReceipt={hasPermission(auth, "canViewAllTransactions")} />}
       </div>
     </div>
   );

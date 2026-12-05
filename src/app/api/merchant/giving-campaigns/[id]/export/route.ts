@@ -5,6 +5,7 @@ import { isAuthError } from "@/lib/auth/errors";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import { buildCsvExport, csvResponse, type CsvColumn } from "@/lib/csvExport";
 import { matchesCampaignExportFilter, parseCampaignExportFilter } from "@/lib/giving-campaigns-export";
+import { canViewGivingCampaigns } from "@/lib/auth/pageAccess";
 
 type Recipient = {
   recipientName: string | null;
@@ -27,7 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  if (!getDonorPermissions(auth.rawRole).canExport) {
+  if (!getDonorPermissions(auth.rawRole).canExport || !(await canViewGivingCampaigns(auth))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

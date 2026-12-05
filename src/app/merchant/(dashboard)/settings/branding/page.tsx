@@ -2,9 +2,11 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import BrandingSettingsForm from "@/components/merchant/BrandingSettingsForm";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function BrandingSettingsPage() {
   const { pw } = await getPaymentWording();
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const church = await prisma.church.findUnique({
     where: { id: session!.churchId! },

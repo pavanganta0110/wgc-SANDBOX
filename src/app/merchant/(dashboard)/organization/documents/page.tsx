@@ -2,8 +2,10 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { getOrganizationPermissions } from "@/lib/organization/organizationPermissions";
 import DocumentsPanel from "@/components/merchant/DocumentsPanel";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function OrganizationDocumentsPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
 
   // Team-access Checkpoint 4A: explicit wgc_admin rejection — see the

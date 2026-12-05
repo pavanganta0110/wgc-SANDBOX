@@ -6,6 +6,8 @@ import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { computePledgeFulfillment } from "@/lib/pledges/pledgeFulfillment";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
 
 /**
  * Lists this pledge's donor's own external donations that aren't already
@@ -29,7 +31,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ pledgeI
   }
 
   const { pledgeId } = await params;
-  const pledge = await prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId } });
+  const ownerId = resolveScopedUserId(auth, await resolveViewScope(auth));
+  const pledge = await prisma.pledge.findFirst({ where: { id: pledgeId, churchId: auth.churchId, ...(ownerId ? { attributedUserId: ownerId } : {}) } });
   if (!pledge) return toSafeErrorResponse("Pledge not found", 404);
   if (!pledge.donorId) return NextResponse.json({ donations: [] });
 

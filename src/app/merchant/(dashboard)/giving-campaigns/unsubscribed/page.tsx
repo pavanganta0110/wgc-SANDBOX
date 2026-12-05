@@ -1,20 +1,16 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
-import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { getDonorPermissions } from "@/lib/donors/donorPermissions";
+import { requireGivingCampaignsPage } from "@/lib/auth/pageAccess";
 import { formatDateTimeCDT as formatDateTime } from "@/lib/formatDateTimeCDT";
 import AddUnsubscribeForm from "@/components/merchant/AddUnsubscribeForm";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 
 export default async function UnsubscribedPage() {
   const { pw } = await getPaymentWording();
-  const session = await getSession();
-  const permissions = getDonorPermissions(session?.role);
-  if (!session?.churchId || !permissions.canView) redirect("/merchant/dashboard");
+  const { auth, permissions } = await requireGivingCampaignsPage();
 
-  const rows = await prisma.emailOptOut.findMany({ where: { churchId: session.churchId }, orderBy: { createdAt: "desc" }, take: 1000 });
+  const rows = await prisma.emailOptOut.findMany({ where: { churchId: auth.churchId }, orderBy: { createdAt: "desc" }, take: 1000 });
 
   return (
     <div>

@@ -9,6 +9,9 @@ import { isValidEmail } from "@/lib/donors/donorContact";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveViewAsAuth } from "@/lib/auth/viewAsAccess";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
 
 const DEFAULT_EXPIRY_DAYS = 14;
 
@@ -20,12 +23,14 @@ export async function GET(req: Request) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  const permissions = getSubscriptionPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canView) {
+  const viewAuth = await resolveViewAsAuth(auth);
+  const allowed = [auth, viewAuth].every((a) => getSubscriptionPermissions(a.impersonation ? "owner" : a.rawRole).canView);
+  if (!allowed) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const ownerId = resolveScopedUserId(auth, await resolveViewScope(auth));
   const links = await prisma.subscriptionSetupLink.findMany({
-    where: { churchId: auth.churchId },
+    where: { churchId: auth.churchId, ...(ownerId ? { createdByUserId: ownerId } : {}) },
     orderBy: { createdAt: "desc" },
     take: 200,
   });

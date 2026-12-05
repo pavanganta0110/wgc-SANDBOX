@@ -6,8 +6,10 @@ import { checkPendingFunding } from "@/lib/organization/pendingFundingCheck";
 import BankAccountPanel from "@/components/merchant/BankAccountPanel";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function OrganizationBankAccountPage() {
+  await requireOrganizationSettingsPage();
   // Team-access Checkpoint 4B: previously fetched and rendered bank-account
   // data unconditionally (only the edit button was gated on
   // canUpdateBankAccount) — VIEWER/FUNDRAISER, and even a wgc_admin session

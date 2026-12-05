@@ -20,7 +20,9 @@ export interface PossibleDuplicateClient {
 export async function findPossibleDuplicateClients(
   churchId: string,
   input: { normalizedEmail?: string | null; normalizedPhone?: string | null; organizationName?: string | null },
-  excludeClientId?: string
+  excludeClientId?: string,
+  /** Set for someone limited to their own clients, so the warning never shows another person's. */
+  createdByUserId?: string
 ): Promise<PossibleDuplicateClient[]> {
   const orConditions: Array<Record<string, unknown>> = [];
   if (input.normalizedEmail) orConditions.push({ normalizedEmail: input.normalizedEmail });
@@ -33,6 +35,7 @@ export async function findPossibleDuplicateClients(
   const candidates = await prisma.client.findMany({
     where: {
       churchId,
+      ...(createdByUserId ? { createdByUserId } : {}),
       archivedAt: null,
       ...(excludeClientId ? { id: { not: excludeClientId } } : {}),
       OR: orConditions,

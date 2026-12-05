@@ -3,6 +3,7 @@ import Link from "next/link";
 import StateBadge from "@/components/merchant/StateBadge";
 import { getPaymentMethodAvailability, type PaymentMethodAvailability } from "@/lib/payments/paymentMethodAvailability";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 const LABELS: Record<string, string> = {
   CARD: "Credit/Debit Card",
@@ -51,6 +52,7 @@ async function WalletStatusCard({ title, availability }: { title: string; availa
 
 export default async function PaymentMethodsSettingsPage() {
   const { pw } = await getPaymentWording();
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const availability = await getPaymentMethodAvailability(session!.churchId!);
   const [card, ach, applePay, googlePay] = availability;

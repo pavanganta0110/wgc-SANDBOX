@@ -11,6 +11,9 @@ import { loadPledgesList } from "@/lib/pledges/loadPledgesList";
 import RecordPledgeForm from "@/components/merchant/RecordPledgeForm";
 import LinkPledgeFulfillmentButton from "@/components/merchant/LinkPledgeFulfillmentButton";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveScopedUserId, resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export default async function PledgeCampaignDetailPage({ params }: { params: Promise<{ campaignId: string }> }) {
   const { pw } = await getPaymentWording();
@@ -21,7 +24,11 @@ export default async function PledgeCampaignDetailPage({ params }: { params: Pro
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewPledges")) redirect("/merchant/dashboard");
+  if (!(await hasPermissionAsViewed(auth, "canViewPledges"))) redirect("/merchant/dashboard");
+  const viewScope = await resolveViewScope(auth);
+  // A user-specific view lists only that person's pledges and only donors they can see.
+  const ownerId = resolveScopedUserId(auth, viewScope);
+  const donorIds = await resolveScopedDonorIds(auth, viewScope);
 
   const { campaignId } = await params;
   const campaign = await prisma.pledgeCampaign.findFirst({ where: { id: campaignId, churchId: auth.churchId } });
@@ -29,8 +36,8 @@ export default async function PledgeCampaignDetailPage({ params }: { params: Pro
 
   const [progress, pledges, donors] = await Promise.all([
     computeCampaignProgress(auth.churchId, campaignId),
-    loadPledgesList(auth.churchId, { pledgeCampaignId: campaignId }),
-    prisma.donor.findMany({ where: { churchId: auth.churchId, archivedAt: null }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" }, take: 500 }),
+    loadPledgesList(auth.churchId, { pledgeCampaignId: campaignId, attributedUserId: ownerId ?? undefined }),
+    prisma.donor.findMany({ where: { churchId: auth.churchId, archivedAt: null, ...(donorIds ? { id: { in: donorIds } } : {}) }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" }, take: 500 }),
   ]);
 
   return (

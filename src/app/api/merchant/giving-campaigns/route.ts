@@ -10,6 +10,7 @@ import { generateCampaignTrackingToken } from "@/lib/giving/campaignTemplate";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { isSmsConfigured } from "@/lib/sms/sendText";
 import { isSmsAddonActive } from "@/lib/billing/smsAddonSubscriptionService";
+import { canViewGivingCampaigns } from "@/lib/auth/pageAccess";
 
 const CHANNELS = new Set(["EMAIL", "TEXT"]);
 
@@ -24,7 +25,7 @@ export async function GET() {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  if (!getDonorPermissions(auth.rawRole).canView) {
+  if (!getDonorPermissions(auth.rawRole).canView || !(await canViewGivingCampaigns(auth))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

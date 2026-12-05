@@ -9,6 +9,8 @@ import { loadRefundDetail } from "@/lib/finix/refundDetail";
 import { titleCase, Row, FlowStep } from "@/components/merchant/RefundDetailPrimitives";
 import DonorNameLink from "@/components/merchant/DonorNameLink";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { buildRefundScope } from "@/lib/auth/scopes";
 
 export default async function RefundFullDetailPage({
   params,
@@ -20,7 +22,8 @@ export default async function RefundFullDetailPage({
   const churchId = auth.churchId;
   const { refundId } = await params;
 
-  const detail = await loadRefundDetail(refundId, churchId);
+  const scope = await buildRefundScope(auth, await resolveViewScope(auth));
+  const detail = await loadRefundDetail(refundId, churchId, scope);
 
   if (!detail) {
     return (

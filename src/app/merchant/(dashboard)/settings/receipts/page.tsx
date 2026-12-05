@@ -4,9 +4,11 @@ import ReceiptSettingsForm from "@/components/merchant/ReceiptSettingsForm";
 import { DEFAULT_RECEIPT_SUBJECT_TEMPLATE, DEFAULT_RECEIPT_THANK_YOU_MESSAGE, DEFAULT_RECEIPT_DISCLAIMER } from "@/lib/settings/receiptDefaults";
 import { DEFAULT_NO_GOODS_SERVICES_TEXT, DEFAULT_GOODS_SERVICES_TEMPLATE } from "@/lib/settings/acknowledgmentDefaults";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function ReceiptSettingsPage() {
   const { pw } = await getPaymentWording();
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const church = await prisma.church.findUnique({ where: { id: session!.churchId! } });
   if (!church) return null;

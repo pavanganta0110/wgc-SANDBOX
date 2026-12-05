@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/auth/session";
 import { loadOrganizationProfile } from "@/lib/organization/organizationProfileLoader";
 import StateBadge from "@/components/merchant/StateBadge";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -12,6 +13,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export default async function OrganizationVerificationPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const profile = await loadOrganizationProfile(session!.churchId!);
   if (!profile) return null;

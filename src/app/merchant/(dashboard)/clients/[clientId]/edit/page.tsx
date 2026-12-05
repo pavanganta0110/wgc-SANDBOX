@@ -4,6 +4,8 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { prisma } from "@/lib/prisma";
 import ClientForm from "@/components/merchant/ClientForm";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { buildClientScope } from "@/lib/auth/scopes";
 
 export default async function EditClientPage({ params }: { params: Promise<{ clientId: string }> }) {
   let auth;
@@ -21,7 +23,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ cli
   }
 
   const { clientId } = await params;
-  const client = await prisma.client.findFirst({ where: { id: clientId, churchId: auth.churchId } });
+  const client = await prisma.client.findFirst({ where: { id: clientId, ...buildClientScope(auth, await resolveViewScope(auth)) } });
   if (!client) notFound();
 
   const linkedDonor = client.linkedDonorId

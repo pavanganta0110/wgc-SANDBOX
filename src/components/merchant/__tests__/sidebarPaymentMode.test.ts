@@ -8,6 +8,7 @@ const access: NavAccess = {
   canViewFunds: true,
   canViewStudents: true,
   canViewBillingPlan: true,
+  canViewEmailLogs: true,
 };
 
 const flatten = (items: ReturnType<typeof visibleNavItems>) =>

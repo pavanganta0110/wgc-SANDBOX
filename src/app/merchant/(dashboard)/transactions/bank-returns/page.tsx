@@ -19,6 +19,7 @@ import BankReturnRowActions from "@/components/merchant/BankReturnRowActions";
 import { parseVisibleBankReturnColumns } from "@/lib/bankReturnColumns";
 import { PinButton } from "@/components/merchant/PaymentDetailActions";
 import { Landmark } from "lucide-react";
+import { redirectIfViewAsLacksSettlementAccess } from "@/lib/auth/viewAsAccess";
 
 function StackedDateTime({ date }: { date: Date | null | undefined }) {
   if (!date) return <span className="text-slate-400">—</span>;
@@ -54,6 +55,7 @@ export default async function BankReturnsPage({
   if (!session?.churchId || !getSettlementPermissions(session.role).canView) {
     redirect("/merchant/dashboard");
   }
+  await redirectIfViewAsLacksSettlementAccess();
   const churchId = session.churchId;
   const { range, from, to, last4, amount, buyer: buyerFilter, org, cols, id } = await searchParams;
   const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(session.churchId));

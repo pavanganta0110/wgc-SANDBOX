@@ -49,7 +49,8 @@ export function getOrganizationPermissions(role: SessionRole | null | undefined)
 
   const base = ROLE_PERMISSIONS[normalized];
   return {
-    canView: true,
+    // The Company section (bank account, documents, contacts) is owner/admin only.
+    canView: base.canManageOrgSettings,
     canEditProfile: base.canManageOrgSettings,
     canRequestRestrictedChange: base.canManageOrgSettings,
     canUpdateBankAccount: base.canManageBankAccount,

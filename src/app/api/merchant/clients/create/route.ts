@@ -7,6 +7,8 @@ import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { normalizeEmail, normalizePhone, isValidEmail, isValidPhone } from "@/lib/donors/donorContact";
 import { computeClientDisplayName } from "@/lib/clients/clientDisplayName";
 import { findPossibleDuplicateClients } from "@/lib/clients/clientDuplicates";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { ownViewScope } from "@/lib/auth/pageAccess";
 
 function cleanString(value: unknown, maxLength = 200): string | null {
   if (typeof value !== "string") return null;
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
   // proceed anyway once the merchant has reviewed the warning. Never a hard
   // block, per the approved spec.
   if (!body.acknowledgeDuplicates) {
-    const duplicates = await findPossibleDuplicateClients(auth.churchId, { normalizedEmail, normalizedPhone, organizationName });
+    const duplicates = await findPossibleDuplicateClients(auth.churchId, { normalizedEmail, normalizedPhone, organizationName }, undefined, resolveScopedUserId(auth, ownViewScope(auth)) ?? undefined);
     if (duplicates.length > 0) {
       return NextResponse.json({ possibleDuplicates: duplicates }, { status: 409 });
     }

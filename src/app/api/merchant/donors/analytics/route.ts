@@ -9,6 +9,7 @@ import { loadDonationTrend, loadTopDonors, type TopDonorMetric } from "@/lib/don
 import { loadDonorAnalyticsExtended, loadDonorGrowth } from "@/lib/donors/donorAnalyticsExtended";
 import { loadDonorPaymentMethodMix } from "@/lib/donors/donorBreakdowns";
 import { prisma } from "@/lib/prisma";
+import { canReadOrganizationDataAsViewed } from "@/lib/auth/pageAccess";
 
 // Organization scope is always resolved from the authenticated session —
 // never accepted from the browser, even though callers could try to pass
@@ -22,7 +23,8 @@ export async function GET(req: Request) {
     throw err;
   }
   const permissions = getDonorPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canView) {
+  // These summaries cover the whole organization and cannot be narrowed to one person's donors.
+  if (!permissions.canView || !(await canReadOrganizationDataAsViewed(auth))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

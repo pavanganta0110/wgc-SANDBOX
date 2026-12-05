@@ -6,9 +6,11 @@ import PortalActivityCard from "@/components/merchant/PortalActivityCard";
 import { resolvePortalAccent } from "@/lib/donorPortal/portalBrand";
 import { loadPortalActivity } from "@/lib/donorPortal/portalActivity";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function GivingSettingsPage() {
   const { pw } = await getPaymentWording();
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const churchId = session!.churchId!;
   const [church, givingLinks] = await Promise.all([

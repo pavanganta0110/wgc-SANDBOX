@@ -1,8 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { getDonorPermissions } from "@/lib/donors/donorPermissions";
+import { requireGivingCampaignsPage } from "@/lib/auth/pageAccess";
 import { formatDateTimeCDT as formatDateTime } from "@/lib/formatDateTimeCDT";
 import StateBadge from "@/components/merchant/StateBadge";
 import CampaignSeriesControls from "@/components/merchant/CampaignSeriesControls";
@@ -10,13 +8,8 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 
 export default async function GivingCampaignsPage() {
   const { pw } = await getPaymentWording();
-  const session = await getSession();
-  const permissions = getDonorPermissions(session?.role);
-  // Email campaigns go to the whole donor list: organization-level roles only.
-  if (!session?.churchId || !permissions.canView || session.role === "fundraiser" || session.role === "viewer") {
-    redirect("/merchant/dashboard");
-  }
-  const churchId = session.churchId;
+  const { auth, permissions } = await requireGivingCampaignsPage();
+  const churchId = auth.churchId;
 
   const unsubscribedCount = await prisma.emailOptOut.count({ where: { churchId } });
   const campaigns = await prisma.givingCampaign.findMany({

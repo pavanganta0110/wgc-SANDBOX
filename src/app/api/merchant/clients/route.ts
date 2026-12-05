@@ -4,6 +4,9 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { normalizeEmail, normalizePhone } from "@/lib/donors/donorContact";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { buildClientScope } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 /** Lightweight client search — used by the invoice builder's client picker
  * (type-ahead) as well as any other future consumer that just needs a
@@ -27,9 +30,14 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const search = (searchParams.get("q") || "").trim();
 
+  if (!(await hasPermissionAsViewed(auth, "canViewInvoices"))) {
+    return NextResponse.json({ error: "Missing required permission: canViewInvoices" }, { status: 403 });
+  }
+  const clientScope = buildClientScope(auth, await resolveViewScope(auth));
+
   const clients = await prisma.client.findMany({
     where: {
-      churchId: auth.churchId,
+      ...clientScope,
       archivedAt: null,
       ...(search
         ? {

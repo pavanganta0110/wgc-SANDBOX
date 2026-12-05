@@ -8,6 +8,9 @@ import { validationError } from "@/lib/utils/validationError";
 import { computeCampaignProgress } from "@/lib/pledges/pledgeFulfillment";
 import { loadPledgesList } from "@/lib/pledges/loadPledgesList";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ campaignId: string }> }) {
   let auth;
@@ -28,9 +31,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ campaig
   const campaign = await prisma.pledgeCampaign.findFirst({ where: { id: campaignId, churchId: auth.churchId } });
   if (!campaign) return validationError("Campaign not found", 404);
 
+  if (!(await hasPermissionAsViewed(auth, "canViewPledges"))) return toSafeErrorResponse("Missing required permission: canViewPledges", 403);
+  const ownerId = resolveScopedUserId(auth, await resolveViewScope(auth));
+
   const [progress, pledges] = await Promise.all([
     computeCampaignProgress(auth.churchId, campaignId),
-    loadPledgesList(auth.churchId, { pledgeCampaignId: campaignId }),
+    loadPledgesList(auth.churchId, { pledgeCampaignId: campaignId, attributedUserId: ownerId ?? undefined }),
   ]);
 
   return NextResponse.json({ campaign, progress, pledges });

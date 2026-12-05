@@ -14,6 +14,8 @@ export interface ClientsListFilters {
   search?: string;
   archivedStatus?: "active" | "archived" | "all";
   clientType?: "INDIVIDUAL" | "ORGANIZATION";
+  /** Set for a user-specific view: only clients, and invoice totals, that user created. */
+  createdByUserId?: string;
 }
 
 export interface ClientsListSort {
@@ -32,12 +34,12 @@ const EMPTY_AGGREGATES: ClientAggregates = { totalInvoicedCents: 0, totalPaidCen
  * query, mirroring loadDonorAggregatesBatch's "never store, always compute
  * on read" approach — an invoice's totals are the source of truth, never
  * duplicated onto the Client row where they could drift. */
-export async function loadClientAggregatesBatch(clientIds: string[]): Promise<Map<string, ClientAggregates>> {
+export async function loadClientAggregatesBatch(clientIds: string[], createdByUserId?: string): Promise<Map<string, ClientAggregates>> {
   const result = new Map<string, ClientAggregates>();
   if (clientIds.length === 0) return result;
 
   const invoices = await prisma.invoice.findMany({
-    where: { clientId: { in: clientIds }, status: { not: "VOID" } },
+    where: { clientId: { in: clientIds }, status: { not: "VOID" }, ...(createdByUserId ? { createdByUserId } : {}) },
     select: { clientId: true, totalCents: true, amountPaidCents: true, balanceCents: true, createdAt: true },
   });
 
@@ -64,6 +66,7 @@ export async function loadClientsList(
 ): Promise<{ rows: ClientListRow[]; totalCount: number }> {
   const where: Prisma.ClientWhereInput = {
     churchId,
+    ...(filters.createdByUserId ? { createdByUserId: filters.createdByUserId } : {}),
     ...(filters.archivedStatus === "archived" ? { archivedAt: { not: null } } : filters.archivedStatus === "all" ? {} : { archivedAt: null }),
     ...(filters.clientType ? { clientType: filters.clientType } : {}),
   };
@@ -92,13 +95,13 @@ export async function loadClientsList(
   if (!isAggregateSort) {
     const orderBy: Prisma.ClientOrderByWithRelationInput = { [sort.key]: sort.dir };
     const clients = await prisma.client.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize });
-    const aggregates = await loadClientAggregatesBatch(clients.map((c) => c.id));
+    const aggregates = await loadClientAggregatesBatch(clients.map((c) => c.id), filters.createdByUserId);
     return { rows: clients.map((client) => ({ client, aggregates: aggregates.get(client.id) ?? EMPTY_AGGREGATES })), totalCount };
   }
 
   const CANDIDATE_CAP = 2000;
   const candidates = await prisma.client.findMany({ where, take: CANDIDATE_CAP });
-  const aggregates = await loadClientAggregatesBatch(candidates.map((c) => c.id));
+  const aggregates = await loadClientAggregatesBatch(candidates.map((c) => c.id), filters.createdByUserId);
   const withAggregates = candidates.map((client) => ({ client, aggregates: aggregates.get(client.id) ?? EMPTY_AGGREGATES }));
   const aggregateKey = sort.key as "totalInvoicedCents" | "outstandingBalanceCents";
   withAggregates.sort((a, b) => {

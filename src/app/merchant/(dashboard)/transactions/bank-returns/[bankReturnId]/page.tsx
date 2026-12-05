@@ -11,6 +11,7 @@ import { loadBankReturnDetail } from "@/lib/finix/bankReturnDetail";
 import { formatAchReturnReason } from "@/lib/finix/achReturnReasonCodes";
 import { titleCase, Row, FlowStep } from "@/components/merchant/RefundDetailPrimitives";
 import DonorNameLink from "@/components/merchant/DonorNameLink";
+import { redirectIfViewAsLacksSettlementAccess } from "@/lib/auth/viewAsAccess";
 
 export default async function BankReturnFullDetailPage({
   params,
@@ -18,10 +19,11 @@ export default async function BankReturnFullDetailPage({
   params: Promise<{ bankReturnId: string }>;
 }) {
   const session = await getSession();
-  // Same gate as the list: bank returns carry donor details and have no per-person attribution.
+  // Same gate as the list: bank returns cannot be narrowed to one person's records.
   if (!session?.churchId || !getSettlementPermissions(session.role).canView) {
     redirect("/merchant/dashboard");
   }
+  await redirectIfViewAsLacksSettlementAccess();
   const churchId = session.churchId;
   const { bankReturnId } = await params;
 

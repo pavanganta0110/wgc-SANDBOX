@@ -10,6 +10,7 @@ import { getSubscriptionPermissions } from "@/lib/subscriptions/subscriptionPerm
 import { loadRecurringDonorsAnalytics } from "@/lib/subscriptions/recurringDonorsAnalytics";
 import { loadRecoveryAnalytics } from "@/lib/subscriptions/recoveryAnalytics";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { canReadOrganizationDataAsViewed } from "@/lib/auth/pageAccess";
 
 const ACTION_LABELS: Record<string, string> = {
   UPDATE_LINK_SENT: "Payment update link sent",
@@ -30,7 +31,7 @@ export default async function RecurringGivingRecoveryPage() {
   }
   const permissions = getSubscriptionPermissions(auth.impersonation ? "owner" : auth.rawRole);
   // Recovery analytics cover every recurring donor in the organization.
-  if (!permissions.canView || (!auth.impersonation && (auth.rawRole === "fundraiser" || auth.rawRole === "viewer"))) {
+  if (!permissions.canView || (!auth.impersonation && (auth.rawRole === "fundraiser" || auth.rawRole === "viewer")) || !(await canReadOrganizationDataAsViewed(auth))) {
     redirect("/merchant/dashboard");
   }
 

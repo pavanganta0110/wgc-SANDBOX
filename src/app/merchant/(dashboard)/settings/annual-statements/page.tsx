@@ -3,8 +3,10 @@ import { ArrowLeft } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import StatementSettingsForm from "@/components/merchant/StatementSettingsForm";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function StatementSettingsPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const churchId = session!.churchId!;
 

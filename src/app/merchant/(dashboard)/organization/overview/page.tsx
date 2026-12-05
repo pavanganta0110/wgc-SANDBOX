@@ -7,6 +7,7 @@ import { getOrganizationPermissions } from "@/lib/organization/organizationPermi
 import { loadOrganizationProfile } from "@/lib/organization/organizationProfileLoader";
 import RequestChangeButton from "@/components/merchant/RequestChangeButton";
 import SubscriptionSummaryCard from "@/components/billing/SubscriptionSummaryCard";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 function Row({ label, value, area, canRequest }: { label: string; value: string; area?: string; canRequest?: boolean }) {
   return (
@@ -23,6 +24,7 @@ function Row({ label, value, area, canRequest }: { label: string; value: string;
 }
 
 export default async function OrganizationOverviewPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
 
   // Team-access Checkpoint 4A: explicit wgc_admin rejection — see the

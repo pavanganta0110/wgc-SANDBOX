@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { redirect, notFound } from "next/navigation";
+import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { getDonorPermissions } from "@/lib/donors/donorPermissions";
+import { requireGivingCampaignsPage } from "@/lib/auth/pageAccess";
 import { formatDateTimeCDT as formatDateTime } from "@/lib/formatDateTimeCDT";
 import StateBadge from "@/components/merchant/StateBadge";
 import CampaignSeriesControls from "@/components/merchant/CampaignSeriesControls";
@@ -12,12 +11,8 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 
 export default async function GivingCampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { pw } = await getPaymentWording();
-  const session = await getSession();
-  const permissions = getDonorPermissions(session?.role);
-  if (!session?.churchId || !permissions.canView) {
-    redirect("/merchant/dashboard");
-  }
-  const churchId = session.churchId;
+  const { auth, permissions } = await requireGivingCampaignsPage();
+  const churchId = auth.churchId;
   const { id } = await params;
 
   const campaign = await prisma.givingCampaign.findFirst({ where: { id, churchId } });

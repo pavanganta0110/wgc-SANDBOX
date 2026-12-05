@@ -8,6 +8,9 @@ import { loadClientsList, type ClientsListSort } from "@/lib/clients/clientsList
 import { formatCents } from "@/lib/format";
 import Pagination from "@/components/merchant/Pagination";
 import ClientRowActions from "@/components/merchant/ClientRowActions";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 const PAGE_SIZE = 25;
 
@@ -23,9 +26,10 @@ export default async function ClientsPage({
     if (isAuthError(err)) redirect("/merchant/login");
     throw err;
   }
-  if (!hasPermission(auth, "canViewInvoices") && !hasPermission(auth, "canManageClients")) {
+  if (!(await hasPermissionAsViewed(auth, "canViewInvoices")) && !(await hasPermissionAsViewed(auth, "canManageClients"))) {
     redirect("/merchant/dashboard");
   }
+  const ownerId = resolveScopedUserId(auth, await resolveViewScope(auth)) ?? undefined;
   const canManage = hasPermission(auth, "canManageClients");
 
   const sp = await searchParams;
@@ -38,7 +42,7 @@ export default async function ClientsPage({
 
   const { rows, totalCount } = await loadClientsList(
     auth.churchId,
-    { search: sp.q, archivedStatus, clientType: sp.type === "ORGANIZATION" || sp.type === "INDIVIDUAL" ? sp.type : undefined },
+    { createdByUserId: ownerId, search: sp.q, archivedStatus, clientType: sp.type === "ORGANIZATION" || sp.type === "INDIVIDUAL" ? sp.type : undefined },
     { key: sortKey, dir: sortDir },
     page,
     PAGE_SIZE

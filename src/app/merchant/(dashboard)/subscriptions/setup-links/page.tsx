@@ -1,6 +1,13 @@
 import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import EmptyState from "@/components/merchant/reporting/ui/EmptyState";
 import { getSession } from "@/lib/auth/session";
+import { redirect } from "next/navigation";
+import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
+import { isAuthError } from "@/lib/auth/errors";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { resolveViewAsAuth } from "@/lib/auth/viewAsAccess";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { getSubscriptionPermissions } from "@/lib/subscriptions/subscriptionPermissions";
 import { prisma } from "@/lib/prisma";
 import { Send } from "lucide-react";
 import { formatCents } from "@/lib/format";
@@ -12,11 +19,19 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 
 export default async function SetupLinksPage() {
   const { pw } = await getPaymentWording();
-  const session = await getSession();
-  const churchId = session!.churchId!;
+  let auth;
+  try {
+    auth = await requireMerchantSession(true);
+  } catch (err) {
+    if (isAuthError(err)) redirect("/merchant/login");
+    throw err;
+  }
+  const viewAuth = await resolveViewAsAuth(auth);
+  if (!getSubscriptionPermissions(viewAuth.impersonation ? "owner" : viewAuth.rawRole).canView) redirect("/merchant/dashboard");
+  const ownerId = resolveScopedUserId(auth, await resolveViewScope(auth));
 
   const links = await prisma.subscriptionSetupLink.findMany({
-    where: { churchId },
+    where: { churchId: auth.churchId, ...(ownerId ? { createdByUserId: ownerId } : {}) },
     orderBy: { createdAt: "desc" },
     take: 200,
   });

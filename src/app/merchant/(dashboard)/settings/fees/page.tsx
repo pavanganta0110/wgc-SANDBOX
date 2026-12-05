@@ -5,9 +5,11 @@ import { formatCents } from "@/lib/format";
 import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
 import { getFeeRates } from "@/lib/giving/merchantRates";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function FeesSettingsPage() {
   const { pw } = await getPaymentWording();
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const churchId = session!.churchId!;
   const pricing = await prisma.churchPricing.findUnique({ where: { churchId } });

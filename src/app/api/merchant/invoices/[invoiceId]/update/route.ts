@@ -6,6 +6,8 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { parseAndCalculateLineItems, totalsFromParsedItems } from "@/lib/invoices/invoiceLineItemInput";
 import { canEditFinancials, type InvoiceStatus } from "@/lib/invoices/invoiceStatus";
+import { buildClientScope } from "@/lib/auth/scopes";
+import { ownViewScope } from "@/lib/auth/pageAccess";
 
 function cleanString(value: unknown, maxLength = 500): string | null {
   if (typeof value !== "string") return null;
@@ -51,7 +53,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ invoice
   const body = await req.json();
 
   if (body.clientId) {
-    const client = await prisma.client.findFirst({ where: { id: body.clientId, churchId: auth.churchId } });
+    const client = await prisma.client.findFirst({
+      // Keeping the invoice's current client is always allowed; switching to another one is limited to visible clients.
+      where: { id: body.clientId, ...(body.clientId === existing.clientId ? { churchId: auth.churchId } : buildClientScope(auth, ownViewScope(auth))) },
+    });
     if (!client) {
       return NextResponse.json({ error: "Client not found in this organization." }, { status: 400 });
     }

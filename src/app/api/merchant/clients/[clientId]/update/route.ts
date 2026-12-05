@@ -7,6 +7,8 @@ import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { normalizeEmail, normalizePhone, isValidEmail, isValidPhone } from "@/lib/donors/donorContact";
 import { computeClientDisplayName } from "@/lib/clients/clientDisplayName";
 import { findPossibleDuplicateClients } from "@/lib/clients/clientDuplicates";
+import { buildClientScope, resolveScopedUserId } from "@/lib/auth/scopes";
+import { ownViewScope } from "@/lib/auth/pageAccess";
 
 function cleanString(value: unknown, maxLength = 200): string | null {
   if (typeof value !== "string") return null;
@@ -30,7 +32,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ clientI
   }
 
   const { clientId } = await params;
-  const existing = await prisma.client.findFirst({ where: { id: clientId, churchId: auth.churchId } });
+  const existing = await prisma.client.findFirst({ where: { id: clientId, ...buildClientScope(auth, ownViewScope(auth)) } });
   if (!existing) {
     return NextResponse.json({ error: "Client not found" }, { status: 404 });
   }
@@ -61,7 +63,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ clientI
   const normalizedPhone = normalizePhone(phone);
 
   if (!body.acknowledgeDuplicates) {
-    const duplicates = await findPossibleDuplicateClients(auth.churchId, { normalizedEmail, normalizedPhone, organizationName }, clientId);
+    const duplicates = await findPossibleDuplicateClients(auth.churchId, { normalizedEmail, normalizedPhone, organizationName }, clientId, resolveScopedUserId(auth, ownViewScope(auth)) ?? undefined);
     if (duplicates.length > 0) {
       return NextResponse.json({ possibleDuplicates: duplicates }, { status: 409 });
     }

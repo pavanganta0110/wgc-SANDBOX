@@ -4,8 +4,10 @@ import PlanningCenterConnectionCard from "@/components/merchant/PlanningCenterCo
 import PlanningCenterGivingSetup from "@/components/merchant/PlanningCenterGivingSetup";
 import PlanningCenterPeople from "@/components/merchant/PlanningCenterPeople";
 import PlanningCenterGiftSync from "@/components/merchant/PlanningCenterGiftSync";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
-export default function PlanningCenterIntegrationPage() {
+export default async function PlanningCenterIntegrationPage() {
+  await requireOrganizationSettingsPage();
   return (
     <div>
       <Link href="/merchant/settings/integrations" className="text-sm text-blue-600 hover:underline flex items-center gap-1 mb-4">

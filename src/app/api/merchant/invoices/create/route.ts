@@ -7,6 +7,8 @@ import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { parseAndCalculateLineItems, totalsFromParsedItems } from "@/lib/invoices/invoiceLineItemInput";
 import { generateNextInvoiceNumber, isValidCustomInvoiceNumber } from "@/lib/invoices/invoiceNumber";
 import { emitEvent } from "@/lib/events/emitEvent";
+import { buildClientScope } from "@/lib/auth/scopes";
+import { ownViewScope } from "@/lib/auth/pageAccess";
 
 function cleanString(value: unknown, maxLength = 500): string | null {
   if (typeof value !== "string") return null;
@@ -41,7 +43,7 @@ export async function POST(req: Request) {
   if (!clientId) {
     return NextResponse.json({ error: "A client is required." }, { status: 400 });
   }
-  const client = await prisma.client.findFirst({ where: { id: clientId, churchId: auth.churchId } });
+  const client = await prisma.client.findFirst({ where: { id: clientId, ...buildClientScope(auth, ownViewScope(auth)) } });
   if (!client) {
     return NextResponse.json({ error: "Client not found in this organization." }, { status: 400 });
   }

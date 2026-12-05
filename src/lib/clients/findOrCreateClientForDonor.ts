@@ -13,17 +13,22 @@ import { computeClientDisplayName } from "@/lib/clients/clientDisplayName";
  * first time. The created Client is a real, independent record from that
  * point on — editing it never writes back to the Donor, and vice versa.
  */
-export async function findOrCreateClientForDonor(donorId: string, churchId: string): Promise<Client | null> {
-  const existing = await prisma.client.findFirst({ where: { churchId, linkedDonorId: donorId, archivedAt: null } });
+export async function findOrCreateClientForDonor(
+  donorId: string,
+  churchId: string,
+  /** Set for someone limited to their own clients: reuse or create only a client they own. */
+  createdByUserId?: string
+): Promise<Client | null> {
+  const existing = await prisma.client.findFirst({ where: { churchId, linkedDonorId: donorId, archivedAt: null, ...(createdByUserId ? { createdByUserId } : {}) } });
   if (existing) return existing;
 
   const donor = await prisma.donor.findFirst({ where: { id: donorId, churchId } });
   if (!donor) return null;
 
-  return createClientFromDonor(donor, churchId);
+  return createClientFromDonor(donor, churchId, createdByUserId);
 }
 
-async function createClientFromDonor(donor: Donor, churchId: string): Promise<Client> {
+async function createClientFromDonor(donor: Donor, churchId: string, createdByUserId?: string): Promise<Client> {
   const name = donor.name?.trim() || "";
   const [firstName, ...rest] = name.split(" ");
   const lastName = rest.join(" ") || null;
@@ -53,6 +58,7 @@ async function createClientFromDonor(donor: Donor, churchId: string): Promise<Cl
       billingPostalCode: donor.postalCode,
       billingCountry: donor.country,
       linkedDonorId: donor.id,
+      ...(createdByUserId ? { createdByUserId } : {}),
     },
   });
 }

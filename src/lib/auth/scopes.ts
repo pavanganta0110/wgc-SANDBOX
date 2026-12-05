@@ -291,3 +291,21 @@ export async function resolveScopedDonorIds(
   for (const e of externalDonationDonors) if (e.donorId) ids.add(e.donorId);
   return Array.from(ids);
 }
+
+/** Clients have no giving-link attribution: a user-specific scope is the clients that user created. */
+export function buildClientScope(auth: MerchantAuthContext, viewScope: ViewScope | ResolvedViewScope): Prisma.ClientWhereInput {
+  const userId = resolveScopedUserId(auth, viewScope);
+  return userId ? { churchId: auth.churchId, createdByUserId: userId } : { churchId: auth.churchId };
+}
+
+/** Merchandise orders carry no attribution of their own: bridged through the Payment that paid for
+ * the order, like buildFinixTransferScope. An order with no payment belongs to nobody's own view. */
+export async function buildMerchandiseOrderScope(
+  auth: MerchantAuthContext,
+  viewScope: ViewScope | ResolvedViewScope
+): Promise<Prisma.MerchandiseOrderWhereInput> {
+  const userId = resolveScopedUserId(auth, viewScope);
+  if (userId === null) return { churchId: auth.churchId };
+  const payments = await prisma.payment.findMany({ where: { churchId: auth.churchId, attributedUserId: userId }, select: { id: true } });
+  return { churchId: auth.churchId, paymentId: { in: payments.map((p) => p.id) } };
+}

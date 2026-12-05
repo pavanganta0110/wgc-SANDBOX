@@ -11,19 +11,22 @@ import { titleCase, Row, FlowStep } from "@/components/merchant/RefundDetailPrim
 import DonorNameLink from "@/components/merchant/DonorNameLink";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 import RefundReceiptActions from "@/components/merchant/RefundReceiptActions";
+import type { Prisma } from "@prisma/client";
 
 export default async function RefundDetailPanel({
   refundId,
   churchId,
+  scope,
   canSendReceipt = false,
 }: {
   refundId: string;
   churchId: string;
+  scope: Prisma.FinixRefundOrReversalWhereInput;
   /** Owners/admins can email the donor a refund confirmation. */
   canSendReceipt?: boolean;
 }) {
   const { pw } = await getPaymentWording();
-  const detail = await loadRefundDetail(refundId, churchId);
+  const detail = await loadRefundDetail(refundId, churchId, scope);
 
   if (!detail) {
     return (

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
+import { canViewGivingCampaigns } from "@/lib/auth/pageAccess";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let auth;
@@ -12,7 +13,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  if (!getDonorPermissions(auth.rawRole).canView) {
+  if (!getDonorPermissions(auth.rawRole).canView || !(await canViewGivingCampaigns(auth))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

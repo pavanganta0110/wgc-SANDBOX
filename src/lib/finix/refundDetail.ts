@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { computeRefundStatus } from "@/lib/finix/refundStatus";
+import type { Prisma } from "@prisma/client";
 
 export type RefundEffectiveType = "FULL" | "PARTIAL" | null;
 
@@ -8,9 +9,14 @@ export type RefundEffectiveType = "FULL" | "PARTIAL" | null;
  * the right-side drawer and the "View All Details" page so the two never
  * drift out of sync on what fields they show or how they're resolved.
  */
-export async function loadRefundDetail(finixReversalId: string, churchId: string) {
+export async function loadRefundDetail(
+  finixReversalId: string,
+  churchId: string,
+  /** The caller's buildRefundScope(): a refund outside it reads as not found. */
+  scope: Prisma.FinixRefundOrReversalWhereInput
+) {
   const refund = await prisma.finixRefundOrReversal.findFirst({
-    where: { finixReversalId, churchId },
+    where: { AND: [{ finixReversalId, churchId }, scope] },
   });
   if (!refund) return null;
 

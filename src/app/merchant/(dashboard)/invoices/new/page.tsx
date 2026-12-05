@@ -6,6 +6,9 @@ import { prisma } from "@/lib/prisma";
 import InvoiceBuilderForm from "@/components/merchant/InvoiceBuilderForm";
 import { emptyInvoiceForm } from "@/lib/invoices/invoiceFormDefaults";
 import { findOrCreateClientForDonor } from "@/lib/clients/findOrCreateClientForDonor";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { buildClientScope, resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
+import { ownViewScope } from "@/lib/auth/pageAccess";
 
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   let auth;
@@ -26,7 +29,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   const initial = emptyInvoiceForm();
 
   if (sp.clientId) {
-    const client = await prisma.client.findFirst({ where: { id: sp.clientId, churchId: auth.churchId } });
+    const client = await prisma.client.findFirst({ where: { id: sp.clientId, ...buildClientScope(auth, await resolveViewScope(auth)) } });
     if (client) {
       initial.client = { id: client.id, displayName: client.displayName, email: client.email, phone: client.phone, organizationName: client.organizationName, clientType: client.clientType };
     }
@@ -35,7 +38,11 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     // the Client already linked to this donor rather than billing the
     // Donor record directly; see findOrCreateClientForDonor's doc comment
     // for why invoices never attach straight to a Donor.
-    const client = await findOrCreateClientForDonor(sp.donorId, auth.churchId);
+    const donorIds = await resolveScopedDonorIds(auth, await resolveViewScope(auth));
+    const client =
+      donorIds && !donorIds.includes(sp.donorId)
+        ? null
+        : await findOrCreateClientForDonor(sp.donorId, auth.churchId, resolveScopedUserId(auth, ownViewScope(auth)) ?? undefined);
     if (client) {
       initial.client = { id: client.id, displayName: client.displayName, email: client.email, phone: client.phone, organizationName: client.organizationName, clientType: client.clientType };
     }

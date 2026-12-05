@@ -8,6 +8,7 @@ import { isSmsConfigured } from "@/lib/sms/sendText";
 import { INTEGRATION_CATALOG, CATEGORY_ORDER } from "@/lib/integrations/catalog";
 import { isPlanningCenterIntegrationEnabled } from "@/lib/integrations/planningcenter/config";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 function IntegrationRow({ name, description, enabled }: { name: string; description: string; enabled: boolean }) {
   return (
@@ -23,6 +24,7 @@ function IntegrationRow({ name, description, enabled }: { name: string; descript
 
 export default async function IntegrationsSettingsPage() {
   const { pw } = await getPaymentWording();
+  await requireOrganizationSettingsPage();
   // Donor/Giving Link texting specifically — deliberately NOT the auth-SMS
   // check, since this row is about donor messaging, which is hard-disabled
   // until its own separate Twilio number/campaign exists (see sendText.ts).

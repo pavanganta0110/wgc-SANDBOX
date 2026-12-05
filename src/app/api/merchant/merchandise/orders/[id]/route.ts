@@ -4,6 +4,9 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { requirePermission } from "@/lib/auth/permissions";
 import { orderToDetailShape } from "@/lib/integrations/printful/mapper";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { buildMerchandiseOrderScope } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,7 +24,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     throw err;
   }
 
-  const order = await prisma.merchandiseOrder.findFirst({ where: { id, churchId: auth.churchId }, include: { items: true } });
+  if (!(await hasPermissionAsViewed(auth, "canViewMerchandiseOrders"))) {
+    return NextResponse.json({ error: "Missing required permission: canViewMerchandiseOrders" }, { status: 403 });
+  }
+  const orderScope = await buildMerchandiseOrderScope(auth, await resolveViewScope(auth));
+
+  const order = await prisma.merchandiseOrder.findFirst({ where: { id, ...orderScope }, include: { items: true } });
   if (!order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
 
   const donor = order.donorId ? await prisma.donor.findUnique({ where: { id: order.donorId }, select: { id: true, name: true, email: true, phone: true } }) : null;

@@ -1,8 +1,10 @@
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import GeneralSettingsForm from "@/components/merchant/GeneralSettingsForm";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function GeneralSettingsPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const church = await prisma.church.findUnique({ where: { id: session!.churchId! } });
   if (!church) return null;

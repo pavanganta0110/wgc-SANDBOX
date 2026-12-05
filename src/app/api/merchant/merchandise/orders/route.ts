@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { requirePermission } from "@/lib/auth/permissions";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { buildMerchandiseOrderScope } from "@/lib/auth/scopes";
+import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 
 export async function GET(req: Request) {
   let auth;
@@ -19,11 +22,16 @@ export async function GET(req: Request) {
     throw err;
   }
 
+  if (!(await hasPermissionAsViewed(auth, "canViewMerchandiseOrders"))) {
+    return NextResponse.json({ error: "Missing required permission: canViewMerchandiseOrders" }, { status: 403 });
+  }
+  const orderScope = await buildMerchandiseOrderScope(auth, await resolveViewScope(auth));
+
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status");
 
   const orders = await prisma.merchandiseOrder.findMany({
-    where: { churchId: auth.churchId, ...(status && status !== "ALL" ? { status } : {}) },
+    where: { ...orderScope, ...(status && status !== "ALL" ? { status } : {}) },
     include: { items: true },
     orderBy: { createdAt: "desc" },
     take: 200,

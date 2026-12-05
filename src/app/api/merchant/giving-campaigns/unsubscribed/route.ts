@@ -6,6 +6,7 @@ import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import { buildCsvExport, csvResponse, type CsvColumn } from "@/lib/csvExport";
 import { isValidEmail, normalizeEmail } from "@/lib/donors/donorContact";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { canViewGivingCampaigns } from "@/lib/auth/pageAccess";
 
 async function authorize() {
   try {
@@ -23,6 +24,7 @@ async function authorize() {
 export async function GET(req: Request) {
   const a = await authorize();
   if ("response" in a) return a.response;
+  if (!(await canViewGivingCampaigns(a.auth))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const rows = await prisma.emailOptOut.findMany({ where: { churchId: a.auth.churchId }, orderBy: { createdAt: "desc" }, take: 5000 });
 
   if (new URL(req.url).searchParams.get("format") === "csv") {

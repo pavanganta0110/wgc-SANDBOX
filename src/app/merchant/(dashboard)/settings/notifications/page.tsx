@@ -2,8 +2,10 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { NOTIFICATION_EVENTS, resolveNotificationDefault } from "@/lib/settings/notificationEvents";
 import NotificationSettingsForm from "@/components/merchant/NotificationSettingsForm";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function NotificationSettingsPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
   const rows = await prisma.notificationPreference.findMany({ where: { churchId: session!.churchId! } });
   const byKey = new Map(rows.map((r) => [r.eventKey, r]));

@@ -13,6 +13,7 @@ import {
   loadDonorGrowth,
 } from "@/lib/donors/donorAnalyticsExtended";
 import { logDashboardAction } from "@/lib/dashboardAudit";
+import { canReadOrganizationDataAsViewed } from "@/lib/auth/pageAccess";
 
 function csvEscape(value: string): string {
   if (value.includes(",") || value.includes('"') || value.includes("\n")) {
@@ -31,7 +32,8 @@ export async function GET(req: Request) {
     throw err;
   }
   const permissions = getDonorPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canExport) {
+  // These summaries cover the whole organization and cannot be narrowed to one person's donors.
+  if (!permissions.canExport || !(await canReadOrganizationDataAsViewed(auth))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
+import { getSettingsPermissions } from "@/lib/settings/settingsPermissions";
 
 export async function GET() {
   const session = await getSession();
@@ -16,7 +17,7 @@ export async function GET() {
   if (session?.role === "wgc_admin") {
     return NextResponse.json({ error: "This route is not available to internal accounts." }, { status: 403 });
   }
-  const permissions = getDonorPermissions(session?.role);
+  const permissions = getSettingsPermissions(session?.role);
   if (!session || !session.churchId || !permissions.canView) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

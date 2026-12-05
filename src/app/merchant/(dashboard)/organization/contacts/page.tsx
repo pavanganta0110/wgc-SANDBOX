@@ -3,8 +3,10 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { getOrganizationPermissions } from "@/lib/organization/organizationPermissions";
 import ContactsPanel from "@/components/merchant/ContactsPanel";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 export default async function OrganizationContactsPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
 
   // Team-access Checkpoint 4A: explicit wgc_admin rejection — see the

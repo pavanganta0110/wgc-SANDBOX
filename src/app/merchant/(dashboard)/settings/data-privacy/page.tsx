@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { getSettingsPermissions } from "@/lib/settings/settingsPermissions";
 import DataPrivacyPanel from "@/components/merchant/DataPrivacyPanel";
+import { requireOrganizationSettingsPage } from "@/lib/auth/pageAccess";
 
 const EXPORTS = [
   { label: "Donors", href: "/api/merchant/donors/export" },
@@ -16,6 +17,7 @@ const EXPORTS = [
 ];
 
 export default async function DataPrivacySettingsPage() {
+  await requireOrganizationSettingsPage();
   const session = await getSession();
 
   // Team-access Checkpoint 4A: explicit wgc_admin rejection — see the

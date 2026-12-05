@@ -4,6 +4,8 @@ import { logDashboardAction } from "@/lib/dashboardAudit";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
+import { buildClientScope } from "@/lib/auth/scopes";
+import { ownViewScope } from "@/lib/auth/pageAccess";
 
 export async function POST(req: Request, { params }: { params: Promise<{ clientId: string }> }) {
   let auth;
@@ -21,7 +23,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ clientI
   }
 
   const { clientId } = await params;
-  const client = await prisma.client.findFirst({ where: { id: clientId, churchId: auth.churchId } });
+  const client = await prisma.client.findFirst({ where: { id: clientId, ...buildClientScope(auth, ownViewScope(auth)) } });
   if (!client) {
     return NextResponse.json({ error: "Client not found" }, { status: 404 });
   }
