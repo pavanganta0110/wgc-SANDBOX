@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { sendWgcEmail } from "@/lib/email";
+import { sendWgcEmail, sendWgcAdminEmail } from "@/lib/email";
 
 /**
  * Runs when an OnboardingApplication is approved. Creates (or updates) the
@@ -125,6 +125,14 @@ options: {
       existingUser?.setPasswordTokenHash && existingUser?.setPasswordTokenExpiresAt && existingUser.setPasswordTokenExpiresAt > new Date()
     );
 
+    // Never move a login that already belongs to ANOTHER org. This is what
+    // happened when a software partner typed their own email as the org's
+    // contact: the partner's user got re-pointed at the customer's org and
+    // no invite went out. Leave the user alone and alert WGC instead.
+    if (existingUser?.churchId && existingUser.churchId !== church.id) {
+      return { conflict: true as const, user: existingUser };
+    }
+
     if (existingUser && (existingUser.passwordHash || existingUser.lastLoginAt || hasValidPendingInvite)) {
       const churchIdChanged = existingUser.churchId !== church.id;
       const needsNameBackfill = !existingUser.name;
@@ -193,6 +201,20 @@ options: {
     return { alreadySetUp: false as const, user, rawToken };
   });
 
+  if (claim && "conflict" in claim) {
+    await sendWgcAdminEmail({
+      merchantName: orgName,
+      contactEmail: app.contactEmail,
+      finixMerchantId: app.finixMerchantId || undefined,
+      finixIdentityId: app.finixIdentityId || undefined,
+      newStatus: "PROVISIONING_FAILED",
+      customSubject: `[WGC Admin] Dashboard invite NOT sent — contact email belongs to another org — ${orgName}`,
+      whatHappened: `${app.contactEmail} is already a login for a different organization, so no dashboard invite was sent and the user was not moved.`,
+      actionNeeded: `Ask the org for its own contact email (a partner likely entered theirs), update the application's contact email, then use "Provision Church Account" to retry.`,
+      adminDashboardLink: `${process.env.NEXT_PUBLIC_APP_URL || "https://www.wgcpayments.com"}/admin/merchant-applications`,
+    }).catch((e) => console.error("Failed to send contact-email-conflict alert:", e));
+    return { church, user: null, emailSent: false };
+  }
   if (!claim) {
     // Lost the race — a concurrent call for this same church already
     // claimed (or is actively handling) this send.

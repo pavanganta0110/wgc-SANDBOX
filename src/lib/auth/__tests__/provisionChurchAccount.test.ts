@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockSendWgcEmail = vi.fn();
-vi.mock("@/lib/email", () => ({ sendWgcEmail: (opts: unknown) => mockSendWgcEmail(opts) }));
+const mockSendWgcAdminEmail = vi.fn().mockResolvedValue(undefined);
+vi.mock("@/lib/email", () => ({ sendWgcEmail: (opts: unknown) => mockSendWgcEmail(opts), sendWgcAdminEmail: (opts: unknown) => mockSendWgcAdminEmail(opts) }));
 
 const mockPrisma: any = {
   church: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
@@ -163,32 +164,41 @@ describe("provisionChurchAccount", () => {
     expect(result.emailSent).toBe(true);
   });
 
-  it("re-links an already-completed account to the current church without touching its password/email state, and preserves an existing name rather than overwriting it", async () => {
+  it("never moves a login that belongs to another org (e.g. a software partner's email used as the contact): no user update, no invite, WGC admins alerted", async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: "user-1",
       email: "merchant@example.com",
       churchId: "different-church",
-      name: "Existing Real Name",
+      name: "Partner Person",
       passwordHash: "hashed",
       lastLoginAt: null,
     });
     const { provisionChurchAccount } = await load();
-    await provisionChurchAccount(baseApp());
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({ where: { id: "user-1" }, data: { churchId: "church-1" } });
+    const result = await provisionChurchAccount(baseApp());
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockPrisma.user.create).not.toHaveBeenCalled();
+    expect(mockSendWgcEmail).not.toHaveBeenCalled();
+    expect(mockSendWgcAdminEmail).toHaveBeenCalledTimes(1);
+    expect(result.emailSent).toBe(false);
   });
 
-  it("re-links to the current church AND backfills a missing name in the same update when both are needed", async () => {
-    mockPrisma.user.findUnique.mockResolvedValue({
-      id: "user-1",
-      email: "merchant@example.com",
-      churchId: "different-church",
-      name: null,
-      passwordHash: "hashed",
-      lastLoginAt: null,
-    });
+  it("never writes a partner's passcode onto, or moves, a login that belongs to another org", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({ id: "user-9", email: "merchant@example.com", churchId: "church-other", passwordHash: "x" });
+    const { provisionChurchAccount } = await load();
+
+    const result = await provisionChurchAccount(baseApp(), { framePasscodeHash: "hash", skipAccessEmail: true });
+
+    expect(result.user).toBeNull();
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockPrisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it("also refuses to move a not-yet-set-up user that already belongs to another org", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({ id: "user-1", email: "merchant@example.com", churchId: "different-church", name: null, passwordHash: null, lastLoginAt: null });
     const { provisionChurchAccount } = await load();
     await provisionChurchAccount(baseApp());
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({ where: { id: "user-1" }, data: { churchId: "church-1", name: "Merchant Person" } });
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockSendWgcEmail).not.toHaveBeenCalled();
   });
 
   it("never re-sends when a still-valid, unexpired invite was already issued — the actual production bug: two Finix events for the same merchant landing seconds (not milliseconds) apart, past the advisory lock's transaction-scoped window, each saw no passwordHash/lastLoginAt and sent a second DASHBOARD_ACCESS email", async () => {
