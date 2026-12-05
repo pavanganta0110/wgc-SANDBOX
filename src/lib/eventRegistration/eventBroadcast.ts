@@ -7,16 +7,20 @@ import { parseEmailTemplates } from "@/lib/eventRegistration/emailTemplates";
  * column (reminderSentAt / thankYouSentAt) is set atomically BEFORE any
  * email goes out, so two overlapping cron runs — or a cron run racing a
  * merchant's manual "Send now" — can never both send. If nothing at all
- * was delivered the claim is released so the next run retries; a partial
- * delivery keeps the claim (re-sending would double-email the people who
- * already got it).
+ * was delivered the claim is released so the next run retries. A send that
+ * ran out of time also releases it: the next run skips everyone who already
+ * got the email and reaches the rest. Any other partial delivery keeps the
+ * claim.
  */
 
 const MARKER = { reminder: "reminderSentAt", thankYou: "thankYouSentAt" } as const;
 
 export type ClaimedBroadcastResult = { claimed: false } | ({ claimed: true } & BroadcastResult);
 
-export async function claimAndSendBroadcast(churchId: string, eventId: string, kind: BroadcastKind, opts: { force?: boolean } = {}): Promise<ClaimedBroadcastResult> {
+/** How long one invocation keeps starting sends; the function itself may run for 300s. */
+export const BROADCAST_BUDGET_MS = 240_000;
+
+export async function claimAndSendBroadcast(churchId: string, eventId: string, kind: BroadcastKind, opts: { force?: boolean; deadline?: number } = {}): Promise<ClaimedBroadcastResult> {
   const marker = MARKER[kind];
   const now = new Date();
   const claim = await prisma.event.updateMany({
@@ -26,8 +30,12 @@ export async function claimAndSendBroadcast(churchId: string, eventId: string, k
   if (claim.count === 0) return { claimed: false };
 
   try {
-    const result = await sendEventBroadcast(churchId, eventId, kind);
-    if (result.recipients > 0 && result.sent === 0) {
+    const result = await sendEventBroadcast(churchId, eventId, kind, {
+      deadline: opts.deadline ?? Date.now() + BROADCAST_BUDGET_MS,
+      // "Send again" means everyone; any other send finishes what is unfinished.
+      skipAlreadySent: !opts.force,
+    });
+    if (result.remaining || (result.recipients > 0 && result.sent === 0 && result.failed > 0)) {
       await prisma.event.updateMany({ where: { id: eventId, churchId }, data: { [marker]: null } });
     }
     return { claimed: true, ...result };

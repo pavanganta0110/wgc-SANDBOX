@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { alertCronMisconfiguration } from "@/lib/cron/alertCronMisconfiguration";
 import { withJobRunTracking } from "@/lib/monitoring/jobRunTracking";
-import { claimAndSendBroadcast, findDueBroadcasts } from "@/lib/eventRegistration/eventBroadcast";
+import { BROADCAST_BUDGET_MS, claimAndSendBroadcast, findDueBroadcasts } from "@/lib/eventRegistration/eventBroadcast";
 
 /**
  * Daily cron (see vercel.json) — sends each ACTIVE event's reminder and
@@ -11,6 +11,8 @@ import { claimAndSendBroadcast, findDueBroadcasts } from "@/lib/eventRegistratio
  * (or a manual "Send now") never double-email attendees. Same CRON_SECRET
  * bearer-auth pattern as /api/cron/invoice-reminders.
  */
+export const maxDuration = 300;
+
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
   if (process.env.NODE_ENV === "production") {
@@ -44,9 +46,12 @@ export async function GET(req: Request) {
     let sent = 0;
     let failed = 0;
     let processed = 0;
+    const deadline = Date.now() + BROADCAST_BUDGET_MS;
     for (const d of due) {
+      // Left unclaimed for the next run.
+      if (Date.now() >= deadline) break;
       try {
-        const r = await claimAndSendBroadcast(d.churchId, d.id, d.kind);
+        const r = await claimAndSendBroadcast(d.churchId, d.id, d.kind, { deadline });
         if (!r.claimed) continue;
         processed += 1;
         sent += r.sent;

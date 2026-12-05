@@ -84,7 +84,8 @@ export default function EmailsTab({
       });
       if (!res.ok) return void toast.error(await readApiError(res));
       const data = await res.json();
-      toast.success(action === "test" ? `Test sent to ${data.sentTo}` : `Sent to ${data.sent} of ${data.recipients} people`);
+      if (action === "send" && data.remaining > 0) toast.error(`Sent to ${data.sent} people. ${data.remaining} not reached yet. Press “Send now to everyone” to finish; nobody is emailed twice.`);
+      else toast.success(action === "test" ? `Test sent to ${data.sentTo}` : `Sent to ${data.sent} of ${data.recipients} people`);
       if (action === "send") onSaved();
     } finally {
       setBusy(null);

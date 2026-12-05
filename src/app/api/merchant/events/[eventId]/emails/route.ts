@@ -8,6 +8,8 @@ import { validateEmailTemplates } from "@/lib/eventRegistration/emailTemplates";
 import { sendEventBroadcast } from "@/lib/eventRegistration/eventEmails";
 import { claimAndSendBroadcast } from "@/lib/eventRegistration/eventBroadcast";
 
+export const maxDuration = 300;
+
 type Ctx = { params: Promise<{ eventId: string }> };
 
 /** Saves the three email templates. Body: the EventEmailTemplates object. */
@@ -79,7 +81,7 @@ export async function POST(req: Request, { params }: Ctx) {
       metadata: { kind, recipients: result.recipients, sent: result.sent, failed: result.failed },
       req,
     });
-    return NextResponse.json({ success: true, recipients: result.recipients, sent: result.sent, failed: result.failed });
+    return NextResponse.json({ success: true, recipients: result.recipients, sent: result.sent, failed: result.failed, remaining: result.remaining ?? 0 });
   }
 
   return validationError("Unknown action.");

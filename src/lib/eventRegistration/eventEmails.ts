@@ -11,6 +11,7 @@ import {
   type EventEmailContext,
 } from "@/lib/eventRegistration/emailTemplates";
 import { loadEventAudience } from "@/lib/eventRegistration/audience";
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { ensureTicketTokens, ticketPageUrl, ticketQrImageUrl } from "@/lib/eventRegistration/tickets";
 
 /**
@@ -252,6 +253,8 @@ export interface BroadcastResult {
   recipients: number;
   sent: number;
   failed: number;
+  /** People not reached because the time ran out. */
+  remaining?: number;
 }
 
 /**
@@ -264,7 +267,9 @@ export async function sendEventBroadcast(
   churchId: string,
   eventId: string,
   kind: BroadcastKind,
-  opts: { testTo?: string; scope?: "EVERYONE" } = {}
+  // deadline: stop starting sends after this time. skipAlreadySent: leave out
+  // anyone who already received this email, so a cut-off send can be finished.
+  opts: { testTo?: string; scope?: "EVERYONE"; deadline?: number; skipAlreadySent?: boolean } = {}
 ): Promise<BroadcastResult> {
   const event = await prisma.event.findFirst({ where: { id: eventId, churchId } });
   if (!event) return { recipients: 0, sent: 0, failed: 0 };
@@ -321,11 +326,28 @@ export async function sendEventBroadcast(
   });
   const regById = new Map(registrations.map((r) => [r.id, r]));
 
+  const received = new Set<string>();
+  if (opts.skipAlreadySent) {
+    const logs = await findManyInChunks([...regById.keys()], (chunk) =>
+      prisma.orgEmailLog.findMany({
+        where: { churchId, category: logCategory, status: "SENT", relatedEntityType: "EventRegistration", relatedEntityId: { in: chunk } },
+        select: { relatedEntityId: true, recipientEmail: true },
+      })
+    );
+    for (const l of logs) received.add(`${l.relatedEntityId}|${l.recipientEmail.toLowerCase()}`);
+  }
+
   let sent = 0;
   let failed = 0;
+  let remaining = 0;
   for (const person of audience) {
     const reg = regById.get(person.registrationId);
     if (!reg) continue;
+    if (received.has(`${reg.id}|${person.email.toLowerCase()}`)) continue;
+    if (opts.deadline !== undefined && Date.now() >= opts.deadline) {
+      remaining++;
+      continue;
+    }
     const ctx = buildEventEmailContext(event, branding.name, {
       recipientFirstName: person.firstName,
       registrantFirstName: reg.registrantFirstName,
@@ -338,5 +360,5 @@ export async function sendEventBroadcast(
     if (ok) sent++;
     else failed++;
   }
-  return { recipients: audience.length, sent, failed };
+  return { recipients: audience.length, sent, failed, ...(remaining > 0 ? { remaining } : {}) };
 }
