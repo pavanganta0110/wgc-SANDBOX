@@ -289,7 +289,7 @@ export async function getDonorGrowth(p: {
       SELECT x.s, x.e, x.idx
       FROM unnest(${starts}::timestamptz[], ${ends}::timestamptz[]) WITH ORDINALITY AS x(s, e, idx)
     ),
-    active AS (
+    active AS MATERIALIZED (
       SELECT t."createdAtFinix" AS ts, p."donorId" AS donor_id
       FROM "FinixTransfer" t
       JOIN "Payment" p ON p."finixTransferId" = t."finixTransferId" AND p."churchId" = t."churchId"
@@ -301,21 +301,27 @@ export async function getDonorGrowth(p: {
         AND t."createdAtFinix" < (SELECT MAX(e) FROM w)
         ${scopeSql(attributedUserId)}
     ),
-    first_gift AS (
-      SELECT p."donorId" AS donor_id, MIN(p."createdAt") AS first_at
-      FROM "Payment" p
-      WHERE p."churchId" = ${churchId}
-        AND p.status = 'SUCCEEDED'
-        AND p."donorId" IN (SELECT DISTINCT donor_id FROM active)
-      GROUP BY p."donorId"
+    -- Each active gift with its donor's first gift ever. LATERAL keeps this to
+    -- one index lookup per row: the planner cannot tell how many rows "active"
+    -- holds, and joining two grouped sets on that guess took a minute at
+    -- 6,000 rows.
+    gifts AS MATERIALIZED (
+      SELECT a.ts, a.donor_id, f.first_at
+      FROM active a
+      CROSS JOIN LATERAL (
+        SELECT MIN(p."createdAt") AS first_at
+        FROM "Payment" p
+        WHERE p."donorId" = a.donor_id
+          AND p."churchId" = ${churchId}
+          AND p.status = 'SUCCEEDED'
+      ) f
     )
     SELECT
       w.idx,
-      COUNT(DISTINCT a.donor_id) FILTER (WHERE f.first_at >= w.s)::bigint AS new_donors,
-      COUNT(DISTINCT a.donor_id) FILTER (WHERE f.first_at < w.s)::bigint AS returning
+      COUNT(DISTINCT g.donor_id) FILTER (WHERE g.first_at >= w.s)::bigint AS new_donors,
+      COUNT(DISTINCT g.donor_id) FILTER (WHERE g.first_at < w.s)::bigint AS returning
     FROM w
-    LEFT JOIN active a ON a.ts >= w.s AND a.ts < w.e
-    LEFT JOIN first_gift f ON f.donor_id = a.donor_id
+    LEFT JOIN gifts g ON g.ts >= w.s AND g.ts < w.e
     GROUP BY w.idx
     ORDER BY w.idx
   `);

@@ -239,7 +239,9 @@ describe("getDonorGrowth", () => {
 
   it("only looks up first-gift dates for donors active in the span, not the whole table", async () => {
     await getDonorGrowth({ churchId: "c", buckets });
-    expect(mockPrisma.$queryRaw.mock.calls[0][0].sql).toContain("IN (SELECT DISTINCT donor_id FROM active)");
+    const sql = mockPrisma.$queryRaw.mock.calls[0][0].sql;
+    expect(sql).toContain("FROM active a");
+    expect(sql).toContain('WHERE p."donorId" = a.donor_id');
   });
 
   it("fills zeros for missing rows and skips the query with no buckets", async () => {
