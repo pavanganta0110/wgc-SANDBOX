@@ -10,7 +10,8 @@ export async function POST(req: Request) {
   const code = typeof body.code === "string" ? body.code.trim() : "";
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-  if (!checkSetupLinkRateLimit(`donor-portal-verify:${ip}`)) {
+  // Guessing is held back by the code itself (5 wrong tries end it), so one shared Wi-Fi can have a higher limit.
+  if (!checkSetupLinkRateLimit(`donor-portal-verify:${ip}`, 100)) {
     return NextResponse.json({ success: false, error: "Too many attempts. Please wait a minute and try again." }, { status: 429 });
   }
 

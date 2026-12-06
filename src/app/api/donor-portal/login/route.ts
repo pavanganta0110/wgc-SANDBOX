@@ -14,7 +14,8 @@ export async function POST(req: Request) {
   if (!slug || !email) return NextResponse.json(GENERIC_RESPONSE);
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-  if (!checkSetupLinkRateLimit(`donor-portal-login:${ip}`)) return NextResponse.json(GENERIC_RESPONSE);
+  // High enough for a congregation on one Wi-Fi; each donor is still limited to 3 codes in 10 minutes.
+  if (!checkSetupLinkRateLimit(`donor-portal-login:${ip}`, 100)) return NextResponse.json(GENERIC_RESPONSE);
 
   // Church comes from the slug server-side; a client-supplied churchId is never accepted.
   const church = await prisma.church.findUnique({ where: { slug }, select: { id: true, name: true, slug: true, logoUrl: true } });

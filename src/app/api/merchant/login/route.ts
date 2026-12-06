@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/auth/password";
-import { checkMerchantAuthRateLimit } from "@/lib/auth/merchantAuthRateLimit";
+import { startLoginAttempt, type LoginAttempt } from "@/lib/auth/loginThrottle";
 import { completeMerchantLogin } from "@/lib/auth/completeMerchantLogin";
 import { generateMfaCode, generateMfaChallengeId, maskPhone, MFA_CODE_TTL_MINUTES } from "@/lib/auth/mfaCode";
 import { sendAuthSms } from "@/lib/sms/authSmsSender";
@@ -10,23 +10,26 @@ import { checkOtpSendLimits, recordOtpSend, otpSendLimitMessage } from "@/lib/au
 import { logOtpEvent } from "@/lib/auth/otpAuditLog";
 
 export async function POST(req: Request) {
+  let attempt: LoginAttempt | null = null;
   try {
     const { email, password } = await req.json();
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       return NextResponse.json({ error: "Email and password are required." }, { status: 400 });
     }
 
     const headerList = await headers();
     const ip = headerList.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
     const userAgent = headerList.get("user-agent") || null;
-    if (!checkMerchantAuthRateLimit(`merchant-login:${ip}`)) {
-      return NextResponse.json({ error: "Too many attempts. Please try again in a minute." }, { status: 429 });
+    attempt = startLoginAttempt(ip, email);
+    if (!attempt.allowed) {
+      return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429 });
     }
 
     const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user || !user.passwordHash) {
+      attempt.wrong();
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
     }
 
@@ -34,13 +37,17 @@ export async function POST(req: Request) {
     // user's password still worked, they just happened to fail every
     // permission check post-login. Reject at the door instead.
     if (user.disabledAt) {
+      attempt.wrong();
       return NextResponse.json({ error: "This account has been disabled." }, { status: 403 });
     }
 
     const isValid = await verifyPassword(password, user.passwordHash);
     if (!isValid) {
+      attempt.wrong();
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
     }
+
+    attempt.right();
 
     if (user.mfaEnabled) {
       if (!user.phone) {
@@ -84,6 +91,8 @@ export async function POST(req: Request) {
     await completeMerchantLogin(user);
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    // right() has already settled the attempt if the password was checked; releasing again changes nothing.
+    if (attempt?.allowed) attempt.release();
     console.error("Church login failed:", error);
     return NextResponse.json({ error: "Login failed. Please try again." }, { status: 500 });
   }

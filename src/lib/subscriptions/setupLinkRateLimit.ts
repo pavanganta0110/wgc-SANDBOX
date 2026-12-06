@@ -9,11 +9,11 @@ const MAX_ATTEMPTS = 10;
 
 const attempts = new Map<string, number[]>();
 
-export function checkSetupLinkRateLimit(key: string): boolean {
+export function checkSetupLinkRateLimit(key: string, maxPerMinute = MAX_ATTEMPTS): boolean {
   const now = Date.now();
   const windowStart = now - WINDOW_MS;
   const recent = (attempts.get(key) ?? []).filter((t) => t > windowStart);
-  if (recent.length >= MAX_ATTEMPTS) {
+  if (recent.length >= maxPerMinute) {
     attempts.set(key, recent);
     return false;
   }
