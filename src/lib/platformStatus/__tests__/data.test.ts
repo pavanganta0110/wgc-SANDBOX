@@ -64,6 +64,15 @@ describe("platform limits page data", () => {
     }
   });
 
+  it("keeps the top of the page short: four cards, each a number and one plain sentence", () => {
+    expect(HEADLINES).toHaveLength(4);
+    for (const h of HEADLINES) {
+      expect(h.value.length).toBeLessThanOrEqual(40);
+      expect(h.detail.length).toBeLessThanOrEqual(260);
+    }
+    expect(HEADLINES.map((h) => h.label)).toContain("Merchants");
+  });
+
   it("fills every table", () => {
     for (const list of [HEADLINES, ENVIRONMENTS, TEST_HISTORY, OPEN_PROBLEMS, COST_TABLE, CAPACITY]) expect(list.length).toBeGreaterThan(0);
     for (const p of OPEN_PROBLEMS) expect(["High", "Medium", "Low"]).toContain(p.severity);

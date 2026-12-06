@@ -74,8 +74,8 @@ export default async function LimitsAndReportsPage() {
     <div className="max-w-6xl">
       <h1 className="text-xl font-bold text-slate-900">Limits &amp; Reports</h1>
       <p className="mt-1 text-sm text-slate-500">
-        What the platform can handle right now, what failed in testing, and what is still unknown. Last updated {LAST_UPDATED}
-        {deployed ? ` · this site is running version ${deployed}` : ""}. Every number says where it comes from (see the key below).
+        What we can handle right now. Last updated {LAST_UPDATED}
+        {deployed ? ` · version ${deployed}` : ""}.
       </p>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -85,12 +85,14 @@ export default async function LimitsAndReportsPage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{h.label}</p>
               <Tag evidence={h.evidence} />
             </div>
-            <p className="mt-2 text-lg font-bold text-slate-900">{h.value}</p>
+            <p className="mt-2 text-xl font-bold text-slate-900">{h.value}</p>
             <p className="mt-2 text-sm text-slate-600">{h.detail}</p>
           </div>
         ))}
       </div>
 
+      <details className="mt-10 rounded-xl border border-slate-200 bg-white px-5 py-4">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-700">Full details for the team (tests, limits, problems, costs)</summary>
       <Section
         title="How many gifts a minute can each part handle?"
         intro="A gift only goes as fast as the slowest part. The part marked “Breaks first” is the one to fix first."
@@ -229,6 +231,7 @@ export default async function LimitsAndReportsPage() {
           exist in the code are read from the code, so those numbers always match what the site really enforces.
         </p>
       </Section>
+      </details>
     </div>
   );
 }

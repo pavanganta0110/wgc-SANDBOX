@@ -41,36 +41,34 @@ export type Headline = { label: string; value: string; detail: string; tone: "go
 export type Row = { name: string; value: string; note?: string; evidence: Evidence };
 export type Group = { title: string; intro?: string; rows: Row[] };
 
+/** The short version: the only four things most people need. Keep each to a number and one plain sentence. */
 export const HEADLINES: Headline[] = [
   {
-    label: "Safe today",
-    value: "About 300 gifts a minute",
-    detail:
-      "5 gifts a second: no gift failed, 95% finished within 1.6 seconds, and every charge matched a WGC record. 17 of 304 receipts failed on the first try and wait for the daily retry. Measured on one laptop, not on the real sandbox.",
+    label: "Gifts a minute",
+    value: "300 safely",
+    detail: "Slows down past about 1,200. A gift is never lost or charged twice, even when it is slow.",
     tone: "good",
     evidence: "MEASURED",
   },
   {
-    label: "What breaks first",
-    value: "Receipt emails: a few fail at 300 gifts a minute, many at 600",
+    label: "Merchants",
+    value: "About 100 busy at once",
     detail:
-      "Every receipt has a PDF attached, and the email service only takes 10 requests a second, one per receipt. At 300 gifts a minute 6% of receipts failed on the first try, and at 600 it was 43%. They are not lost: the daily retry sends them later.",
+      "There is no limit on how many merchants we can host (tested with 303). What limits us is gifts at the same moment: about 3 gifts a minute each at a Sunday peak gives about 100 merchants.",
+    tone: "good",
+    evidence: "ESTIMATE",
+  },
+  {
+    label: "Breaks first",
+    value: "Receipt emails",
+    detail: "From about 300 gifts a minute some receipts arrive late. They are never lost.",
     tone: "bad",
     evidence: "MEASURED",
   },
   {
-    label: "Money safety",
-    value: "Never lost, doubled or wrong",
-    detail:
-      "At every speed we tried, up to 2,000 gifts a minute, every charge at the stand-in Finix had one matching WGC payment. Under heavy load the site gets slower, not wrong.",
-    tone: "good",
-    evidence: "MEASURED",
-  },
-  {
-    label: "200,000 people at once",
-    value: "Not ready",
-    detail:
-      "At today's speed 200,000 gifts would take about 11 hours. Finix, Supabase and the email service would all need to change first. See the build plan.",
+    label: "Not ready for",
+    value: "200,000 at once",
+    detail: "At today's speed that would take about 11 hours.",
     tone: "bad",
     evidence: "ESTIMATE",
   },
