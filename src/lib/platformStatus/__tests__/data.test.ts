@@ -64,13 +64,14 @@ describe("platform limits page data", () => {
     }
   });
 
-  it("keeps the top of the page short: four cards, each a number and one plain sentence", () => {
-    expect(HEADLINES).toHaveLength(4);
+  it("keeps the top of the page short: a few cards, each a number and one plain sentence", () => {
+    expect(HEADLINES.length).toBeLessThanOrEqual(6);
     for (const h of HEADLINES) {
       expect(h.value.length).toBeLessThanOrEqual(40);
+      expect(h.value.length).toBeGreaterThan(0);
       expect(h.detail.length).toBeLessThanOrEqual(260);
     }
-    expect(HEADLINES.map((h) => h.label)).toContain("Merchants");
+    for (const label of ["Merchants", "Onboarding applications", "Our API"]) expect(HEADLINES.map((h) => h.label)).toContain(label);
   });
 
   it("fills every table", () => {

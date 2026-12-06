@@ -41,7 +41,7 @@ export type Headline = { label: string; value: string; detail: string; tone: "go
 export type Row = { name: string; value: string; note?: string; evidence: Evidence };
 export type Group = { title: string; intro?: string; rows: Row[] };
 
-/** The short version: the only four things most people need. Keep each to a number and one plain sentence. */
+/** The short version: the few things most people need. Keep each to a number and one plain sentence. */
 export const HEADLINES: Headline[] = [
   {
     label: "Gifts a minute",
@@ -52,11 +52,25 @@ export const HEADLINES: Headline[] = [
   },
   {
     label: "Merchants",
-    value: "About 100 busy at once",
+    value: "About 600 using it at once",
     detail:
-      "There is no limit on how many merchants we can host (tested with 303). What limits us is gifts at the same moment: about 3 gifts a minute each at a Sunday peak gives about 100 merchants.",
+      "No limit on how many merchants we host (tested with 1,002). About 600 can use their dashboards at the same moment. About 100 can be taking gifts at a Sunday peak (estimate).",
     tone: "good",
-    evidence: "ESTIMATE",
+    evidence: "MEASURED",
+  },
+  {
+    label: "Onboarding applications",
+    value: "180 a minute",
+    detail: "Each takes about 1.3 seconds. Faster still works but slower, and none were lost (970 of 970 saved). Real applications arrive a few a day.",
+    tone: "good",
+    evidence: "MEASURED",
+  },
+  {
+    label: "Our API",
+    value: "12,000 requests a minute",
+    detail: "Answers in under 5 milliseconds with no errors. A key that sends too many gets a polite 'too many requests', not a crash.",
+    tone: "good",
+    evidence: "MEASURED",
   },
   {
     label: "Breaks first",
@@ -121,6 +135,27 @@ export const CAPACITY: CapacityRow[] = [
     part: "Other emails (org notices, reminders, campaigns)",
     perMinute: "Thousands, once grouping is on",
     limitedBy: "Emails without an attachment can go 100 to a request. Built and tested on a laptop, not released yet, and off until switched on.",
+    status: "ok",
+    evidence: "MEASURED",
+  },
+  {
+    part: "Merchant dashboards (one server copy)",
+    perMinute: "About 2,700 page loads, about 600 merchants at once",
+    limitedBy: "Tested with 1,002 merchants of about 100 payments each; bigger merchants are slower. Dashboards and gifts were not tested at the same time.",
+    status: "ok",
+    evidence: "MEASURED",
+  },
+  {
+    part: "Onboarding applications",
+    perMinute: "About 180",
+    limitedBy: "Each makes about 3 calls to Finix and sends 2 emails. Past about 300 a minute the email limit would be reached first.",
+    status: "ok",
+    evidence: "MEASURED",
+  },
+  {
+    part: "Our API (/api/v1)",
+    perMinute: "About 12,000 requests",
+    limitedBy: "Tested with small data. One key may send 120 requests a minute per server copy, then gets 'too many requests'.",
     status: "ok",
     evidence: "MEASURED",
   },
@@ -208,6 +243,9 @@ export const ENVIRONMENTS: EnvRow[] = [
 
 export type TestRow = { when: string; what: string; result: string; pass: boolean };
 export const TEST_HISTORY: TestRow[] = [
+  { when: "2026-12-06", what: "Dashboards for 1,002 different merchants (private copy)", result: "45 page loads a second: 95% within 0.16 s, no failures. At 100 a second one server copy overloaded", pass: true },
+  { when: "2026-12-06", what: "Onboarding applications (stand-in Finix and email)", result: "3 a second: 1.3 s each, none failed. At 6 to 8 a second 4 to 10 s each; all 970 applications saved", pass: true },
+  { when: "2026-12-06", what: "API: 200 keys, 200 requests a second", result: "95% within 4 ms, no errors. One key over its limit got 429, never a server error. 9,000 invalid-key requests a minute rejected in about 4 ms", pass: true },
   { when: "2026-12-06", what: "Gifts at 300 a minute, 1 minute (database limited to 15 connections, stand-in Finix and email)", result: "0% failed; 95% within 1.6 s; 304 charges all matched; receipts failed 17 of 304 before email grouping, 0 of 305 after", pass: true },
   { when: "2026-12-06", what: "Gifts at 600 a minute, 1 minute", result: "0% failed; 95% within 1.5 s; 579 charges all matched; receipts failed 248 of 579 before email grouping, 42 of 579 after", pass: false },
   { when: "2026-12-06", what: "Gifts at 1,200 a minute, 1 minute", result: "0% failed; 95% within 2.7 s (3.7 s after grouping); 1,122 charges all matched; receipts failed 763 of 1,122 before, 522 of 1,101 after", pass: false },

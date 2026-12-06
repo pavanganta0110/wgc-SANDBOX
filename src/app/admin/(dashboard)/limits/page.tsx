@@ -78,7 +78,7 @@ export default async function LimitsAndReportsPage() {
         {deployed ? ` · version ${deployed}` : ""}.
       </p>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {HEADLINES.map((h) => (
           <div key={h.label} className={`rounded-xl border p-4 ${TONE_STYLE[h.tone]}`}>
             <div className="flex items-start justify-between gap-2">
