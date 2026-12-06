@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Inbox, FileText, Users, UserCircle, Mail, LifeBuoy, Building, CreditCard, RefreshCw, UserCheck, Webhook, Activity, Handshake, MailOpen, ClipboardList } from "lucide-react";
+import { LayoutDashboard, Inbox, FileText, Users, UserCircle, Mail, LifeBuoy, Building, CreditCard, RefreshCw, UserCheck, Webhook, Activity, Gauge, Handshake, MailOpen, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
   { name: "System Health", href: "/admin/system-health", icon: Activity },
+  { name: "Limits & Reports", href: "/admin/limits", icon: Gauge },
   { name: "Merchants", href: "/admin/merchants", icon: Building },
   { name: "Merchant Applications", href: "/admin/merchant-applications", icon: UserCheck },
   { name: "Billing & Subscriptions", href: "/admin/billing", icon: CreditCard },
