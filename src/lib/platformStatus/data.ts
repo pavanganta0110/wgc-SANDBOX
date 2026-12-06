@@ -14,7 +14,7 @@ import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api/apiRateLimit";
  * and release it like any other change. Limits that exist in code are imported from the code, so those numbers cannot
  * drift; everything else carries a label saying where it came from.
  */
-export const LAST_UPDATED = "2026-12-05";
+export const LAST_UPDATED = "2026-12-06";
 
 /** Where a statement comes from. Nothing here is a promise unless it says MEASURED. */
 export type Evidence = "MEASURED" | "FROM CODE" | "ESTIMATE" | "NOT TESTED" | "UNKNOWN";
@@ -112,6 +112,11 @@ export const LIMIT_GROUPS: Group[] = [
 export type EnvRow = { name: string; sandbox: string; live: string };
 export const ENVIRONMENTS: EnvRow[] = [
   { name: "Money-safety and recovery fixes from the 2026-12-05 break test", sandbox: "Released 2026-12-05", live: "Not released" },
+  { name: "Package security upgrades (Next.js 16.5.0, zod 4.6.7)", sandbox: "Released 2026-12-05 (copied from live)", live: "Has them" },
+  { name: "Giving health check and first-error email", sandbox: "Released 2026-12-05 (copied from live)", live: "Has them" },
+  { name: "\"View as\" and role access rules (email logs, drawers, Events, scope on pages)", sandbox: "Released 2026-12-06 (copied from live); not yet clicked through by a person", live: "Has them" },
+  { name: "Donor login (donor portal)", sandbox: "Has it", live: "Not yet: a pull request is open and not merged" },
+  { name: "Fee changes, admin Transactions page, privacy-gated analytics (still to copy from live)", sandbox: "Not yet", live: "Has them" },
   { name: "Backups", sandbox: "None set up. Backup scripts exist but have never been run.", live: "None: free database plan, no point-in-time recovery" },
   { name: "Load tested", sandbox: "No (private copy only)", live: "No" },
   { name: "Tested with the real Finix test mode", sandbox: "Not yet (stand-in only)", live: "Never" },
@@ -132,6 +137,9 @@ export const TEST_HISTORY: TestRow[] = [
 export type Problem = { title: string; detail: string; severity: "High" | "Medium" | "Low" };
 export const OPEN_PROBLEMS: Problem[] = [
   { title: "No backups", severity: "High", detail: "Live is on the free database plan with no point-in-time recovery. Sandbox has none set up either." },
+  { title: "Sandbox is missing live's fee changes, admin tools and privacy work", severity: "Medium", detail: "Three batches still to copy from live: the fee and webhook fixes, the admin Transactions page and card logos, and analytics that wait for Accept. The two repos have separate histories, so each is copied by hand." },
+  { title: "New access rules not checked by a person", severity: "Medium", detail: "The tests pass, but nobody has signed in as a fundraiser or used \"view as\" on the sandbox dashboards since the rules were copied in." },
+  { title: "Sandbox settings not set", severity: "Low", detail: "No error tracking (Sentry), text-message codes (Twilio), reCAPTCHA, forced admin two-step sign-in or Google/Apple sign-in. Finix test mode has never been run." },
   { title: "Busy Sunday load fails", severity: "High", detail: "Gifts, dashboards and pages all slow down and fail together. Needs more app copies, a bigger database and a queue for slow work." },
   { title: "Finix and Resend limits not confirmed", severity: "High", detail: "We do not know how many charges or emails a second they allow us." },
   { title: "Recovery depends on Finix behaving as documented", severity: "Medium", detail: "Looking up a charge by its key and refusing duplicates were read from Finix's docs but never tested against Finix." },
