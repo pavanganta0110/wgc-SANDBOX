@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSubscriptionPermissions } from "@/lib/subscriptions/subscriptionPermissions";
 import { resolveSubscriptionDisplayStatus } from "@/lib/subscriptions/subscriptionStatus";
-import { recreateSubscriptionWithChange } from "@/lib/subscriptions/subscriptionRecreate";
+import { recreateSubscriptionWithChange, SubscriptionChangeError } from "@/lib/subscriptions/subscriptionRecreate";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
@@ -53,18 +53,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ subscri
     return NextResponse.json({ error: "The new amount matches the current amount" }, { status: 400 });
   }
 
-  await prisma.subscriptionAction.create({
-    data: {
-      churchId,
-      finixSubscriptionId: subscription.finixSubscriptionId,
-      actionType: "UPDATE_AMOUNT",
-      idempotencyKey,
-      requestedByUserId: auth.userId,
-      oldValue: { amountCents: subscription.amountCents },
-      newValue: { amountCents: newAmountCents },
-      state: "PENDING",
-    },
-  });
+  if (existingAction) {
+    // Retrying a failed request: only one retry may take it.
+    const claimed = await prisma.subscriptionAction.updateMany({ where: { idempotencyKey, churchId, state: "FAILED" }, data: { state: "PENDING" } });
+    if (claimed.count === 0) return NextResponse.json({ error: "This request is already being processed" }, { status: 409 });
+  } else {
+    await prisma.subscriptionAction.create({
+      data: {
+        churchId,
+        finixSubscriptionId: subscription.finixSubscriptionId,
+        actionType: "UPDATE_AMOUNT",
+        idempotencyKey,
+        requestedByUserId: auth.userId,
+        oldValue: { amountCents: subscription.amountCents },
+        newValue: { amountCents: newAmountCents },
+        state: "PENDING",
+      },
+    });
+  }
 
   try {
     const { newSubscription } = await recreateSubscriptionWithChange({
@@ -99,6 +105,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ subscri
       where: { idempotencyKey },
       data: { state: "FAILED", failureReason: err.message || "Failed to update amount" },
     });
+    if (err instanceof SubscriptionChangeError) return NextResponse.json({ error: err.message }, { status: 409 });
     return NextResponse.json({ error: "The amount could not be updated. The original subscription is unchanged." }, { status: 502 });
   }
 }

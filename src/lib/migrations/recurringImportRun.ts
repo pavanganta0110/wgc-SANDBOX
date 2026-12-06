@@ -1,3 +1,4 @@
+import { isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
@@ -274,8 +275,14 @@ async function importOneRow(ctx: {
       tags: { source: "wgc_recurring_migration", churchId: church.id, donorId, migrationJobId: job.id, migrationRow: String(record.rowNumber) },
     });
   } catch (err) {
-    await prisma.subscriptionAction.update({ where: { idempotencyKey }, data: { state: "FAILED", failureReason: err instanceof Error ? err.message : "Finix error" } });
-    await fail(`Finix did not create the subscription: ${err instanceof Error ? err.message : "unknown error"}`);
+    const refused = isDefinitiveRefusal(err);
+    // Without a definite refusal the subscription may exist; it stays marked so no later run creates it again.
+    await prisma.subscriptionAction.update({ where: { idempotencyKey }, data: { state: refused ? "FAILED" : "PENDING", failureReason: err instanceof Error ? err.message : "Finix error" } });
+    await fail(
+      refused
+        ? `Finix did not create the subscription: ${err instanceof Error ? err.message : "unknown error"}`
+        : "Finix did not answer. The subscription may exist: check Finix before importing this row again."
+    );
     return;
   }
   if (!finixSub?.id) {

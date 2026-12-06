@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkDonationRateLimit } from "@/lib/giving/donationRateLimit";
+import { checkDonationRateLimit, MAX_GIFTS_PER_ADDRESS } from "@/lib/giving/donationRateLimit";
 import { submitEventRegistration, type RegistrationInput, type DoorSaleOptions } from "@/lib/eventRegistration/registrationService";
 import { guardEventsRoute } from "@/lib/eventRegistration/merchantGuard";
 import { prisma } from "@/lib/prisma";
@@ -16,7 +16,7 @@ import { prisma } from "@/lib/prisma";
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-  if (!checkDonationRateLimit(`event-register:${ip}:${slug}`)) {
+  if (!checkDonationRateLimit(`event-register:${ip}:${slug}`, MAX_GIFTS_PER_ADDRESS)) {
     return NextResponse.json({ success: false, error: "Too many attempts. Please wait a moment and try again." }, { status: 429 });
   }
 

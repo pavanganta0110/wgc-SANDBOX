@@ -1,3 +1,5 @@
+import { datePartsIn } from "@/lib/formatDateTimeCDT";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -57,11 +59,12 @@ export default async function ReportingDashboardPage({
   const scopedDonorIds = await resolveScopedDonorIds(auth, viewScope);
 
   const now = new Date();
-  const currentYear = now.getFullYear();
+  const timeZone = await getOrgTimeZone(churchId);
+  const currentYear = datePartsIn(now, timeZone).year;
   const { year: yearParam } = await searchParams;
   const firstGiftYear = await loadFirstGiftYear(churchId);
   const year = parseReportingYear(yearParam, currentYear, firstGiftYear);
-  const period = resolveReportingPeriod(year, now);
+  const period = resolveReportingPeriod(year, now, timeZone);
 
   const donorWhere = {
     churchId,

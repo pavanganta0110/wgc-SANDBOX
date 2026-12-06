@@ -2,7 +2,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 function makePrismaMock(donors: any[] = []) {
   return {
-    donor: { findMany: vi.fn().mockResolvedValue(donors) },
+    donor: {
+      // Orders and pages as the database would.
+      findMany: vi.fn(async (args: any) => {
+        if (!args.orderBy) return donors;
+        const [[key, dir]] = Object.entries(args.orderBy[0]);
+        const sorted = [...donors].sort((a, b) => (a[key as string] < b[key as string] ? -1 : 1) * (dir === "asc" ? 1 : -1));
+        return sorted.slice(args.skip ?? 0, (args.skip ?? 0) + (args.take ?? sorted.length));
+      }),
+      count: vi.fn().mockResolvedValue(donors.length),
+    },
     finixPaymentInstrumentSnapshot: { findMany: vi.fn().mockResolvedValue([]) },
     finixTransfer: { findMany: vi.fn().mockResolvedValue([]) },
     finixRefundOrReversal: { findMany: vi.fn().mockResolvedValue([]) },
@@ -77,6 +86,18 @@ describe("loadDonorsList — search and pagination", () => {
     expect(page2.rows).toHaveLength(10);
     expect(page1.totalCount).toBe(30);
     expect(page1.rows[0].donor.id).not.toBe(page2.rows[0].donor.id);
+  });
+
+  it("reaches donors beyond the in-memory cap when no totals are involved", async () => {
+    const donors = Array.from({ length: 5000 }, (_, i) => ({ id: `D${i}`, churchId: "church-A", name: `Donor ${i}`, createdAt: new Date(2020, 0, 1, 0, i), archivedAt: null }));
+    const prismaMock = makePrismaMock(donors);
+    vi.doMock("@/lib/prisma", () => ({ prisma: prismaMock }));
+    const { loadDonorsList } = await import("@/lib/donors/donorsList");
+
+    const last = await loadDonorsList("church-A", {}, { key: "createdAt", dir: "desc" }, 200, 25);
+
+    expect(last.totalCount).toBe(5000);
+    expect(last.rows.at(-1)?.donor.id).toBe("D0");
   });
 
   it("sorts by name ascending/descending", async () => {

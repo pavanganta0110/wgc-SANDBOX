@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSettingsPermissions } from "@/lib/settings/settingsPermissions";
@@ -71,10 +72,10 @@ export async function GET() {
   }
 
   const refunds = succeededTransferIds.length
-    ? await prisma.finixRefundOrReversal.findMany({
-        where: { churchId: auth.churchId, finixOriginalTransferId: { in: succeededTransferIds } },
+    ? await findManyInChunks(succeededTransferIds, (chunk) => prisma.finixRefundOrReversal.findMany({
+        where: { churchId: auth.churchId, finixOriginalTransferId: { in: chunk } },
         select: { finixOriginalTransferId: true, amountCents: true },
-      })
+      }))
     : [];
   const refundByUser = new Map<string, number>();
   for (const r of refunds) {

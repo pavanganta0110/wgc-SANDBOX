@@ -100,6 +100,15 @@ describe("collectDueRecurringCoveredFees", () => {
     expect(createCustomFee).toHaveBeenCalledTimes(1);
   });
 
+  it("looks past a first page of charges already handled", async () => {
+    const old = Array.from({ length: 500 }, (_, i) => ({ ...payment, id: `old-${i}`, finixTransferId: `TRold${i}` }));
+    mockPrisma.payment.findMany.mockResolvedValueOnce(old).mockResolvedValueOnce([payment]);
+    mockPrisma.recurringCoveredFee.findMany.mockResolvedValueOnce(old.map((p) => ({ finixTransferId: p.finixTransferId }))).mockResolvedValueOnce([]);
+    const counts = await collectDueRecurringCoveredFees(NOW);
+    expect(counts).toMatchObject({ checked: 1, collected: 1 });
+    expect(mockPrisma.payment.findMany.mock.calls[1][0]).toMatchObject({ cursor: { id: "old-499" }, skip: 1 });
+  });
+
   it("is off without a start date", async () => {
     vi.stubEnv("FINIX_RECURRING_COVERED_FEE_SINCE", "");
     await collectDueRecurringCoveredFees(NOW);

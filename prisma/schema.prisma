@@ -202,6 +202,7 @@ model AssociatedOwner {
   createdAt                 DateTime              @default(now())
   updatedAt                 DateTime              @updatedAt
   onboardingApplication     OnboardingApplication @relation(fields: [onboardingApplicationId], references: [id])
+  @@index([onboardingApplicationId])
 }
 
 model LegalAcceptance {
@@ -259,6 +260,7 @@ model MerchantDocument {
   uploadedBy              String
   createdAt               DateTime              @default(now())
   onboardingApplication   OnboardingApplication @relation(fields: [onboardingApplicationId], references: [id], onDelete: Cascade)
+  @@index([onboardingApplicationId])
 }
 
 model EmailLog {
@@ -536,7 +538,6 @@ model Church {
   @@unique([onboardingApplicationId])
   @@unique([partnerId, partnerReference])
   @@index([finixMerchantId])
-  @@index([partnerId])
 }
 
 /// A software partner (for example a CRM) whose customers use WGC. Partner
@@ -1052,6 +1053,8 @@ model PayoutAccountChangeRequest {
   proposedAccount OrganizationBankAccount? @relation("ProposedAccount", fields: [proposedAccountId], references: [id])
 
   @@index([churchId, state])
+  @@index([currentAccountId])
+  @@index([proposedAccountId])
 }
 
 /// One row per (organization, event type) — the org-wide notification
@@ -1357,7 +1360,6 @@ model Fund {
   updatedAt    DateTime @updatedAt
 
   @@unique([churchId, name])
-  @@index([churchId])
 }
 
 // Gift Designations: many-to-many assignment of a church's Fund catalog to
@@ -1428,7 +1430,6 @@ model GivingLinkFund {
   createdAt    DateTime @default(now())
 
   @@unique([givingLinkId, fundId])
-  @@index([givingLinkId])
   @@index([fundId])
 }
 
@@ -1538,7 +1539,6 @@ model Payment {
   @@unique([finixTransferId])
   @@index([churchId, attributedUserId])
   @@index([donorId])
-  @@index([finixTransferId])
   @@index([churchId, status])
   @@index([churchId, createdAt])
   @@index([churchId, pledgeId])
@@ -1580,7 +1580,6 @@ model DonationReceipt {
   // sends racing for the same next version can't both record it (the loser
   // is skipped in generateReceipt.ts).
   @@unique([paymentId, version])
-  @@index([paymentId])
   @@index([churchId])
 }
 
@@ -1614,6 +1613,21 @@ model PaymentAttempt {
   failureMessage    String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([churchId])
+}
+
+/// What a charge or subscription was meant to record, saved before Finix is called so a lost answer, failed write or
+/// crash can be recovered exactly. Additive table; the giving flow keeps working if it does not exist yet.
+model ChargeSnapshot {
+  idempotencyId String   @id
+  kind          String // GIFT | SUBSCRIPTION | INVOICE | SETUP_LINK
+  churchId      String
+  data          Json
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 // =========================================================================
@@ -1686,7 +1700,6 @@ model WgcBillingAccount {
   createdAt                  DateTime  @default(now())
   updatedAt                  DateTime  @updatedAt
 
-  @@index([organizationId])
 }
 
 /// The organization's WGC platform subscription — a Finix Subscription
@@ -1729,7 +1742,6 @@ model WgcSubscription {
   createdAt                  DateTime  @default(now())
   updatedAt                  DateTime  @updatedAt
 
-  @@index([organizationId])
   @@index([status])
 }
 
@@ -1768,7 +1780,6 @@ model Promotion {
   createdAt                        DateTime  @default(now())
   updatedAt                        DateTime  @updatedAt
 
-  @@index([code])
 }
 
 /// The organization-level grant of a Promotion — belongs to the
@@ -1853,7 +1864,6 @@ model PromoShortfallCharge {
 
   @@unique([organizationId, billingPeriod])
   @@index([status])
-  @@index([organizationId])
 }
 
 /// A promotional signup lead, captured server-side the moment a visitor
@@ -2198,7 +2208,6 @@ model BillingTermsVersion {
   publishedByUserId String?
 
   @@unique([termsType, version])
-  @@index([termsType])
 }
 
 /// Singleton WGC-wide billing configuration (always exactly one row, id
@@ -2453,7 +2462,6 @@ model FinixSettlement {
   reconciledByEmail    String?
   reconciliationNotes  String?
 
-  @@index([churchId])
   @@index([churchId, createdAtFinix])
 }
 
@@ -2498,7 +2506,6 @@ model FinixFundingTransferAttempt {
   retriedAt                      DateTime?
   retriedByUserId                String?
 
-  @@index([churchId])
   @@index([finixSettlementId])
   @@index([churchId, createdAtFinix])
 }
@@ -2533,7 +2540,6 @@ model FinixDispute {
   lastSyncedAt          DateTime?
   evidence              DisputeEvidence[]
 
-  @@index([churchId])
   @@index([evidenceDueAt])
   @@index([churchId, createdAtFinix])
 }
@@ -2926,6 +2932,10 @@ model RefundRequest {
   status            String   @default("PENDING")
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
+
+  @@index([originalPaymentId, status])
+  @@index([status, updatedAt])
+  @@index([churchId, originalPaymentId])
 }
 
 model ChurchPricing {
@@ -3311,8 +3321,6 @@ model AnnualDonationStatement {
   updatedAt DateTime @updatedAt
 
   @@unique([donorId, taxYear, version])
-  @@index([churchId])
-  @@index([donorId])
   @@index([churchId, taxYear])
 }
 
@@ -3552,6 +3560,7 @@ model AuthAccount {
   lastLoginAt       DateTime?
 
   @@unique([provider, providerAccountId])
+  @@index([userId])
 }
 
 /// "Record External Donation" — donations a merchant received outside WGC
@@ -3717,7 +3726,6 @@ model ExternalDonation {
 
   auditLogs ExternalDonationAuditLog[]
 
-  @@index([churchId])
   @@index([churchId, donorId])
   @@index([churchId, status])
   @@index([churchId, donationDate])
@@ -3770,7 +3778,6 @@ model ExternalDonationImportBatch {
   rows      ExternalDonationImportRow[]
   donations ExternalDonation[]
 
-  @@index([churchId])
   @@index([churchId, status])
   @@index([churchId, createdAt])
 }
@@ -3807,7 +3814,6 @@ model ExternalDonationImportRow {
   importBatch ExternalDonationImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
 
   @@unique([importBatchId, rowNumber])
-  @@index([importBatchId])
   @@index([fingerprint])
 }
 
@@ -3939,7 +3945,6 @@ model AplosPurposeMapping {
   aplosConnection AplosConnection @relation(fields: [churchId], references: [churchId], onDelete: Cascade)
 
   @@unique([churchId, wgcFundId])
-  @@index([churchId])
 }
 
 /// The merchant-selected Aplos accounting destinations required before
@@ -4173,7 +4178,6 @@ model Client {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([churchId])
   @@index([churchId, archivedAt])
   @@index([churchId, normalizedEmail])
   @@index([churchId, normalizedPhone])
@@ -4373,6 +4377,7 @@ model InvoicePaymentAttempt {
 
   @@index([invoiceId])
   @@index([churchId])
+  @@index([status, updatedAt])
 }
 
 /// A confirmed movement of money against an invoice — either a real Finix
@@ -4448,7 +4453,6 @@ model InvoicePayment {
   @@unique([finixTransferId])
   @@index([invoiceId])
   @@index([churchId])
-  @@index([finixTransferId])
 }
 
 /// One delivery attempt (email or SMS) of an invoice or a reminder.
@@ -4643,7 +4647,6 @@ model PrintfulConnection {
   products MerchandiseProduct[]
   orders   MerchandiseOrder[]
 
-  @@index([churchId])
   @@index([status])
 }
 
@@ -4689,8 +4692,8 @@ model MerchandiseProduct {
   givingPageAssignments GivingPageMerchandise[]
 
   @@unique([churchId, provider, externalProductId])
-  @@index([churchId])
   @@index([churchId, visibleOnGivingPage])
+  @@index([printfulConnectionId])
 }
 
 model MerchandiseVariant {
@@ -4736,7 +4739,6 @@ model MerchandiseVariant {
   product MerchandiseProduct @relation(fields: [productId], references: [id])
 
   @@unique([churchId, productId, externalVariantId])
-  @@index([churchId])
   @@index([productId])
   @@index([externalVariantId])
 }
@@ -4765,7 +4767,7 @@ model GivingPageMerchandise {
 
   @@unique([givingPageId, productId])
   @@index([churchId])
-  @@index([givingPageId])
+  @@index([productId])
 }
 
 // The merchandise portion of a checkout. Deliberately NOT a donation — see
@@ -4862,10 +4864,10 @@ model MerchandiseOrder {
   items      MerchandiseOrderItem[]
   checkout   WgcCheckout?
 
-  @@index([churchId])
   @@index([donorId])
   @@index([status])
   @@index([churchId, createdAt])
+  @@index([printfulConnectionId])
 }
 
 // Snapshotted line item — never relies solely on the live product/variant
@@ -5004,7 +5006,6 @@ model MerchandiseSyncLog {
 
   createdAt DateTime @default(now())
 
-  @@index([churchId])
   @@index([churchId, startedAt])
 }
 
@@ -5037,7 +5038,6 @@ model MerchandiseSettings {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([churchId])
 }
 
 // ============================================================================
@@ -5182,6 +5182,7 @@ model Pledge {
   @@index([churchId, donorId])
   @@index([churchId, status])
   @@index([churchId, attributedUserId])
+  @@index([pledgeCampaignId])
 }
 
 // ---------------------------------------------------------------------------
@@ -5292,6 +5293,7 @@ model CampaignTeam {
   fundraisers CampaignFundraiser[]
 
   @@index([churchId, fundraisingCampaignId])
+  @@index([fundraisingCampaignId])
 }
 
 /// An individual's personal fundraiser page under a FundraisingCampaign,
@@ -5331,6 +5333,7 @@ model CampaignFundraiser {
 
   @@index([churchId, fundraisingCampaignId])
   @@index([campaignTeamId])
+  @@index([fundraisingCampaignId])
 }
 
 model QuickBooksConnection {
@@ -5506,7 +5509,6 @@ model PlanningCenterFundMapping {
   updatedAt      DateTime @updatedAt
 
   @@unique([churchId, fundId])
-  @@index([churchId])
 }
 
 /// A durable link between a WGC Donor and a Planning Center person, used only
@@ -5840,7 +5842,6 @@ model EmailOptOut {
   createdAt       DateTime @default(now())
 
   @@unique([churchId, normalizedEmail])
-  @@index([churchId])
 }
 
 // One row per donor targeted by a campaign. trackingToken is what makes
@@ -5925,7 +5926,6 @@ model SmsAddonSubscription {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([organizationId])
   @@index([status])
 }
 
@@ -5966,7 +5966,6 @@ model SmsAddonOverageCharge {
 
   @@unique([organizationId, billingPeriod])
   @@index([status])
-  @@index([organizationId])
 }
 
 // =============================================================================
@@ -6303,7 +6302,6 @@ model IntegrationConnection {
   updatedAt       DateTime @updatedAt
 
   @@unique([churchId, provider])
-  @@index([churchId])
 }
 
 /// The WGC Migration Center's orchestration record. One job represents one
@@ -6356,7 +6354,6 @@ model MigrationJob {
   records  MigrationRecord[]
   errors   MigrationError[]
 
-  @@index([churchId])
   @@index([churchId, status])
   @@index([churchId, createdAt])
 }
@@ -6381,7 +6378,6 @@ model MigrationMapping {
   job MigrationJob @relation(fields: [migrationJobId], references: [id], onDelete: Cascade)
 
   @@unique([migrationJobId, entityType])
-  @@index([migrationJobId])
 }
 
 /// One outcome row per source record, generalizing ExternalDonationImportRow
@@ -6415,7 +6411,6 @@ model MigrationRecord {
   job MigrationJob @relation(fields: [migrationJobId], references: [id], onDelete: Cascade)
 
   @@unique([migrationJobId, entityType, rowNumber])
-  @@index([migrationJobId])
   @@index([churchId])
   @@index([fingerprint])
 }
@@ -7502,7 +7497,7 @@ model RecurringCoveredFee {
   churchId        String
   paymentId       String
   amountCents     Int
-  // CLAIMED | CREATED | NEEDS_REVIEW
+  // CLAIMED | CREATED | NEEDS_REVIEW | NOT_COLLECTED (backfilled charge)
   status          String
   finixFeeId      String?
   error           String?

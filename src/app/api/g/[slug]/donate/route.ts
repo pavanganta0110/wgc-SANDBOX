@@ -8,11 +8,7 @@ import { FEE_CALCULATION_VERSION } from "@/lib/giving/feeCalculator";
 import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { parseFinixDate } from "@/lib/finix/parseFinixDate";
 import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
-import { sendReceiptEmail } from "@/lib/giving/sendReceiptEmail";
 import { runAfterResponse } from "@/lib/runAfterResponse";
-import { sendDonationReceipt, notifyMerchantOfNewDonation } from "@/lib/giving/generateReceipt";
-import { syncPaymentToQuickBooks } from "@/lib/integrations/quickbooks/sync";
-import { triggerPlanningCenterSync } from "@/lib/integrations/planningcenter/syncTrigger";
 import { normalizeUSPhone, isValidEmail } from "@/lib/validation";
 import { isGivingLinkUsable } from "@/lib/givingLinks/status";
 import { parseDonorFieldSettings, parseAllowedPaymentMethods, parseAllowedFrequencies, CUSTOM_QUESTION_DEFAULT_LABEL, CUSTOM_ANSWER_MAX } from "@/lib/givingLinks/types";
@@ -24,20 +20,21 @@ import { resolveStudentSelection, StudentSelectionError, type StudentSelection }
 import { resolveOrCreateDonor } from "@/lib/donors/resolveOrCreateDonor";
 import { cleanAddressInput, hasAnyAddressField, applyDonorAddressUpdate } from "@/lib/donors/donorAddress";
 import { normalizeEmail } from "@/lib/donors/donorContact";
-import { emitEvent } from "@/lib/events/emitEvent";
-import { withLedgerRow } from "@/lib/ledger/loadLedger";
-import { raisePossibleMatchForNewDonor } from "@/lib/donors/resolveOrCreateDonorWithMatchReview";
 import { cleanSalutation } from "@/lib/donors/salutation";
 import { applyOrgAddressRequirement } from "@/lib/givingLinks/addressRequirement";
 import { resolveEmbedCorsOrigin, embedCorsHeaders, embedPreflightResponse } from "@/lib/giving/embedCors";
+import { emitEvent } from "@/lib/events/emitEvent";
 import { assertNonprofitApproved } from "@/lib/onboarding/nonprofitVerificationGuard";
-import { checkDonationRateLimit } from "@/lib/giving/donationRateLimit";
-import { computePledgeFulfillment } from "@/lib/pledges/pledgeFulfillment";
-import { finalizeEventRegistration } from "@/lib/eventRegistration/registrationService";
+import { checkDonationRateLimit, recordDonationRefusal, tooManyDonationRefusals, MAX_GIFTS_PER_ADDRESS } from "@/lib/giving/donationRateLimit";
 import { gateEventPayment, type EventPaymentContext } from "@/lib/eventRegistration/paymentGate";
 import { isEventGivingLink } from "@/lib/eventRegistration/eventGivingLink";
 import crypto from "crypto";
-import { attemptBlocksNewCharge, classifyTransferState } from "@/lib/payments/transferOutcome";
+import { attemptBlocksNewCharge } from "@/lib/payments/transferOutcome";
+import { classifyTransferState } from "@/lib/payments/transferOutcome";
+import { chargeFailureResponse, confirmingPaymentResponse, isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
+import { ATTEMPT_KEY_TAG, saveChargeSnapshot } from "@/lib/payments/chargeSnapshot";
+import { maybeRecoverStuckAttempts, replyForEarlierAttempt } from "@/lib/payments/recoverAttempts";
+import { applyGiftEffects, recordGiftCharge, recordSubscription, sendGiftNotifications, sendSubscriptionNotifications, type GiftSnapshot, type SubscriptionSnapshot } from "@/lib/giving/recordGiftCharge";
 import { getFeeRates } from "@/lib/giving/merchantRates";
 
 /**
@@ -68,6 +65,19 @@ export async function OPTIONS(req: Request, { params }: { params: Promise<{ slug
   return embedPreflightResponse(allowOrigin);
 }
 
+/** After Finix has answered an error: a definite refusal can be retried, anything else is held for recovery. */
+async function closeFailedAttempt(attemptId: string, error: unknown, claimedOneTimeLinkId: string | null) {
+  const refused = isDefinitiveRefusal(error);
+  try {
+    await prisma.paymentAttempt.update({ where: { id: attemptId }, data: { status: refused ? "FAILED" : "UNKNOWN" } });
+    if (refused && claimedOneTimeLinkId) {
+      await prisma.givingLink.update({ where: { id: claimedOneTimeLinkId }, data: { status: "ACTIVE" } });
+    }
+  } catch (err) {
+    console.error("Failed to update payment attempt after a processor error:", err);
+  }
+}
+
 async function handleDonate(req: Request, slug: string) {
   const correlationId = crypto.randomUUID();
   const logEvent = (checkpoint: string, data: any) => {
@@ -81,10 +91,19 @@ async function handleDonate(req: Request, slug: string) {
   };
 
   let claimedOneTimeLinkId: string | null = null;
+  let refusalKey = "";
+  const noteRefusal = (error: unknown) => {
+    if (isDefinitiveRefusal(error)) recordDonationRefusal(refusalKey);
+  };
+  // Set once an attempt row is claimed, and once a charge has been (or may have been) accepted: after that the donor
+  // must never be told that nothing happened.
+  let openAttemptId: string | null = null;
+  let chargeRequested = false;
 
   try {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-    if (!checkDonationRateLimit(`donate:${ip}:${slug}`)) {
+    refusalKey = `donate:${ip}:${slug}`;
+    if (tooManyDonationRefusals(refusalKey) || !checkDonationRateLimit(refusalKey, MAX_GIFTS_PER_ADDRESS)) {
       return NextResponse.json({ success: false, code: "RATE_LIMITED", message: "Too many attempts. Please wait a moment and try again.", retryable: true }, { status: 429 });
     }
 
@@ -383,17 +402,9 @@ async function handleDonate(req: Request, slug: string) {
     }
 
     const existingAttempt = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
-    if (existingAttempt) {
-      if (attemptBlocksNewCharge(existingAttempt.status)) {
-        return NextResponse.json({
-          success: true,
-          transferId: existingAttempt.finixTransferId,
-          state: existingAttempt.status,
-          duplicate: true,
-        });
-      }
+    if (existingAttempt && attemptBlocksNewCharge(existingAttempt.status)) {
+      return replyForEarlierAttempt(existingAttempt);
     }
-
 
     // 1. Resolve Identity and Payment Instrument
     let identityId: string;
@@ -556,6 +567,7 @@ async function handleDonate(req: Request, slug: string) {
       try {
         instrument = await finixClient.createPaymentInstrument(instrumentPayload);
       } catch (err: any) {
+        noteRefusal(err);
         // finixClient's fetchApi throws a plain Error with .status (HTTP
         // status) and .details (parsed Finix response body) — not an axios
         // error shape. .details is the real Finix error payload (code,
@@ -700,6 +712,9 @@ async function handleDonate(req: Request, slug: string) {
           duplicate: true,
         });
       }
+      // Finix already has this charge but WGC does not: record it, never send it again.
+      const earlier = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
+      return earlier ? replyForEarlierAttempt(earlier, 0) : confirmingPaymentResponse();
     }
 
     // 5b. Claim a local PaymentAttempt row keyed on the donor's
@@ -720,50 +735,58 @@ async function handleDonate(req: Request, slug: string) {
     // window where two requests could both take the "update" branch.
     const currentAttempt = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
     if (currentAttempt && attemptBlocksNewCharge(currentAttempt.status)) {
-      return NextResponse.json({
-        success: true,
-        transferId: currentAttempt.finixTransferId,
-        state: currentAttempt.status,
-        duplicate: true,
+      return replyForEarlierAttempt(currentAttempt);
+    }
+
+    // The same person giving the same amount on the same page while an earlier gift is still unconfirmed is almost
+    // always someone who reloaded because they saw no answer. Settle the first one before taking another.
+    if (!currentAttempt) {
+      const unconfirmed = await prisma.paymentAttempt.findFirst({
+        where: { churchId: church.id, donorId: donorRecord.id, givingLinkId: link.id, amountCents: donationAmountCents, status: "UNKNOWN", createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
       });
+      if (unconfirmed) return replyForEarlierAttempt(unconfirmed);
     }
 
     const attemptPaymentMethodType =
       paymentMethod === "apple_pay" ? "APPLE_PAY" : paymentMethod === "google_pay" ? "GOOGLE_PAY" : paymentMethod === "card" ? "PAYMENT_CARD" : "BANK_ACCOUNT";
-    let attempt;
-    try {
-      attempt = currentAttempt
-        ? await prisma.paymentAttempt.update({
-            where: { id: currentAttempt.id },
-            data: { status: "PROCESSING", updatedAt: new Date(), feeCents: feeCoveredCents, totalCents },
-          })
-        : await prisma.paymentAttempt.create({
-            data: {
-              churchId: church.id,
-              donorId: donorRecord.id,
-              givingLinkId: link.id,
-              clientAttemptId,
-              idempotencyId,
-              amountCents: donationAmountCents,
-              feeCents: feeCoveredCents,
-              totalCents,
-              paymentMethodType: attemptPaymentMethodType,
-              fundId: resolvedFund.fundId,
-              fundName: resolvedFund.fundName,
-              isAnonymous: Boolean(donor?.isAnonymous),
-              fraudSessionId,
-              status: "PROCESSING",
-            },
-          });
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-        const raced = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
-        if (raced && attemptBlocksNewCharge(raced.status)) {
-          return NextResponse.json({ success: true, transferId: raced.finixTransferId, state: raced.status, duplicate: true });
+    let attempt: { id: string };
+    if (currentAttempt) {
+      // Compare-and-set: of several retries of a failed attempt, only one may charge.
+      const claimed = await prisma.paymentAttempt.updateMany({
+        where: { id: currentAttempt.id, status: currentAttempt.status },
+        data: { status: "PROCESSING", updatedAt: new Date(), feeCents: feeCoveredCents, totalCents },
+      });
+      if (claimed.count === 0) return confirmingPaymentResponse();
+      attempt = currentAttempt;
+    } else {
+      try {
+        attempt = await prisma.paymentAttempt.create({
+          data: {
+            churchId: church.id,
+            donorId: donorRecord.id,
+            givingLinkId: link.id,
+            clientAttemptId,
+            idempotencyId,
+            amountCents: donationAmountCents,
+            feeCents: feeCoveredCents,
+            totalCents,
+            paymentMethodType: attemptPaymentMethodType,
+            fundId: resolvedFund.fundId,
+            fundName: resolvedFund.fundName,
+            isAnonymous: Boolean(donor?.isAnonymous),
+            fraudSessionId,
+            status: "PROCESSING",
+          },
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+          const raced = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
+          if (raced) return replyForEarlierAttempt(raced);
         }
+        throw err;
       }
-      throw err;
     }
+    openAttemptId = attempt.id;
 
     // One-time link claim (after preview check passes, before charging)
     if ((link.linkType || "MULTI_USE").toUpperCase() === "ONE_TIME") {
@@ -772,6 +795,7 @@ async function handleDonate(req: Request, slug: string) {
         data: { status: "INACTIVE" },
       });
       if (claim.count === 0) {
+        await prisma.paymentAttempt.update({ where: { id: attempt.id }, data: { status: "FAILED", failureMessage: "One-time link already used" } });
         return NextResponse.json({ error: "This giving link has already been used", reason: "already_used" }, { status: 410 });
       }
       claimedOneTimeLinkId = link.id;
@@ -779,20 +803,69 @@ async function handleDonate(req: Request, slug: string) {
 
     // 6. Handle Subscription flow
     if (isRecurring) {
-      const subscription = await finixClient.createSubscription({
-        amount: totalCents,
-        currency: "USD",
-        billing_interval: interval as any,
-        linked_to: church.finixMerchantId,
-        linked_type: "MERCHANT",
-        buyer_details: { identity_id: identityId, instrument_id: instrumentId },
-        tags: {
-            source: "wgc_giving_link",
-            merchantId: church.finixMerchantId,
-            churchId: church.id,
-            givingLinkId: link.id,
+      const subscriptionTags = {
+        source: "wgc_giving_link",
+        merchantId: church.finixMerchantId,
+        churchId: church.id,
+        givingLinkId: link.id,
+        [ATTEMPT_KEY_TAG]: idempotencyId,
+      };
+      const subscriptionSnapshot: SubscriptionSnapshot = {
+        finixMerchantId: church.finixMerchantId,
+        subscription: {
+          churchId: church.id,
+          // The donor record was already resolved (created or matched by
+          // Finix identity) earlier in this request — this is the same
+          // donorRecord used for the one-time-transfer path below, never
+          // re-derived from the processor's subscription response.
+          donorId: donorRecord.id,
+          givingLinkId: link.id,
+          // Team-access Checkpoint 3: snapshotted once at subscription
+          // creation from the chosen fund's fundraiser, else the link's owner — see the comment on the
+          // one-time Payment.attributedUserId below for the full rationale.
+          // Every recurring charge generated from this subscription later
+          // (webhooks/finix/route.ts) inherits this value directly.
+          attributedUserId,
+          finixMerchantId: church.finixMerchantId,
+          finixBuyerIdentityId: identityId,
+          finixPaymentInstrumentId: instrumentId,
+          fundId: resolvedFund.fundId,
+          fundName: resolvedFund.fundName,
+          studentId: resolvedStudent.studentId,
+          studentTermLabel: resolvedStudent.termLabel,
+          studentGivenFor: resolvedStudent.givenFor,
+          amountCents: totalCents,
+          currency: "USD",
+          billingInterval: interval,
+          collectionMethod: "BILL_AUTOMATICALLY",
+          donationAmountCents,
+          donorCoversFee: link.feeCoverEnabled && coverFees,
+          feeCalculationVersion: FEE_CALCULATION_VERSION,
         },
-      });
+        givingLinkId: link.id,
+        claimedOneTimeLinkId,
+        receipt: { email: donor.email, name: fullName, organizationName: church.name },
+      };
+      await saveChargeSnapshot(idempotencyId, "SUBSCRIPTION", church.id, subscriptionSnapshot);
+
+      let subscription;
+      chargeRequested = true;
+      try {
+        subscription = await finixClient.createSubscription({
+          amount: totalCents,
+          currency: "USD",
+          billing_interval: interval as any,
+          linked_to: church.finixMerchantId,
+          linked_type: "MERCHANT",
+          buyer_details: { identity_id: identityId, instrument_id: instrumentId },
+          tags: subscriptionTags,
+        });
+      } catch (error) {
+        noteRefusal(error);
+        chargeRequested = !isDefinitiveRefusal(error);
+        await closeFailedAttempt(attempt.id, error, claimedOneTimeLinkId);
+        return chargeFailureResponse(error, "We couldn’t set up your recurring gift. No charge was made.", { action: "createSubscription" });
+      }
 
       // Donor-chosen day for every charge after today's. Best-effort and never
       // creates a charge: if Finix refuses, the gift simply keeps today's day.
@@ -807,49 +880,7 @@ async function handleDonate(req: Request, slug: string) {
         }
       }
 
-      await prisma.finixSubscription.upsert({
-        where: { finixSubscriptionId: subscription.id },
-        create: {
-          finixSubscriptionId: subscription.id,
-          churchId: church.id,
-          // The donor record was already resolved (created or matched by
-          // Finix identity) earlier in this request — this is the same
-          // donorRecord used for the one-time-transfer path below, never
-          // re-derived from the processor's subscription response.
-          donorId: donorRecord.id,
-          givingLinkId: link.id,
-          // Team-access Checkpoint 3: snapshotted once at subscription
-          // creation from the chosen fund's fundraiser, else the link's owner — see the comment on the
-          // one-time Payment.attributedUserId above for the full rationale.
-          // Every recurring charge generated from this subscription later
-          // (webhooks/finix/route.ts) inherits this value directly.
-          attributedUserId,
-          finixMerchantId: church.finixMerchantId,
-          finixBuyerIdentityId: identityId,
-          finixPaymentInstrumentId: instrumentId,
-          fundId: resolvedFund.fundId,
-          fundName: resolvedFund.fundName,
-          studentId: resolvedStudent.studentId,
-          studentTermLabel: resolvedStudent.termLabel,
-          studentGivenFor: resolvedStudent.givenFor,
-          state: subscription.state ?? "ACTIVE",
-          amountCents: totalCents,
-          currency: "USD",
-          billingInterval: interval,
-          collectionMethod: "BILL_AUTOMATICALLY",
-          nextBillingDate,
-          startedAt: new Date(),
-          donationAmountCents,
-          donorCoversFee: link.feeCoverEnabled && coverFees,
-          feeCalculationVersion: FEE_CALCULATION_VERSION,
-          lastSyncedAt: new Date(),
-        },
-        update: {
-          state: subscription.state ?? undefined,
-          nextBillingDate: nextBillingDate ?? undefined,
-          lastSyncedAt: new Date(),
-        },
-      });
+      await recordSubscription({ id: subscription.id, state: subscription.state, nextBillingDate }, attempt.id, subscriptionSnapshot);
 
       if (pullDaySet) {
         // Finix reports the moved next_billing_date only ~5-10s after the day
@@ -873,31 +904,9 @@ async function handleDonate(req: Request, slug: string) {
         });
       }
 
-      try {
-        // A subscription.id fresh off finixClient.createSubscription() a
-        // few lines above can never already exist in our DB, so this
-        // upsert is always effectively a create.
-        await emitEvent({
-          type: "recurring.created",
-          churchId: church.id,
-          data: { finixSubscriptionId: subscription.id, donorId: donorRecord.id, amountCents: totalCents, billingInterval: interval, givingLinkId: link.id },
-        });
-      } catch (err) {
-        console.error("Failed to emit recurring.created event:", err);
-      }
-
-      await prisma.paymentAttempt.update({
-        where: { id: attempt.id },
-        data: { status: "SUCCEEDED", donorId: donorRecord.id },
-      });
-
       // After the response: the donor does not wait for the email provider.
-      runAfterResponse(() => sendReceiptEmail(donor.email, fullName, church.name, totalCents, true, interval, church.id, donorRecord.id));
-
-      await prisma.givingLink.update({
-        where: { id: link.id },
-        data: { totalAttempts: { increment: 1 }, lastUsedAt: new Date() },
-      });
+      runAfterResponse(() => sendSubscriptionNotifications(subscription.id, subscriptionSnapshot));
+      runAfterResponse(maybeRecoverStuckAttempts);
 
       return NextResponse.json({ success: true, subscriptionId: subscription.id, recurring: true });
     }
@@ -926,6 +935,7 @@ async function handleDonate(req: Request, slug: string) {
         fee_fixed_cents: String(feeStrategy.fixedFeeCents),
         fee_calculation_version: FEE_CALCULATION_VERSION,
         ...(eventCtx ? { event_registration_id: eventCtx.registrationId } : {}),
+        [ATTEMPT_KEY_TAG]: idempotencyId,
       },
     };
 
@@ -933,50 +943,23 @@ async function handleDonate(req: Request, slug: string) {
       transferPayload.supplemental_fee = feeStrategy.transferSupplementalFeeCents;
     }
 
-    logEvent("7_FINIX_TRANSFER_REQUEST_START", {
-      amount: transferPayload.amount,
-      fee_profile: transferPayload.fee_profile,
-      supplemental_fee: transferPayload.supplemental_fee,
-      feePaidBy: feeStrategy.feePaidBy
-    });
-    let transfer;
+    // Everything the payment record needs, decided before the charge, so recovery records exactly the same thing.
+    let campaignRef: string | null = null;
     try {
-      transfer = await finixClient.createTransfer(transferPayload);
-      logEvent("8_FINIX_TRANSFER_RESPONSE_RECEIVED", { transferId: transfer.id, state: transfer.state });
-    } catch (error) {
-      return toSafePaymentErrorResponse(error, "PAYMENT_FAILED", "We couldn’t complete your donation. No charge was made.", true, { action: "createTransfer" });
+      campaignRef = (await cookies()).get("wgc_campaign_ref")?.value ?? null;
+    } catch (err) {
+      console.error("Failed to read campaign reference:", err);
     }
-
-    await prisma.finixTransfer.upsert({
-      where: { finixTransferId: transfer.id },
-      create: {
-        finixTransferId: transfer.id,
-        churchId: church.id,
-        finixMerchantId: church.finixMerchantId,
-        finixPaymentInstrumentId: instrumentId,
-        type: transfer.type ?? "DEBIT",
-        state: transfer.state ?? "PENDING",
-        amountCents: totalCents,
-        currency: "USD",
-        source: "wgc_giving_link",
-        tagsJson: transferPayload.tags,
-        createdAtFinix: new Date(),
-        lastSyncedAt: new Date(),
-      },
-      update: { state: transfer.state ?? undefined, lastSyncedAt: new Date() },
-    });
-
-    await prisma.paymentAttempt.update({
-      where: { id: attempt.id },
-      data: { status: (transfer.state || "PENDING").toUpperCase(), finixTransferId: transfer.id, donorId: donorRecord.id },
-    });
-
-    logEvent("9_PAYMENT_DATABASE_SAVE_COMPLETED", { transferId: transfer.id });
-    const newPayment = await prisma.payment.create({
-      data: {
+    const receiptSettings = link.receiptSettingsJson as { sendAutomatically?: boolean } | null;
+    const giftSnapshot: GiftSnapshot = {
+      finixMerchantId: church.finixMerchantId,
+      instrumentId,
+      identityId,
+      source: "wgc_giving_link",
+      tags: transferPayload.tags,
+      payment: {
         churchId: church.id,
         donorId: donorRecord.id,
-        paymentAttemptId: attempt.id,
         givingLinkId: link.id,
         // Team-access Checkpoint 3: snapshotted once here, at payment
         // creation — never re-derived from the giving link later (a
@@ -986,7 +969,6 @@ async function handleDonate(req: Request, slug: string) {
         // the link has no owner — never substituted with the church's
         // primary owner.
         attributedUserId,
-        finixTransferId: transfer.id,
         finixBuyerIdentityId: identityId,
         finixPaymentInstrumentId: instrumentId,
         amountCents: totalCents,
@@ -1000,7 +982,6 @@ async function handleDonate(req: Request, slug: string) {
               : paymentMethod === "card"
                 ? "PAYMENT_CARD"
                 : "BANK_ACCOUNT",
-        status: transfer.state ?? "PENDING",
         donorCoversFee: link.feeCoverEnabled && coverFees,
         cardBrand: feeStrategy.normalizedCardBrand,
         percentageBps: feeStrategy.percentageBasisPoints,
@@ -1030,142 +1011,44 @@ async function handleDonate(req: Request, slug: string) {
         customQuestion: customAnswerText ? customQuestionText : null,
         customAnswer: customAnswerText,
       },
-    });
-
-
-
-    const succeeded = (transfer.state || "").toUpperCase() === "SUCCEEDED";
-
-    const linkUpdateData: Record<string, unknown> = {
-      totalAttempts: { increment: 1 },
-      lastUsedAt: new Date(),
+      givingLinkId: link.id,
+      claimedOneTimeLinkId,
+      eventRegistrationId: eventCtx?.registrationId ?? null,
+      sendReceipt: receiptSettings?.sendAutomatically ?? true,
+      newDonor: donorRecord.created ? { name: fullName, email: donor.email, phone: donor.phone || null } : null,
+      campaignRef,
     };
-    if (succeeded) {
-      linkUpdateData.successfulDonations = { increment: 1 };
-      linkUpdateData.totalCollectedCents = { increment: totalCents };
-    } else if (claimedOneTimeLinkId && classifyTransferState(transfer.state) !== "unconfirmed") {
-      // An unconfirmed charge (e.g. UNKNOWN) may still go through, so a one-time link stays claimed.
-      linkUpdateData.status = "ACTIVE";
-    }
-    await prisma.givingLink.update({ where: { id: link.id }, data: linkUpdateData });
+    await saveChargeSnapshot(idempotencyId, "GIFT", church.id, giftSnapshot);
 
-    if (succeeded && resolvedPledgeId) {
-      try {
-        await computePledgeFulfillment(resolvedPledgeId);
-      } catch (err) {
-        console.error("Failed to update pledge fulfillment:", err);
-      }
-    }
-
-    // Confirm the registration once the charge is accepted (SUCCEEDED, or
-    // PENDING for ACH). A declined charge leaves it PENDING so the
-    // registrant can retry with another card. Never allowed to turn an
-    // already-completed payment into an error response.
-    if (eventCtx) {
-      const transferState = (transfer.state || "").toUpperCase();
-      if (transferState === "SUCCEEDED" || transferState === "PENDING") {
-        try {
-          await finalizeEventRegistration(eventCtx.registrationId, {
-            donorId: donorRecord.id,
-            paymentId: newPayment.id,
-            paidAt: transferState === "SUCCEEDED" ? new Date() : null,
-          });
-        } catch (err) {
-          console.error("Failed to finalize event registration:", err);
-        }
-      }
-    }
-
-    // Receipt, merchant notice, QuickBooks, the donation.created event and the
-    // duplicate-donor check run after the response, in this order (the event's
-    // ledger row carries the receipt number). The money has already moved, so a
-    // slow or busy email provider must not keep the donor waiting.
-    runAfterResponse(async () => {
-      const receiptSettings = link.receiptSettingsJson as { sendAutomatically?: boolean } | null;
-      if (succeeded && (receiptSettings?.sendAutomatically ?? true)) {
-        try {
-          await sendDonationReceipt(newPayment.id, church.id);
-        } catch (err) {
-          console.error("Failed to send donation receipt:", err);
-        }
-      }
-
-      // Independent of receiptSettings.sendAutomatically (that setting is
-      // about the donor's own receipt) — gated only by the org's own
-      // DONATION_RECEIVED notification preference, same as every other
-      // seller-facing event.
-      if (succeeded) {
-        try {
-          await notifyMerchantOfNewDonation(newPayment.id, church.id);
-        } catch (err) {
-          console.error("Failed to notify merchant of new donation:", err);
-        }
-      }
-
-      if (succeeded) {
-        try {
-          await syncPaymentToQuickBooks(newPayment.id);
-        } catch (err) {
-          console.error("Failed to sync payment to QuickBooks:", err);
-        }
-        // Planning Center: send the gift now. Runs after the response and can never affect this payment.
-        triggerPlanningCenterSync(newPayment.id);
-      }
-
-      if (succeeded) {
-        try {
-          await emitEvent({
-            type: "donation.created",
-            churchId: church.id,
-            data: await withLedgerRow(church.id, newPayment.id, { paymentId: newPayment.id, donorId: donorRecord.id, amountCents: totalCents, donationAmountCents, givingLinkId: link.id }),
-          });
-        } catch (err) {
-          console.error("Failed to emit donation.created event:", err);
-        }
-
-        // A brand-new donor on a succeeded gift: look for an existing donor with the
-        // same name on a different email and, if found, queue a possible-match review
-        // for a human. Runs only after the payment and never merges or changes it.
-        if (donorRecord.created) {
-          try {
-            await raisePossibleMatchForNewDonor({
-              churchId: church.id,
-              donorId: donorRecord.id,
-              name: fullName,
-              email: donor.email,
-              phone: donor.phone || null,
-              sourceType: "ONLINE_DONATION",
-              sourceId: newPayment.id,
-              donationAmountCents: totalCents,
-              donationDate: newPayment.createdAt,
-            });
-          } catch (err) {
-            console.error("Failed to check new donor for possible duplicates:", err);
-          }
-        }
-      }
+    logEvent("7_FINIX_TRANSFER_REQUEST_START", {
+      amount: transferPayload.amount,
+      fee_profile: transferPayload.fee_profile,
+      supplemental_fee: transferPayload.supplemental_fee,
+      feePaidBy: feeStrategy.feePaidBy
     });
-
-    // Giving Campaign attribution — if this donor arrived via a campaign's
-    // per-recipient /gc/[token] link (see that route), credit their click
-    // with this payment. Best-effort and silent: absence of the cookie is
-    // the overwhelmingly common case (a normal, non-campaign donation), not
-    // an error. Only ever sets paidAt/paymentId once — a donor re-donating
-    // later in the same 2-hour cookie window shouldn't overwrite their
-    // first attribution with a second, unrelated gift.
-    if (succeeded) {
-      try {
-        const campaignRef = (await cookies()).get("wgc_campaign_ref")?.value;
-        if (campaignRef) {
-          await prisma.givingCampaignRecipient.updateMany({
-            where: { trackingToken: campaignRef, churchId: church.id, paidAt: null },
-            data: { paidAt: new Date(), paymentId: newPayment.id },
-          });
-        }
-      } catch (err) {
-        console.error("Failed to attribute payment to campaign recipient:", err);
-      }
+    let transfer;
+    chargeRequested = true;
+    try {
+      transfer = await finixClient.createTransfer(transferPayload);
+      logEvent("8_FINIX_TRANSFER_RESPONSE_RECEIVED", { transferId: transfer.id, state: transfer.state });
+      if (classifyTransferState(transfer.state) === "declined") recordDonationRefusal(refusalKey);
+    } catch (error) {
+      noteRefusal(error);
+      chargeRequested = !isDefinitiveRefusal(error);
+      await closeFailedAttempt(attempt.id, error, claimedOneTimeLinkId);
+      return chargeFailureResponse(error, "We couldn’t complete your donation. No charge was made.", { action: "createTransfer" });
     }
+
+    const { payment: newPayment, created } = await recordGiftCharge(transfer, attempt.id, giftSnapshot);
+    logEvent("9_PAYMENT_DATABASE_SAVE_COMPLETED", { transferId: transfer.id });
+
+    if (created) {
+      await applyGiftEffects(newPayment, transfer.state, giftSnapshot);
+      // After the response: the money has already moved, so a slow or busy email provider must not keep the donor
+      // waiting.
+      runAfterResponse(() => sendGiftNotifications(newPayment, transfer.state, giftSnapshot));
+    }
+    runAfterResponse(maybeRecoverStuckAttempts);
 
     return NextResponse.json({
       success: true,
@@ -1177,6 +1060,24 @@ async function handleDonate(req: Request, slug: string) {
     });
   } catch (error: any) {
     console.error("Giving Link donation failed:", error);
+    if (chargeRequested) {
+      // Finix has, or may have, taken the money. Keep the attempt (and any one-time link) held for recovery.
+      if (openAttemptId) {
+        try {
+          await prisma.paymentAttempt.updateMany({ where: { id: openAttemptId, status: "PROCESSING" }, data: { status: "UNKNOWN" } });
+        } catch (markErr) {
+          console.error("Failed to mark payment attempt as unconfirmed:", markErr);
+        }
+      }
+      return confirmingPaymentResponse(error, { route: `/api/g/[slug]/donate`, action: "DONATE_AFTER_CHARGE" });
+    }
+    if (openAttemptId) {
+      try {
+        await prisma.paymentAttempt.updateMany({ where: { id: openAttemptId, status: "PROCESSING" }, data: { status: "FAILED" } });
+      } catch (markErr) {
+        console.error("Failed to close payment attempt:", markErr);
+      }
+    }
     if (claimedOneTimeLinkId) {
       try {
         await prisma.givingLink.update({

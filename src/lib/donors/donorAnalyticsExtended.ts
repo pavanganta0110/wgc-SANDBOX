@@ -1,3 +1,5 @@
+import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
+import { loadGiftTotalsByInstrument, loadGrowthBucketTotals, SQL_INSTRUMENTS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import { loadDonorAggregatesBatch, type DateRangeFilter } from "@/lib/donors/donorAggregates";
@@ -195,7 +197,12 @@ export async function loadDonorAnalyticsExtended(
   const instrumentToDonor = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, i.donorId!]));
 
   const [transfers, subs] = await Promise.all([
-    instrumentIds.length
+    instrumentIds.length > SQL_INSTRUMENTS_ABOVE
+      ? // A large organization's gifts arrive already added up per instrument.
+        loadGiftTotalsByInstrument(churchId, instrumentIds, dateFilter).then((rows) =>
+          rows.map((r) => ({ finixPaymentInstrumentId: r.instrument, amountCents: r.amount, createdVia: r.createdVia, gifts: r.count })),
+        )
+      : instrumentIds.length
       ? findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
           where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED", ...(dateFilter ? { createdAtFinix: dateFilter } : {}) },
           select: { finixPaymentInstrumentId: true, amountCents: true, createdVia: true },
@@ -220,13 +227,14 @@ export async function loadDonorAnalyticsExtended(
     // for older transfers synced before this field was captured.
     const isRecurring = t.createdVia ? t.createdVia === "SUBSCRIPTION" : t.finixPaymentInstrumentId ? instrumentsWithSubscription.has(t.finixPaymentInstrumentId) : false;
     const donorId = t.finixPaymentInstrumentId ? instrumentToDonor.get(t.finixPaymentInstrumentId) : undefined;
+    const gifts = (t as { gifts?: number }).gifts ?? 1;
     if (isRecurring) {
       recurringAmountCents += t.amountCents ?? 0;
-      recurringCount += 1;
+      recurringCount += gifts;
       if (donorId) recurringDonors.add(donorId);
     } else {
       oneTimeAmountCents += t.amountCents ?? 0;
-      oneTimeCount += 1;
+      oneTimeCount += gifts;
       if (donorId) oneTimeDonors.add(donorId);
     }
   }
@@ -282,17 +290,15 @@ export async function loadDonorGrowth(
   granularity: "daily" | "weekly" | "monthly",
   donorIdIn?: string[],
 ): Promise<DonorGrowthPoint[]> {
-  const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
-    where: { churchId, donorId: donorIdIn ? { in: donorIdIn } : { not: null } },
-    select: { finixPaymentInstrumentId: true, donorId: true },
-  });
+  const instruments = await loadDonorInstruments(churchId, donorIdIn);
   const instrumentToDonor = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, i.donorId!]));
   const instrumentIds = [...instrumentToDonor.keys()];
   if (instrumentIds.length === 0) return [];
 
   // All-time transfers (not date-filtered) — needed to compute each donor's
   // true first-ever donation date, independent of the selected window.
-  const allTransfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  const large = instrumentIds.length > SQL_INSTRUMENTS_ABOVE;
+  const allTransfers = large ? [] : await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED" },
     select: { finixPaymentInstrumentId: true, createdAtFinix: true },
   }));
@@ -317,7 +323,7 @@ export async function loadDonorGrowth(
     granularity === "monthly" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" };
 
   const now = dateFilter?.lte ?? new Date();
-  const points: DonorGrowthPoint[] = [];
+  const periods: { start: Date; end: Date }[] = [];
 
   for (let i = bucketCount - 1; i >= 0; i--) {
     let periodStart: Date;
@@ -337,6 +343,15 @@ export async function loadDonorGrowth(
     }
 
     if (dateFilter?.gte && periodEnd < dateFilter.gte) continue;
+    periods.push({ start: periodStart, end: periodEnd });
+  }
+
+  const totals = large
+    ? new Map((await loadGrowthBucketTotals({ churchId, donorIds: donorIdIn, dateFilter }, periods)).map((t) => [t.bucket, t]))
+    : null;
+
+  const points: DonorGrowthPoint[] = [];
+  for (const [index, { start: periodStart, end: periodEnd }] of periods.entries()) {
 
     const donorsInBucket = new Set<string>();
     for (const t of windowTransfers) {
@@ -345,8 +360,9 @@ export async function loadDonorGrowth(
       if (donorId) donorsInBucket.add(donorId);
     }
 
-    let newDonors = 0;
-    let returningDonors = 0;
+    const sql = totals?.get(index);
+    let newDonors = sql?.fresh ?? 0;
+    let returningDonors = sql ? sql.active - sql.fresh : 0;
     for (const donorId of donorsInBucket) {
       const firstTs = firstDonationByDonor.get(donorId);
       if (firstTs != null && firstTs >= periodStart.getTime() && firstTs < periodEnd.getTime()) newDonors += 1;
@@ -357,7 +373,7 @@ export async function loadDonorGrowth(
       period: periodStart.toLocaleDateString("en-US", { ...labelFormat, timeZone: CENTRAL_TIME_ZONE }),
       newDonors,
       returningDonors,
-      totalActiveDonors: donorsInBucket.size,
+      totalActiveDonors: sql?.active ?? donorsInBucket.size,
     });
   }
 

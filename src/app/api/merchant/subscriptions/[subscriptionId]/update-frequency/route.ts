@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSubscriptionPermissions } from "@/lib/subscriptions/subscriptionPermissions";
 import { SUPPORTED_SUBSCRIPTION_FREQUENCIES, resolveSubscriptionDisplayStatus } from "@/lib/subscriptions/subscriptionStatus";
-import { recreateSubscriptionWithChange } from "@/lib/subscriptions/subscriptionRecreate";
+import { recreateSubscriptionWithChange, SubscriptionChangeError } from "@/lib/subscriptions/subscriptionRecreate";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
@@ -53,18 +53,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ subscri
     return NextResponse.json({ error: "The new frequency matches the current frequency" }, { status: 400 });
   }
 
-  await prisma.subscriptionAction.create({
-    data: {
-      churchId,
-      finixSubscriptionId: subscription.finixSubscriptionId,
-      actionType: "UPDATE_FREQUENCY",
-      idempotencyKey,
-      requestedByUserId: auth.userId,
-      oldValue: { billingInterval: subscription.billingInterval },
-      newValue: { billingInterval: newBillingInterval },
-      state: "PENDING",
-    },
-  });
+  if (existingAction) {
+    // Retrying a failed request: only one retry may take it.
+    const claimed = await prisma.subscriptionAction.updateMany({ where: { idempotencyKey, churchId, state: "FAILED" }, data: { state: "PENDING" } });
+    if (claimed.count === 0) return NextResponse.json({ error: "This request is already being processed" }, { status: 409 });
+  } else {
+    await prisma.subscriptionAction.create({
+      data: {
+        churchId,
+        finixSubscriptionId: subscription.finixSubscriptionId,
+        actionType: "UPDATE_FREQUENCY",
+        idempotencyKey,
+        requestedByUserId: auth.userId,
+        oldValue: { billingInterval: subscription.billingInterval },
+        newValue: { billingInterval: newBillingInterval },
+        state: "PENDING",
+      },
+    });
+  }
 
   try {
     const { newSubscription } = await recreateSubscriptionWithChange({
@@ -99,6 +105,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ subscri
       where: { idempotencyKey },
       data: { state: "FAILED", failureReason: err.message || "Failed to update frequency" },
     });
+    if (err instanceof SubscriptionChangeError) return NextResponse.json({ error: err.message }, { status: 409 });
     return NextResponse.json({ error: "The frequency could not be updated. The original subscription is unchanged." }, { status: 502 });
   }
 }

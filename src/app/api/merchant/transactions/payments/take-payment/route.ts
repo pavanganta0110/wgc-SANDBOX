@@ -20,6 +20,10 @@ import { resolvePaymentTerm } from "@/lib/settings/paymentMode";
 import crypto from "crypto";
 import { getFeeRates } from "@/lib/giving/merchantRates";
 import { attemptBlocksNewCharge } from "@/lib/payments/transferOutcome";
+import { chargeFailureResponse, confirmingPaymentResponse, isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
+import { ATTEMPT_KEY_TAG, saveChargeSnapshot } from "@/lib/payments/chargeSnapshot";
+import { replyForEarlierAttempt } from "@/lib/payments/recoverAttempts";
+import { recordGiftCharge, type GiftSnapshot } from "@/lib/giving/recordGiftCharge";
 
 export async function POST(req: Request) {
   // Team-access Checkpoint 4C: migrated off getSession() to
@@ -42,6 +46,10 @@ export async function POST(req: Request) {
   } catch (err: any) {
     return NextResponse.json({ error: "This organization is not currently approved to accept donations." }, { status: 403 });
   }
+
+  // After a charge has been (or may have been) accepted, the user must never be told that nothing happened.
+  let openAttemptId: string | null = null;
+  let chargeRequested = false;
 
   try {
     const body = await req.json();
@@ -119,16 +127,9 @@ export async function POST(req: Request) {
 
 
     const existing = await prisma.paymentAttempt.findUnique({ where: { clientAttemptId } });
-    if (existing) {
-      if (attemptBlocksNewCharge(existing.status)) {
-        return NextResponse.json({
-          success: true,
-          transferId: existing.finixTransferId,
-          state: existing.status,
-          duplicate: true,
-        });
-      }
-    }
+    // An attempt belonging to another organization is never read back or reused.
+    if (existing && existing.churchId !== auth.churchId) return toSafeErrorResponse("This record could not be found.", 404);
+    if (existing && attemptBlocksNewCharge(existing.status)) return replyForEarlierAttempt(existing);
 
     const method: "card" | "bank" = paymentMethod === "bank" ? "bank" : "card";
 
@@ -194,12 +195,18 @@ export async function POST(req: Request) {
 
     const idempotencyId = existing?.idempotencyId ?? crypto.randomUUID();
 
-    const attempt = existing
-      ? await prisma.paymentAttempt.update({
-          where: { id: existing.id },
-          data: { status: "PROCESSING", updatedAt: new Date(), feeCents: feeCoveredCents, totalCents },
-        })
-      : await prisma.paymentAttempt.create({
+    let attempt: { id: string };
+    if (existing) {
+      // Compare-and-set: of several retries of a failed attempt, only one may charge.
+      const claimed = await prisma.paymentAttempt.updateMany({
+        where: { id: existing.id, churchId: church.id, status: existing.status },
+        data: { status: "PROCESSING", updatedAt: new Date(), feeCents: feeCoveredCents, totalCents },
+      });
+      if (claimed.count === 0) return confirmingPaymentResponse();
+      attempt = existing;
+    } else {
+      try {
+        attempt = await prisma.paymentAttempt.create({
           data: {
             churchId: church.id,
             adminUserId: auth.userId,
@@ -216,6 +223,13 @@ export async function POST(req: Request) {
             status: "PROCESSING",
           },
         });
+      } catch (err) {
+        // A second submit of the same attempt arrived at the same moment.
+        if ((err as { code?: string })?.code === "P2002") return confirmingPaymentResponse();
+        throw err;
+      }
+    }
+    openAttemptId = attempt.id;
 
     const donorRecord = await resolveOrCreateDonor({
       churchId: church.id,
@@ -254,6 +268,7 @@ export async function POST(req: Request) {
         fee_fixed_cents: String(feeStrategy.fixedFeeCents),
         fee_calculation_version: FEE_CALCULATION_VERSION,
         ...(fundName ? { fundName } : {}),
+        [ATTEMPT_KEY_TAG]: idempotencyId,
       },
     };
 
@@ -261,52 +276,20 @@ export async function POST(req: Request) {
       transferPayload.supplemental_fee = feeStrategy.transferSupplementalFeeCents;
     }
 
-    let transfer;
-    try {
-      transfer = await finixClient.createTransfer(transferPayload);
-    } catch (err) {
-      return toSafePaymentErrorResponse(err, "PAYMENT_FAILED", "We couldn’t complete your donation. No charge was made.", true, { action: "createTransfer" });
-    }
-
-    await prisma.paymentAttempt.update({
-      where: { id: attempt.id },
-      data: {
-        status: (transfer.state || "PENDING").toUpperCase(),
-        finixTransferId: transfer.id,
-        donorId: donorRecord.id,
-      },
-    });
-
-    await prisma.finixTransfer.upsert({
-      where: { finixTransferId: transfer.id },
-      create: {
-        finixTransferId: transfer.id,
-        churchId: church.id,
-        finixMerchantId: church.finixMerchantId,
-        finixPaymentInstrumentId: instrumentId,
-        type: transfer.type ?? "DEBIT",
-        state: transfer.state ?? "PENDING",
-        amountCents: totalCents,
-        currency: "USD",
-        source: "wgc_admin_payment",
-        tagsJson: transferPayload.tags,
-        createdAtFinix: new Date(),
-        lastSyncedAt: new Date(),
-      },
-      update: {
-        state: transfer.state ?? undefined,
-        lastSyncedAt: new Date(),
-      },
-    });
-
     const goodsServicesProvidedValue = Boolean(goodsServicesProvided);
     const goodsServicesFairMarketValueCentsValue = goodsServicesProvidedValue ? goodsServicesFairMarketValueCents ?? 0 : null;
     const recordedContributionAmountCents = goodsServicesProvidedValue
       ? computeRecordedContributionAmountCents(donationAmountCents, goodsServicesFairMarketValueCentsValue ?? 0)
       : donationAmountCents;
 
-    const newPayment = await prisma.payment.create({
-      data: {
+    // Everything the payment record needs, decided before the charge, so recovery records exactly the same thing.
+    const giftSnapshot: GiftSnapshot = {
+      finixMerchantId: church.finixMerchantId,
+      instrumentId,
+      identityId,
+      source: "wgc_admin_payment",
+      tags: transferPayload.tags,
+      payment: {
         churchId: church.id,
         donorId: donorRecord.id,
         // Team-access Checkpoint 3: no "assign to another user" parameter
@@ -318,14 +301,12 @@ export async function POST(req: Request) {
         // Building an explicit OWNER/ADMIN "assign to someone else" control
         // would be new UI + API surface, out of scope for this checkpoint.
         attributedUserId: auth.userId,
-        finixTransferId: transfer.id,
         finixBuyerIdentityId: identityId,
         finixPaymentInstrumentId: instrumentId,
         amountCents: totalCents,
         donationAmountCents,
         feeCoveredCents,
         paymentMethodType: method === "card" ? "PAYMENT_CARD" : "BANK_ACCOUNT",
-        status: transfer.state ?? "PENDING",
         idempotencyId,
         fraudSessionId,
         fundName: fundName || null,
@@ -339,7 +320,6 @@ export async function POST(req: Request) {
         note: note || null,
         isAnonymous: isAnonymous ?? false,
         createdByAdminUserId: auth.userId,
-        paymentAttemptId: attempt.id,
         goodsServicesProvided: goodsServicesProvidedValue,
         goodsServicesDescription: goodsServicesProvidedValue ? goodsServicesDescription : null,
         goodsServicesFairMarketValueCents: goodsServicesFairMarketValueCentsValue,
@@ -352,7 +332,27 @@ export async function POST(req: Request) {
         feeCalculationVersion: FEE_CALCULATION_VERSION,
         merchantExpectedNetCents: totalCents - feeStrategy.expectedFeeCents,
       },
-    });
+      givingLinkId: null,
+      claimedOneTimeLinkId: null,
+      eventRegistrationId: null,
+      sendReceipt: true,
+      newDonor: null,
+      campaignRef: null,
+    };
+    await saveChargeSnapshot(idempotencyId, "GIFT", church.id, giftSnapshot);
+
+    let transfer;
+    chargeRequested = true;
+    try {
+      transfer = await finixClient.createTransfer(transferPayload);
+    } catch (err) {
+      const refused = isDefinitiveRefusal(err);
+      chargeRequested = !refused;
+      await prisma.paymentAttempt.update({ where: { id: attempt.id }, data: { status: refused ? "FAILED" : "UNKNOWN" } });
+      return chargeFailureResponse(err, "We couldn’t complete your donation. No charge was made.", { action: "createTransfer" });
+    }
+
+    const { payment: newPayment } = await recordGiftCharge(transfer, attempt.id, giftSnapshot);
 
     await logDashboardAction({
       churchId: church.id,
@@ -393,6 +393,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, transferId: transfer.id, state: transfer.state });
   } catch (error: any) {
     console.error("Admin take-payment failed:", error);
+    if (openAttemptId) {
+      try {
+        await prisma.paymentAttempt.updateMany({ where: { id: openAttemptId, status: "PROCESSING" }, data: { status: chargeRequested ? "UNKNOWN" : "FAILED" } });
+      } catch (markErr) {
+        console.error("Failed to update payment attempt:", markErr);
+      }
+    }
+    if (chargeRequested) {
+      return confirmingPaymentResponse(error, { route: `/api/merchant/transactions/payments/take-payment`, action: "TAKE_PAYMENT_AFTER_CHARGE" });
+    }
     return toSafeErrorResponse(error, 402, {
       route: `/api/merchant/transactions/payments/take-payment`,
       action: "TAKE_PAYMENT",

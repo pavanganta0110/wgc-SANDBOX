@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { buildRefundScope } from "@/lib/auth/scopes";
+import { buildOneRefundScope } from "@/lib/auth/scopes";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { sendRefundReceipt } from "@/lib/giving/sendRefundReceipt";
@@ -24,7 +24,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ refundI
 
   const { refundId } = await params;
   const viewScope = await resolveViewScope(auth);
-  const refundScope = await buildRefundScope(auth, viewScope);
+  const refundScope = await buildOneRefundScope(auth, viewScope, refundId);
   const refund = await prisma.finixRefundOrReversal.findFirst({
     where: { AND: [{ finixReversalId: refundId }, refundScope] },
     select: { finixReversalId: true },

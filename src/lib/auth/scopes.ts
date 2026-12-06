@@ -15,11 +15,19 @@ import type { ResolvedViewScope, ViewScope } from "./viewScope";
  * must reflect that: they read the stored snapshot, never the link.
  */
 
+/**
+ * One query takes at most 32,767 values, so a member's lists and totals cover their newest payments up to this many;
+ * the dashboard says so when it applies. Opening or exporting one transaction is not limited.
+ */
+export const SCOPED_HISTORY_LIMIT = 30_000;
+
 // Request-level cached payment lookup to prevent duplicate database hits when building scopes
 export const getOwnPaymentTransferIds = cache(async (churchId: string, attributedUserId: string): Promise<string[]> => {
   const ownPayments = await prisma.payment.findMany({
     where: { churchId, attributedUserId },
     select: { finixTransferId: true },
+    orderBy: { createdAt: "desc" },
+    take: SCOPED_HISTORY_LIMIT,
   });
   return ownPayments.map((p) => p.finixTransferId).filter((id): id is string => Boolean(id));
 });
@@ -182,6 +190,37 @@ export async function buildFinixTransferScope(
     return { churchId: auth.churchId, id: "__no_match__" };
   }
   return { churchId: auth.churchId, finixTransferId: { in: transferIds }, ...EXCLUDE_NON_DONATION_TRANSFERS };
+}
+
+/** The scope for opening one transaction: asks about that transaction only, however long the member's history. */
+export async function buildOneTransferScope(
+  auth: MerchantAuthContext,
+  viewScope: ViewScope | ResolvedViewScope,
+  finixTransferId: string
+): Promise<Prisma.FinixTransferWhereInput> {
+  const scopedUserId = resolveScopedUserId(auth, viewScope);
+  if (scopedUserId !== null) {
+    const own = await prisma.payment.findFirst({ where: { churchId: auth.churchId, attributedUserId: scopedUserId, finixTransferId }, select: { id: true } });
+    if (!own) return { churchId: auth.churchId, id: "__no_match__" };
+  }
+  return { churchId: auth.churchId, finixTransferId, ...EXCLUDE_NON_DONATION_TRANSFERS };
+}
+
+/** The same for one refund, through the charge it refunds. */
+export async function buildOneRefundScope(
+  auth: MerchantAuthContext,
+  viewScope: ViewScope | ResolvedViewScope,
+  refundId: string
+): Promise<Prisma.FinixRefundOrReversalWhereInput> {
+  const scopedUserId = resolveScopedUserId(auth, viewScope);
+  if (scopedUserId === null) return { churchId: auth.churchId };
+  const refund = await prisma.finixRefundOrReversal.findFirst({
+    where: { churchId: auth.churchId, OR: [{ id: refundId }, { finixReversalId: refundId }] },
+    select: { finixOriginalTransferId: true },
+  });
+  const original = refund?.finixOriginalTransferId;
+  const own = original ? await prisma.payment.findFirst({ where: { churchId: auth.churchId, attributedUserId: scopedUserId, finixTransferId: original }, select: { id: true } }) : null;
+  return own ? { churchId: auth.churchId, finixOriginalTransferId: original } : { churchId: auth.churchId, id: "__no_match__" };
 }
 
 /**

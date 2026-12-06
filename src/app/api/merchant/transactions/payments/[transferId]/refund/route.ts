@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { finixClient } from "@/lib/finix/client";
-import { redactFinixPayload } from "@/lib/finix/redact";
+import { issueRefund, REFUND_CONFIRMING_MESSAGE } from "@/lib/payments/refunds";
 import { checkRefundEligibility } from "@/lib/payments/refundEligibility";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
@@ -75,58 +74,55 @@ export async function POST(req: Request, { params }: { params: Promise<{ transfe
   }
 
   try {
-    const reversal = await finixClient.createTransferReversal(transferId, {
-      ...(amountCents != null ? { refund_amount: amountCents } : {}),
-      tags: { source: "wgc_merchant_dashboard", merchantId: transfer.finixMerchantId ?? "", churchId: auth.churchId },
-    });
-
-    // Persist immediately so the UI reflects it right away. Deliberately
-    // never touches Payment.attributedUserId — a refund is a distinct
-    // event on FinixRefundOrReversal, not a rewrite of the original
-    // payment's attribution (see attributionSnapshot.ts's module comment).
-    await prisma.finixRefundOrReversal.upsert({
-      where: { finixReversalId: reversal.id },
-      create: {
-        finixReversalId: reversal.id,
-        churchId: auth.churchId,
-        finixOriginalTransferId: transferId,
-        finixMerchantId: transfer.finixMerchantId,
-        amountCents: reversal.amount ?? amountCents ?? transfer.amountCents,
-        currency: reversal.currency ?? transfer.currency,
-        state: reversal.state ?? "PENDING",
-        type: reversal.type ?? "REVERSAL",
-        subtype: reversal.subtype ?? null,
-        source: "wgc_merchant_dashboard",
-        rawJsonRedacted: redactFinixPayload(reversal),
-        createdAtFinix: reversal.created_at ? new Date(reversal.created_at) : new Date(),
-        lastSyncedAt: new Date(),
-      },
-      update: {
-        state: reversal.state ?? undefined,
-        rawJsonRedacted: redactFinixPayload(reversal),
-        lastSyncedAt: new Date(),
-      },
-    });
-
-    await logDashboardAction({
+    const result = await issueRefund({
       churchId: auth.churchId,
-      actorUserId: auth.userId,
-      actorEmail: auth.email,
-      actorRole: auth.rawRole,
-      action: "payment.refund_issued",
-      entityType: "Payment",
-      entityId: transferId,
-      // Safe metadata only — amount and status, never card/bank details.
-      metadata: {
-        reversalId: reversal.id,
-        amountCents: reversal.amount ?? amountCents ?? transfer.amountCents,
-        state: reversal.state ?? "PENDING",
-        isPartial: amountCents != null && amountCents < (transfer.amountCents ?? 0),
+      transfer: { finixTransferId: transferId, finixMerchantId: transfer.finixMerchantId, currency: transfer.currency },
+      amountCents,
+      requestedByEmail: auth.email ?? null,
+      source: "wgc_merchant_dashboard",
+      tags: { source: "wgc_merchant_dashboard", merchantId: transfer.finixMerchantId ?? "", churchId: auth.churchId },
+      remainingCents: async (tx) => {
+        const current = await tx.finixRefundOrReversal.findMany({ where: { finixOriginalTransferId: transferId, churchId: auth.churchId } });
+        return checkRefundEligibility(transfer, current, bankReturns, auth.churchId).remainingCents ?? 0;
       },
-      req,
     });
 
-    return NextResponse.json({ success: true, reversalId: reversal.id, state: reversal.state });
+    // These two say exactly why, so the merchant does not try the same refund again blind.
+    if (result.kind === "blocked") return NextResponse.json({ error: { code: "REFUND_BLOCKED", title: "Refund not issued", message: result.message } }, { status: result.status });
+    if (result.kind === "refused") throw result.error;
+    if (result.kind === "unconfirmed") {
+      console.error(`Refund unconfirmed for transfer ${transferId}:`, result.error);
+      return NextResponse.json({ error: { code: "REFUND_STATUS_UNCERTAIN", title: "Refund being confirmed", message: REFUND_CONFIRMING_MESSAGE }, retryable: false }, { status: 503 });
+    }
+    // A refund never touches Payment.attributedUserId — it is a distinct event on FinixRefundOrReversal, not a
+    // rewrite of the original payment's attribution (see attributionSnapshot.ts's module comment).
+    const reversalId = result.kind === "done" ? result.reversal.id : result.reversalId;
+    const state = result.kind === "done" ? result.reversal.state : "PENDING";
+
+    try {
+      await logDashboardAction({
+        churchId: auth.churchId,
+        actorUserId: auth.userId,
+        actorEmail: auth.email,
+        actorRole: auth.rawRole,
+        action: "payment.refund_issued",
+        entityType: "Payment",
+        entityId: transferId,
+        // Safe metadata only — amount and status, never card/bank details.
+        metadata: {
+          reversalId,
+          amountCents: result.amountCents,
+          state: state ?? "PENDING",
+          isPartial: amountCents != null && amountCents < (transfer.amountCents ?? 0),
+        },
+        req,
+      });
+    } catch (err) {
+      // The refund has happened; a failed audit write must not make it look otherwise.
+      console.error("Failed to log refund:", err);
+    }
+
+    return NextResponse.json({ success: true, reversalId, state });
   } catch (error: any) {
     console.error(`Refund failed for transfer ${transferId}:`, error);
     return toSafeErrorResponse(error, 400, {

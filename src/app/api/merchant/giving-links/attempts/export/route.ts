@@ -1,5 +1,7 @@
+import { exportTooLargeResponse } from "@/lib/exports/exportLimits";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
@@ -7,6 +9,8 @@ import { normalizeMerchantRole, ROLE_PERMISSIONS } from "@/lib/auth/roles";
 import { buildTransactionReportData, renderTransactionReportCsv, renderTransactionReportPdf, resolveUserIdentity } from "@/lib/exports/transactionReportData";
 import { parseCsvColumnGroups, parsePdfSections } from "@/lib/exports/transactionExportOptions";
 import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/transactionExport";
+
+export const maxDuration = 300;
 
 /**
  * Giving-link-scoped canonical transaction export. Row-scoping was
@@ -18,7 +22,7 @@ import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/trans
  * pre-existing policy: giving-link attempts have no per-user attribution
  * gate of their own — OWNER/ADMIN with export+all-transactions only).
  */
-export async function GET(req: Request) {
+async function handleExport(req: Request) {
   let auth;
   try {
     auth = await requireMerchantSession();
@@ -40,7 +44,7 @@ export async function GET(req: Request) {
   const range = searchParams.get("range") || undefined;
   const from = searchParams.get("from") || undefined;
   const to = searchParams.get("to") || undefined;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   let owner = { name: "Entire Organization", email: "", userId: "", role: "" };
@@ -70,4 +74,8 @@ export async function GET(req: Request) {
   }
   const csv = renderTransactionReportCsv(data, columnGroups);
   return csvResponse(csv, filename);
+}
+
+export async function GET(req: Request) {
+  return handleExport(req).catch(exportTooLargeResponse);
 }

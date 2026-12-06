@@ -21,8 +21,9 @@ const mockPrisma = {
     updateMany: vi.fn().mockResolvedValue({}),
   },
   finixRefundOrReversal: {
-    findUnique: vi.fn().mockResolvedValue(null),
     upsert: vi.fn().mockResolvedValue({}),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    findMany: vi.fn().mockResolvedValue([]),
   },
   givingLink: { updateMany: vi.fn().mockResolvedValue({}) },
   invoicePayment: {
@@ -37,7 +38,8 @@ const mockPrisma = {
   },
   invoiceActivity: { create: vi.fn().mockResolvedValue({}) },
   bankReturn: {
-    findUnique: vi.fn().mockResolvedValue(null),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    findMany: vi.fn().mockResolvedValue([]),
     upsert: vi.fn().mockResolvedValue({}),
     update: vi.fn().mockResolvedValue({}),
   },
@@ -48,7 +50,7 @@ const mockPrisma = {
   },
   finixFee: { findMany: vi.fn().mockResolvedValue([]) },
 };
-vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/prisma", () => ({ prisma: Object.assign(mockPrisma, { $transaction: (work: (tx: unknown) => unknown) => work(mockPrisma) }) }));
 
 async function load() {
   vi.resetModules();
@@ -76,7 +78,6 @@ const invoiceRecord = {
 
 describe("online refund (REVERSAL transfer) records invoice usage", () => {
   it("records INVOICE_REFUNDED with the ${transferId}:REFUND:${newRefundedCents} idempotency key on a full refund", async () => {
-    mockPrisma.finixRefundOrReversal.findUnique.mockResolvedValue({ state: "PENDING" });
     mockPrisma.invoicePayment.findFirst.mockResolvedValue({
       id: "ip-1",
       invoiceId: "inv-1",
@@ -85,6 +86,8 @@ describe("online refund (REVERSAL transfer) records invoice usage", () => {
     });
     mockPrisma.invoice.findUnique.mockResolvedValue(invoiceRecord);
     mockPrisma.invoicePayment.findMany.mockResolvedValue([]);
+
+    mockPrisma.finixRefundOrReversal.findMany.mockResolvedValue([{ finixReversalId: "reversal-1", amountCents: 10000 }]);
 
     const { syncFinixDataFromWebhookEvent } = await load();
     await syncFinixDataFromWebhookEvent(
@@ -113,17 +116,15 @@ describe("online refund (REVERSAL transfer) records invoice usage", () => {
     );
   });
 
-  it("is a no-op on a retried/duplicate delivery (idempotency is delegated to recordInvoiceUsageEvent)", async () => {
+  it("changes nothing on a repeated delivery", async () => {
     recordInvoiceUsageEvent.mockResolvedValue({ recorded: false, billable: false });
-    mockPrisma.finixRefundOrReversal.findUnique.mockResolvedValue({ state: "PENDING" });
-    mockPrisma.invoicePayment.findFirst.mockResolvedValue({
-      id: "ip-1",
-      invoiceId: "inv-1",
-      grossAmountCents: 10000,
-      refundedCents: 0,
-    });
+    const row = { id: "ip-1", invoiceId: "inv-1", grossAmountCents: 10000, refundedCents: 0 };
+    mockPrisma.invoicePayment.findFirst.mockImplementation(async () => ({ ...row }));
+    mockPrisma.invoicePayment.update.mockImplementation(async ({ data }: { data: object }) => Object.assign(row, data));
     mockPrisma.invoice.findUnique.mockResolvedValue(invoiceRecord);
     mockPrisma.invoicePayment.findMany.mockResolvedValue([]);
+
+    mockPrisma.finixRefundOrReversal.findMany.mockResolvedValue([{ finixReversalId: "reversal-1", amountCents: 10000 }]);
 
     const { syncFinixDataFromWebhookEvent } = await load();
     const payload = {
@@ -137,20 +138,14 @@ describe("online refund (REVERSAL transfer) records invoice usage", () => {
     await syncFinixDataFromWebhookEvent("TRANSFER", "transfer.updated", payload, "evt-1", new Date());
     await syncFinixDataFromWebhookEvent("TRANSFER", "transfer.updated", payload, "evt-1", new Date());
 
-    expect(recordInvoiceUsageEvent).toHaveBeenCalledTimes(2);
-    // recordInvoiceUsageEvent itself is idempotent (tested in
-    // invoiceUsageLedger.test.ts) — the webhook path just calls it again on
-    // retry with the same key and never throws when told "already recorded".
-    expect(recordInvoiceUsageEvent).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ idempotencyKey: "original-transfer-1:REFUND:10000" })
-    );
+    expect(row.refundedCents).toBe(10000);
+    expect(mockPrisma.invoicePayment.update).toHaveBeenCalledTimes(1);
+    expect(recordInvoiceUsageEvent).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("ACH return records INVOICE_PAYMENT_REVERSED", () => {
   it("records INVOICE_PAYMENT_REVERSED for a returned invoice payment", async () => {
-    mockPrisma.bankReturn.findUnique.mockResolvedValue({ state: "PENDING" });
     mockPrisma.finixTransfer.findUnique.mockResolvedValue({ tagsJson: null });
     mockPrisma.invoicePayment.findFirst.mockResolvedValue({
       id: "ip-2",
@@ -160,6 +155,8 @@ describe("ACH return records INVOICE_PAYMENT_REVERSED", () => {
     });
     mockPrisma.invoice.findUnique.mockResolvedValue({ ...invoiceRecord, totalCents: 5000 });
     mockPrisma.invoicePayment.findMany.mockResolvedValue([]);
+
+    mockPrisma.bankReturn.findMany.mockResolvedValue([{ bankReturnId: "return-1", amountCents: 5000 }]);
 
     const { syncFinixDataFromWebhookEvent } = await load();
     await syncFinixDataFromWebhookEvent(
@@ -268,7 +265,6 @@ describe("dispute lifecycle records invoice usage only on a terminal loss", () =
 describe("usage-ledger recording never blocks primary webhook processing", () => {
   it("swallows a throw from recordInvoiceUsageEvent on the refund path and still updates the invoice payment", async () => {
     recordInvoiceUsageEvent.mockRejectedValue(new Error("ledger unavailable"));
-    mockPrisma.finixRefundOrReversal.findUnique.mockResolvedValue({ state: "PENDING" });
     mockPrisma.invoicePayment.findFirst.mockResolvedValue({
       id: "ip-4",
       invoiceId: "inv-1",
@@ -277,6 +273,8 @@ describe("usage-ledger recording never blocks primary webhook processing", () =>
     });
     mockPrisma.invoice.findUnique.mockResolvedValue(invoiceRecord);
     mockPrisma.invoicePayment.findMany.mockResolvedValue([]);
+
+    mockPrisma.finixRefundOrReversal.findMany.mockResolvedValue([{ finixReversalId: "reversal-2", amountCents: 10000 }]);
 
     const { syncFinixDataFromWebhookEvent } = await load();
     await expect(

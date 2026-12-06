@@ -1,6 +1,7 @@
 import { Prisma, type PartnerInvoice } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
+import { isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
 import { getConfiguredFinixEnvironment, getWgcBillingMerchantId } from "@/lib/billing/wgcBillingConfig";
 import { sendWgcEmail } from "@/lib/email";
 import { createAuditLog } from "@/lib/audit";
@@ -218,7 +219,15 @@ export async function chargePartnerInvoice(invoiceId: string, options: { now?: D
   // A CHARGING row that went stale means an earlier attempt was interrupted. Ask Finix what
   // became of it before doing anything else, so a charge that did go through is not repeated.
   if (invoice.status === "CHARGING" && invoice.attemptCount > 0) {
-    const interrupted = await finixClient.findTransferByIdempotencyId(attemptKey(invoice.id, invoice.attemptCount)).catch(() => null);
+    let interrupted: any;
+    try {
+      interrupted = await finixClient.findTransferByIdempotencyId(attemptKey(invoice.id, invoice.attemptCount));
+    } catch (err) {
+      // Without an answer about the earlier attempt, charging again could bill the partner twice. Look again later.
+      console.error(`Partner billing: could not check the earlier attempt for invoice ${invoice.id}:`, err);
+      await prisma.partnerInvoice.update({ where: { id: invoice.id }, data: { attemptCount: invoice.attemptCount } });
+      return "PENDING";
+    }
     if (interrupted) {
       const state = transferState(interrupted);
       if (state === "SUCCEEDED") {
@@ -226,7 +235,8 @@ export async function chargePartnerInvoice(invoiceId: string, options: { now?: D
         return "SUCCEEDED";
       }
       if (state === "PENDING") {
-        await prisma.partnerInvoice.update({ where: { id: invoice.id }, data: { finixTransferId: interrupted.id } });
+        // The count stays on the attempt Finix actually has, so the next check asks about the same charge.
+        await prisma.partnerInvoice.update({ where: { id: invoice.id }, data: { finixTransferId: interrupted.id, attemptCount: invoice.attemptCount } });
         return "PENDING";
       }
     }
@@ -250,6 +260,11 @@ export async function chargePartnerInvoice(invoiceId: string, options: { now?: D
       },
     });
   } catch (err) {
+    if (!isDefinitiveRefusal(err)) {
+      // The charge may have gone through. It stays CHARGING; the stale check asks Finix before anything else.
+      console.error(`Partner billing: charge unconfirmed for invoice ${invoice.id}:`, err);
+      return "PENDING";
+    }
     await recordFailure(invoice, attempt, err instanceof Error ? err.message : String(err), now);
     return "FAILED";
   }

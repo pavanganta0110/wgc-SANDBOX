@@ -1,3 +1,4 @@
+import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import Link from "next/link";
 import { ArrowUpDown, Users, AlertTriangle } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -6,6 +7,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedDonorIds } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import ClickableTableRow from "@/components/merchant/ClickableTableRow";
@@ -22,7 +24,7 @@ import DonorGrowthChart from "@/components/merchant/DonorGrowthChart";
 import TopDonorsCard from "@/components/merchant/TopDonorsCard";
 import { formatDateCDT, formatTimeCDT } from "@/lib/formatDateTimeCDT";
 import { formatPersonName } from "@/lib/formatPersonName";
-import { loadDonorsList, type DonorsListSort } from "@/lib/donors/donorsList";
+import { loadDonorsList, DONOR_CANDIDATE_CAP, type DonorsListSort } from "@/lib/donors/donorsList";
 import { computeAddressStatus } from "@/lib/donors/donorAddress";
 import { loadDonorSummary } from "@/lib/donors/donorSummary";
 import {
@@ -133,11 +135,7 @@ export default async function DonorsPage({
   const scopedDonorIds =
     (await resolveScopedDonorIds(auth, viewScope)) ?? undefined;
 
-  const { from: startDate, to: endDate } = resolveDateRange(
-    sp.range,
-    sp.from,
-    sp.to,
-  );
+  const { from: startDate, to: endDate } = resolveDateRange(sp.range, sp.from, sp.to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate
     ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) }
     : undefined;
@@ -213,13 +211,7 @@ export default async function DonorsPage({
     "weekly",
     scopedDonorIds,
   );
-  const orgInstruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
-    where: {
-      churchId,
-      donorId: scopedDonorIds ? { in: scopedDonorIds } : { not: null },
-    },
-    select: { finixPaymentInstrumentId: true },
-  });
+  const orgInstruments = await loadDonorInstruments(churchId, scopedDonorIds);
   const paymentMethodMix = await loadDonorPaymentMethodMix(
     orgInstruments.map((i) => i.finixPaymentInstrumentId),
     churchId,
@@ -227,7 +219,7 @@ export default async function DonorsPage({
 
   // Only needed when the column is shown; sequenced like the loaders above.
   const portalSignedIn = visibleCols.has("portal") ? await loadPortalSignedInEmails(churchId) : new Set<string>();
-  const { rows, totalCount } = await loadDonorsList(
+  const { rows, totalCount, candidateCapReached } = await loadDonorsList(
     churchId,
     {
       search: sp.q,
@@ -382,6 +374,12 @@ export default async function DonorsPage({
       </div>
 
       <DonorsFilterBar exportHref="/api/merchant/donors/export" />
+
+      {candidateCapReached && (
+        <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          Filtering and sorting by giving totals covers the {DONOR_CANDIDATE_CAP.toLocaleString("en-US")} newest matching donors. Search or narrow the dates to include others.
+        </p>
+      )}
 
       <div className="flex items-start gap-6">
         <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">

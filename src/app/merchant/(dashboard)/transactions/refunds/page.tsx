@@ -1,3 +1,4 @@
+import ScopedHistoryNotice from "@/components/merchant/ScopedHistoryNotice";
 import { hasPermission } from "@/lib/auth/permissions";
 import { aggregateRefunds } from "@/lib/reports/dashboardAggregates";
 import SummaryStrip from "@/components/merchant/reporting/ui/SummaryStrip";
@@ -9,6 +10,7 @@ import { resolveViewScope } from "@/lib/auth/viewScope";
 import { buildRefundScope } from "@/lib/auth/scopes";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import ClickableTableRow from "@/components/merchant/ClickableTableRow";
@@ -61,7 +63,7 @@ export default async function RefundsPage({
   // for the whole organization, not just their own.
   const refundScope = await buildRefundScope(auth, viewScope);
   const { state, range, from, to, donor: donorFilter, last4, org, cols, id } = await searchParams;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
   const visibleCols = parseVisibleColumns(cols);
 
@@ -148,6 +150,7 @@ export default async function RefundsPage({
 
   return (
     <div>
+      <ScopedHistoryNotice auth={auth} viewScope={viewScope} />
       <div className="mb-6">
         <PageHeader
           parent={{ label: "Transactions", href: "/merchant/transactions/payments" }}

@@ -5,7 +5,6 @@ import { headers } from "next/headers";
 import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { resolveRecurringPaymentAttribution } from "@/lib/auth/attributionSnapshot";
 import { sendWgcEmail, sendWgcAdminEmail } from "@/lib/email";
 import { redactFinixPayload } from "@/lib/finix/redact";
 import { finixClient } from "@/lib/finix/client";
@@ -22,7 +21,6 @@ import { linkTransfersToSettlement, recomputeSettlementAggregates } from "@/lib/
 import { isFreshEnoughToApply } from "@/lib/finix/sync/settlementFundingSync";
 import { syncAllChurchesPricing, syncChurchPricingForMerchantProfile } from "@/lib/finix/sync/syncFeeProfiles";
 import { describeAchReturnReason } from "@/lib/finix/achReturnReasonCodes";
-import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
 import { upsertComplianceFormFromFinix } from "@/lib/finix/sync/complianceForms";
 import { syncPaymentToQuickBooks } from "@/lib/integrations/quickbooks/sync";
 import { triggerPlanningCenterSync, triggerPlanningCenterSyncForTransfer } from "@/lib/integrations/planningcenter/syncTrigger";
@@ -32,12 +30,19 @@ import type { InvoiceStatus } from "@/lib/invoices/invoiceStatus";
 import { emitEvent } from "@/lib/events/emitEvent";
 import { emitRecurringPaymentOutcomeEvent } from "@/lib/events/recurringPaymentEvents";
 import { triggerRecoveryOnPaymentFailure } from "@/lib/subscriptions/recoveryAutomation";
-import { renewalDesignationFromSubscription } from "@/lib/subscriptions/renewalDesignation";
+import { recoverHeldSetupLink } from "@/lib/subscriptions/completeSetupLink";
 import { getFeeRates } from "@/lib/giving/merchantRates";
+import { recurringChargePaymentData } from "@/lib/subscriptions/recurringChargePayment";
 import { withLedgerRow } from "@/lib/ledger/loadLedger";
 import { handleMerchantTermination } from "@/lib/onboarding/handleMerchantTermination";
 import { recordWebhookProcessingFailure } from "@/lib/monitoring/webhookHealth";
-import { getTransferSubscriptionId, recurringPaymentId } from "@/lib/finix/transferSubscriptionId";
+import { getTransferSubscriptionId } from "@/lib/finix/transferSubscriptionId";
+import { claimPaymentState } from "@/lib/payments/applyPaymentState";
+import { applyBankReturnState, applyReversalState, isSucceededState } from "@/lib/payments/reversalState";
+import { reconcileInvoicePaymentReversal } from "@/lib/invoices/invoiceReversal";
+import { recoverFromFinixTags } from "@/lib/payments/recoverAttempts";
+import { recoverInvoiceByTag } from "@/lib/invoices/invoiceCharge";
+import { ATTEMPT_KEY_TAG } from "@/lib/payments/chargeSnapshot";
 
 // Credentials pasted into a dashboard env editor routinely pick up a trailing
 // newline or a wrapping pair of quotes (this repo's own .env.local stores these
@@ -199,95 +204,64 @@ async function resolveChurchIdForMerchant(finixMerchantId: string | null | undef
   return church?.id ?? null;
 }
 
-/**
- * Applies a refund/reversal (merchant-initiated) or ACH return
- * (bank-initiated) against the InvoicePayment tied to `originalTransferId`,
- * if any — a no-op for transfers that aren't invoice payments. Shared by
- * both the REVERSAL and RETURN branches below since both represent "money
- * came back," just with a different `disputeStatus`-adjacent cause; the
- * dispute field itself is untouched here (see the DISPUTE branch instead).
- * Never rewrites grossAmountCents/netAmountCents — only refundedCents and
- * status, per the schema's "a dispute/refund must never silently rewrite
- * grossAmountCents" rule.
- *
- * `cause` distinguishes the two callers for invoice usage-ledger purposes: a
- * merchant-initiated REFUND maps to the same INVOICE_REFUNDED/
- * INVOICE_PARTIALLY_PAID convention the offline refund route uses, while a
- * bank-initiated ACH_RETURN always records INVOICE_PAYMENT_REVERSED.
- */
-async function reconcileInvoicePaymentReversal(originalTransferId: string, amountCents: number, cause: "REFUND" | "ACH_RETURN") {
-  const invoicePayment = await prisma.invoicePayment.findFirst({ where: { finixTransferId: originalTransferId } });
-  if (!invoicePayment) return;
-
-  const newRefundedCents = Math.min(invoicePayment.grossAmountCents, invoicePayment.refundedCents + (amountCents || 0));
-  const newStatus = newRefundedCents >= invoicePayment.grossAmountCents ? "REFUNDED" : "PARTIALLY_REFUNDED";
-
-  await prisma.invoicePayment.update({
-    where: { id: invoicePayment.id },
-    data: { refundedCents: newRefundedCents, status: newStatus },
+async function notifyRecurringChargeFailed(churchId: string, failureMessage: string | null | undefined) {
+  const { notifyEvent } = await import("@/lib/settings/notificationDispatch");
+  await notifyEvent({
+    churchId,
+    eventKey: "SUBSCRIPTION_PAYMENT_FAILED",
+    subject: "A recurring donation payment failed",
+    title: "Recurring Payment Failed",
+    badgeText: "Action May Be Required",
+    badgeColor: "#DC2626",
+    bodyHtml: `<p>A scheduled recurring donation payment failed to process${failureMessage ? `: ${failureMessage}` : "."}</p><p><a href="https://www.wgcpayments.com/merchant/subscriptions">View subscriptions</a></p>`,
   });
-
-  const invoice = await prisma.invoice.findUnique({ where: { id: invoicePayment.invoiceId } });
-  if (!invoice) return;
-
-  const { calculateInvoiceBalance } = await import("@/lib/invoices/invoiceMoney");
-  const { computeDerivedInvoiceStatus } = await import("@/lib/invoices/invoiceStatus");
-  const payments = await prisma.invoicePayment.findMany({
-    where: { invoiceId: invoice.id, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED"] } },
-  });
-  const balance = calculateInvoiceBalance({ totalCents: invoice.totalCents, payments });
-  const derivedStatus = computeDerivedInvoiceStatus({
-    currentStatus: invoice.status as InvoiceStatus,
-    balanceCents: balance.balanceCents,
-    totalCents: invoice.totalCents,
-    hasBeenViewed: Boolean(invoice.firstViewedAt),
-    dueDate: invoice.dueDate,
-  });
-
-  await prisma.invoice.update({
-    where: { id: invoice.id },
-    data: {
-      amountPaidCents: balance.amountPaidCents,
-      refundedCents: balance.refundedCents,
-      balanceCents: balance.balanceCents,
-      status: derivedStatus,
-    },
-  });
-
-  await prisma.invoiceActivity.create({
-    data: {
-      invoiceId: invoice.id,
-      churchId: invoice.churchId,
-      activityType: "invoice.payment_refunded",
-      metadata: { finixTransferId: originalTransferId, amountCents, newRefundedCents, newStatus },
-    },
-  });
-
-  try {
-    const { recordInvoiceUsageEvent } = await import("@/lib/billing/invoiceUsageLedger");
-    if (cause === "REFUND") {
-      await recordInvoiceUsageEvent({
-        organizationId: invoice.churchId,
-        invoiceId: invoice.id,
-        invoicePaymentId: invoicePayment.id,
-        eventType: newStatus === "REFUNDED" ? "INVOICE_REFUNDED" : "INVOICE_PARTIALLY_PAID",
-        amountPaidCents: amountCents,
-        idempotencyKey: `${originalTransferId}:REFUND:${newRefundedCents}`,
-      });
-    } else {
-      await recordInvoiceUsageEvent({
-        organizationId: invoice.churchId,
-        invoiceId: invoice.id,
-        invoicePaymentId: invoicePayment.id,
-        eventType: "INVOICE_PAYMENT_REVERSED",
-        amountPaidCents: amountCents,
-        idempotencyKey: `${originalTransferId}:ACH_RETURN:${newRefundedCents}`,
-      });
-    }
-  } catch (err) {
-    console.error("Invoice usage ledger recording failed (non-fatal):", err);
-  }
 }
+
+async function recoverUnrecordedCharge(data: any, source: string) {
+  const subscriptionId = getTransferSubscriptionId(data);
+  if (!data.tags?.[ATTEMPT_KEY_TAG] && !subscriptionId) return;
+  if (subscriptionId) {
+    // A recurring charge whose subscription WGC never recorded: read the subscription to find the signup behind it.
+    if (await prisma.finixSubscription.findUnique({ where: { finixSubscriptionId: subscriptionId }, select: { churchId: true } })) return;
+    let subscription: any;
+    try {
+      subscription = await finixClient.getSubscription(subscriptionId);
+    } catch (err) {
+      console.error(`Recovery: could not read subscription ${subscriptionId}:`, err);
+      return;
+    }
+    if (subscription?.tags?.setupLinkId) await recoverHeldSetupLink({ id: subscription.tags.setupLinkId }, subscription);
+    else if (subscription?.id) await recoverFromFinixTags(subscription, "SUBSCRIPTION");
+    return;
+  }
+  if (source === "wgc_invoice_payment") {
+    if (await prisma.invoicePayment.findFirst({ where: { finixTransferId: data.id }, select: { id: true } })) return;
+    await recoverInvoiceByTag(data);
+    return;
+  }
+  if (await prisma.payment.findFirst({ where: { finixTransferId: data.id }, select: { id: true } })) return;
+  await recoverFromFinixTags(data, "TRANSFER");
+}
+
+/** An event still marked PENDING after this long was abandoned (the server stopped part way). */
+const ABANDONED_AFTER_MS = 60_000;
+
+/**
+ * A redelivery of an event already saved. A finished one is acknowledged; one that failed or was abandoned is claimed
+ * and run again; one still running is refused so that Finix tries again later.
+ */
+async function claimRedelivery(existing: { id: string; processingStatus: string; processedAt: Date | null; createdAt: Date }): Promise<"done" | "busy" | "claimed"> {
+  if (existing.processingStatus === "COMPLETED") return "done";
+  const startedAt = (existing.processedAt ?? existing.createdAt)?.getTime() ?? 0;
+  if (existing.processingStatus === "PENDING" && Date.now() - startedAt < ABANDONED_AFTER_MS) return "busy";
+  const { count } = await prisma.finixWebhookEvent.updateMany({
+    where: { id: existing.id, processingStatus: existing.processingStatus, processedAt: existing.processedAt },
+    data: { processingStatus: "PENDING", processedAt: new Date(), errorMessage: null },
+  });
+  return count === 1 ? "claimed" : "busy";
+}
+
+const stillProcessing = () => NextResponse.json({ message: "Still processing; retry later" }, { status: 409 });
 
 async function findOnboardingApplicationForFinixEvent(data: any) {
   const finixIds = [
@@ -346,12 +320,13 @@ export async function syncFinixDataFromWebhookEvent(
       : null;
     const churchId = church?.id ?? null;
 
-    // Read the transfer's prior state before upserting so a later state
-    // change (e.g. PENDING -> SUCCEEDED on ACH settlement, arriving via a
-    // separate transfer.updated webhook) can be told apart from a state
-    // that was already counted when the Giving Link donate route created
-    // this record synchronously — prevents double-counting successful
-    // donations against the link's aggregate totals below.
+    // A charge Finix made that WGC never recorded (lost answer, failed write, crash) is written from its saved
+    // snapshot. Only reads from Finix.
+    if (String(data.type || "").toUpperCase() === "DEBIT") {
+      await recoverUnrecordedCharge(data, source);
+    }
+
+    // The state recorded before this event, used for the ordering rule below.
     const priorTransfer = await prisma.finixTransfer.findUnique({
       where: { finixTransferId: data.id },
       select: { state: true },
@@ -408,21 +383,16 @@ export async function syncFinixDataFromWebhookEvent(
     // never be read as a new recurring charge.
     const chargeSubscriptionId = String(data.type || "").toUpperCase() === "DEBIT" ? getTransferSubscriptionId(data) : null;
 
-    // Moves an existing Payment to this transfer's state and runs what follows from the change.
+    // Moves an existing Payment to this transfer's state and runs what follows from the change. Of several events
+    // arriving together, only the one that makes the change runs it.
     const applyStateToExistingPayment = async (churchId: string) => {
-      const priorPayment = await prisma.payment.findFirst({
-        where: { finixTransferId: data.id },
-      });
-      if (
-        priorPayment &&
-        priorPayment.status !== (data.state || "PENDING").toUpperCase() &&
-        shouldApplyTransferState(priorPayment.status, data.state ?? null)
-      ) {
+      const priorPayment = await claimPaymentState(data.id, data.state, data.amount);
+      if (priorPayment) {
         const newStatus = (data.state || "PENDING").toUpperCase();
-        await prisma.payment.updateMany({
-          where: { finixTransferId: data.id },
-          data: { status: newStatus },
-        });
+
+        if (newStatus === "FAILED" && priorPayment.finixSubscriptionId) {
+          await notifyRecurringChargeFailed(churchId, data.failure_message);
+        }
 
         try {
           await syncEventRegistrationWithPayment(priorPayment.churchId, priorPayment.id, newStatus);
@@ -525,28 +495,7 @@ export async function syncFinixDataFromWebhookEvent(
       console.error("Fee sync failed:", err);
     }
 
-    if (
-      churchId &&
-      chargeSubscriptionId &&
-      (data.state || "").toUpperCase() === "FAILED" &&
-      (priorTransfer?.state || "").toUpperCase() !== "FAILED" &&
-      (await prisma.finixSubscription.findUnique({ where: { finixSubscriptionId: chargeSubscriptionId }, select: { churchId: true } }))
-    ) {
-      const { notifyEvent } = await import("@/lib/settings/notificationDispatch");
-      await notifyEvent({
-        churchId,
-        eventKey: "SUBSCRIPTION_PAYMENT_FAILED",
-        subject: "A recurring donation payment failed",
-        title: "Recurring Payment Failed",
-        badgeText: "Action May Be Required",
-        badgeColor: "#DC2626",
-        bodyHtml: `<p>A scheduled recurring donation payment failed to process${data.failure_message ? `: ${data.failure_message}` : "."}</p><p><a href="https://www.wgcpayments.com/merchant/subscriptions">View subscriptions</a></p>`,
-      });
-    }
-
-    // Attribute an async success/failure transition to the Giving Link that
-    // generated this transfer (subtype REVERSAL/RETURN transfers are
-    // handled by their own blocks below, not here).
+    // Subtype REVERSAL/RETURN transfers are handled by their own blocks below, not here.
     const isPrimaryDonationTransfer = data.subtype !== "REVERSAL" && !String(data.subtype || data.type || "").toUpperCase().includes("RETURN");
     if (isPrimaryDonationTransfer) {
       if (chargeSubscriptionId && churchId) {
@@ -563,69 +512,37 @@ export async function syncFinixDataFromWebhookEvent(
             const instrument = await prisma.finixPaymentInstrumentSnapshot.findUnique({
               where: { finixPaymentInstrumentId: data.source || "" },
             });
-            const donationAmountCents = sub.donationAmountCents ?? data.amount ?? 0;
-            const donorCoversFee = sub.donorCoversFee ?? false;
-            const feeRes = calculateWgcFeeAmounts({
-              donationAmountCents,
-              paymentMethod: (instrument?.paymentMethodType === "bank" || data.payment_type === "bank_account") ? "ACH" : "CARD",
-              cardBrand: instrument?.cardBrand || data.card?.brand || null,
-              donorCoversFee,
-              isRecurring: true,
-              rates: await getFeeRates(churchId),
-            });
-            
-            // A covered gift's fee is what this charge actually added: the subscription may have been
-            // set up at earlier rates.
-            const addedCents = donorCoversFee && data.amount != null ? Math.max(0, data.amount - donationAmountCents) : null;
-            const feeCoveredCents = addedCents ?? feeRes.supplementalFeeCents;
-            const percentageBps = feeRes.percentageBasisPoints;
-            const fixedFeeCents = feeRes.fixedFeeCents;
-            const cardBrandStr = feeRes.normalizedCardBrand;
-            const merchantExpectedNetCents = (donationAmountCents + feeCoveredCents) - (addedCents ?? feeRes.expectedFeeCents);
-
-            const donorId = sub.donorId || instrument?.donorId || null;
             // A stale event must not give a new row an older state than the transfer already reached.
             const chargeState = applyState ? data.state : priorTransfer?.state;
             let newRecurringPayment;
             try {
-              newRecurringPayment = await prisma.payment.create({
-                data: {
-                  id: recurringPaymentId(data.id),
-                  createdAt: data.created_at ? new Date(data.created_at) : occurredAt,
+              const createData = {
+                data: recurringChargePaymentData({
                   churchId,
-                  donorId,
-                  givingLinkId: sub.givingLinkId || null,
-                  // Team-access Checkpoint 3: inherited directly from the
-                  // subscription's own snapshotted attribution — never
-                  // re-read from the giving link here, so a link
-                  // reassignment after the subscription was created doesn't
-                  // change attribution for this or any other recurring
-                  // charge on this subscription.
-                  attributedUserId: resolveRecurringPaymentAttribution(sub),
-                  finixTransferId: data.id,
-                  finixBuyerIdentityId: sub.finixBuyerIdentityId || data.merchant_identity || null,
-                  finixPaymentInstrumentId: data.source || null,
-                  amountCents: data.amount ?? (donationAmountCents + (donorCoversFee ? feeCoveredCents : 0)),
-                  donationAmountCents,
-                  feeCoveredCents,
-                  paymentMethodType: (instrument?.paymentMethodType === "bank" || data.payment_type === "bank_account") ? "BANK_ACCOUNT" : "PAYMENT_CARD",
-                  status: (chargeState || "PENDING").toUpperCase(),
-                  donorCoversFee,
-                  cardBrand: cardBrandStr,
-                  percentageBps,
-                  fixedFeeCents,
-                  feeCalculationVersion: "v1",
-                  merchantExpectedNetCents,
-                  finixSubscriptionId: sub.finixSubscriptionId,
-                  // Student Giving: a monthly sponsor stays tied to the same
-                  // student and term on every charge.
-                  studentId: sub.studentId ?? null,
-                  studentTermLabel: sub.studentTermLabel ?? null,
-                  studentGivenFor: sub.studentGivenFor ?? null,
-                  // Designation: every renewal inherits the fund snapshotted on
-                  // the subscription, so renewals never fall to the general fund.
-                  ...renewalDesignationFromSubscription(sub),
-                },
+                  subscription: sub,
+                  instrument,
+                  rates: await getFeeRates(churchId),
+                  charge: {
+                    finixTransferId: data.id,
+                    amountCents: data.amount,
+                    sourceInstrumentId: data.source,
+                    buyerIdentityId: data.merchant_identity,
+                    isBank: data.payment_type === "bank_account",
+                    cardBrand: data.card?.brand,
+                    state: chargeState,
+                    chargedAt: data.created_at ? new Date(data.created_at) : occurredAt,
+                  },
+                }),
+              };
+              newRecurringPayment = await prisma.$transaction(async (tx) => {
+                const created = await tx.payment.create(createData);
+                if (isSucceededState(chargeState) && sub.givingLinkId) {
+                  await tx.givingLink.updateMany({
+                    where: { id: sub.givingLinkId },
+                    data: { successfulDonations: { increment: 1 }, totalCollectedCents: { increment: data.amount ?? 0 }, lastUsedAt: occurredAt },
+                  });
+                }
+                return created;
               });
             } catch (err) {
               if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
@@ -634,6 +551,9 @@ export async function syncFinixDataFromWebhookEvent(
             }
 
             if (newRecurringPayment) {
+              if (newRecurringPayment.status === "FAILED") {
+                await notifyRecurringChargeFailed(churchId, data.failure_message);
+              }
 
               // Covers the case where this recurring charge's Payment is
               // created already SUCCEEDED (rather than PENDING-then-updated,
@@ -690,44 +610,11 @@ export async function syncFinixDataFromWebhookEvent(
           await applyStateToExistingPayment(churchId);
         }
       }
-
-      // A recurring payment generated later from a subscription may not
-      // carry the original tags (unconfirmed Finix API shape) — fall back
-      // to looking up the subscription's own givingLinkId so every
-      // recurring charge still attributes back to the link that created it.
-      let attributedGivingLinkId: string | undefined = tags.givingLinkId;
-      if (!attributedGivingLinkId && chargeSubscriptionId) {
-        const subscription = await prisma.finixSubscription.findUnique({
-          where: { finixSubscriptionId: chargeSubscriptionId },
-          select: { givingLinkId: true },
-        });
-        attributedGivingLinkId = subscription?.givingLinkId ?? undefined;
-      }
-
-      if (attributedGivingLinkId) {
-        const wasSucceeded = (priorTransfer?.state || "").toUpperCase() === "SUCCEEDED";
-        const isSucceeded = (data.state || "").toUpperCase() === "SUCCEEDED";
-        if (!wasSucceeded && isSucceeded) {
-          await prisma.givingLink.updateMany({
-            where: { id: attributedGivingLinkId },
-            data: {
-              successfulDonations: { increment: 1 },
-              totalCollectedCents: { increment: data.amount ?? 0 },
-              lastUsedAt: occurredAt,
-            },
-          });
-        }
-      }
     }
 
     // A transfer of subtype REVERSAL/RETURN represents a refund/ACH return —
     // also record it in FinixRefundOrReversal, keyed by the reversal's own id.
     if (data.subtype === "REVERSAL" || data.type === "REVERSAL" || eventType.includes("reversal")) {
-      const priorReversal = await prisma.finixRefundOrReversal.findUnique({
-        where: { finixReversalId: data.id },
-        select: { state: true },
-      });
-
       await prisma.finixRefundOrReversal.upsert({
         where: { finixReversalId: data.id },
         create: {
@@ -737,7 +624,8 @@ export async function syncFinixDataFromWebhookEvent(
           finixMerchantId: data.merchant ?? null,
           amountCents: data.amount ?? null,
           currency: data.currency ?? null,
-          state: data.state ?? null,
+          // SUCCEEDED is claimed below, once.
+          state: isSucceededState(data.state) ? "PENDING" : data.state ?? null,
           failureCode: data.failure_code ?? null,
           failureMessage: data.failure_message ?? null,
           type: data.type ?? null,
@@ -752,7 +640,6 @@ export async function syncFinixDataFromWebhookEvent(
         },
         update: {
           churchId: churchId ?? undefined,
-          state: data.state ?? null,
           failureCode: data.failure_code ?? null,
           failureMessage: data.failure_message ?? null,
           traceId: data.trace_id ?? null,
@@ -766,28 +653,13 @@ export async function syncFinixDataFromWebhookEvent(
       // Planning Center: a gift already sent that was refunded is refunded (or removed) there too.
       triggerPlanningCenterSyncForTransfer(churchId, data.parent_transfer);
 
-      // Attribute the refund back to the Giving Link that generated the
-      // original donation, so the link's refundedCents total (and its Net
-      // Collected figure) stays accurate.
-      const wasSucceeded = (priorReversal?.state || "").toUpperCase() === "SUCCEEDED";
-      const isSucceeded = (data.state || "").toUpperCase() === "SUCCEEDED";
-      if (!wasSucceeded && isSucceeded && data.parent_transfer) {
-        const originalTransfer = await prisma.finixTransfer.findUnique({
-          where: { finixTransferId: data.parent_transfer },
-          select: { tagsJson: true },
-        });
-        const originalGivingLinkId = (originalTransfer?.tagsJson as Record<string, string> | null)?.givingLinkId;
-        if (originalGivingLinkId) {
-          await prisma.givingLink.updateMany({
-            where: { id: originalGivingLinkId },
-            data: { refundedCents: { increment: data.amount ?? 0 } },
-          });
-        }
-        try {
-          await reconcileInvoicePaymentReversal(data.parent_transfer, data.amount ?? 0, "REFUND");
-        } catch (err) {
-          console.error("Failed to reconcile invoice payment refund:", err);
-        }
+      // Counted against the giving link once; the invoice is recomputed from the reversals on record.
+      const reversal = await applyReversalState(data.id, data.state, data.parent_transfer ?? null, data.amount ?? 0);
+      if (isSucceededState(data.state) && data.parent_transfer) {
+        await reconcileInvoicePaymentReversal(data.parent_transfer, "REFUND");
+      }
+      if (reversal.first && data.parent_transfer) {
+        const originalGivingLinkId = reversal.givingLinkId;
         if (churchId) {
           try {
             const refundedPayment = await prisma.payment.findFirst({ where: { finixTransferId: data.parent_transfer }, select: { id: true, donorId: true } });
@@ -816,11 +688,6 @@ export async function syncFinixDataFromWebhookEvent(
       const originalTransferId = data.parent_transfer ?? data.source_transfer ?? null;
       const reasonCode = data.failure_code ?? data.return_code ?? null;
 
-      const priorReturn = await prisma.bankReturn.findUnique({
-        where: { bankReturnId: data.id },
-        select: { state: true },
-      });
-
       await prisma.bankReturn.upsert({
         where: { bankReturnId: data.id },
         create: {
@@ -834,7 +701,7 @@ export async function syncFinixDataFromWebhookEvent(
           currency: data.currency ?? null,
           reasonCode,
           reasonDescription: describeAchReturnReason(reasonCode),
-          state: data.state ?? null,
+          state: isSucceededState(data.state) ? "PENDING" : data.state ?? null,
           traceId: data.trace_id ?? null,
           effectiveAt: data.effective_at ? new Date(data.effective_at) : null,
           rawPayloadRedacted: redactFinixPayload(data),
@@ -844,7 +711,6 @@ export async function syncFinixDataFromWebhookEvent(
         },
         update: {
           churchId: churchId ?? undefined,
-          state: data.state ?? null,
           reasonCode,
           reasonDescription: describeAchReturnReason(reasonCode),
           traceId: data.trace_id ?? null,
@@ -871,6 +737,8 @@ export async function syncFinixDataFromWebhookEvent(
         }
       }
 
+      if (!originalTransferId) await applyBankReturnState(data.id, data.state, null, 0);
+
       // The original ACH payment is no longer settled funds — reflect that
       // on the Payment record so Payments/Insights/donor history stop
       // counting it as a completed gift.
@@ -888,25 +756,12 @@ export async function syncFinixDataFromWebhookEvent(
         // Planning Center: a gift already sent that the bank returned is marked failed there.
         triggerPlanningCenterSyncForTransfer(churchId, originalTransferId);
 
-        const wasSucceeded = (priorReturn?.state || "").toUpperCase() === "SUCCEEDED";
-        const isSucceeded = (data.state || "").toUpperCase() === "SUCCEEDED";
-        if (!wasSucceeded && isSucceeded) {
-          const originalTransfer = await prisma.finixTransfer.findUnique({
-            where: { finixTransferId: originalTransferId },
-            select: { tagsJson: true },
-          });
-          const originalGivingLinkId = (originalTransfer?.tagsJson as Record<string, string> | null)?.givingLinkId;
-          if (originalGivingLinkId) {
-            await prisma.givingLink.updateMany({
-              where: { id: originalGivingLinkId },
-              data: { returnedCents: { increment: data.amount ?? 0 } },
-            });
-          }
-          try {
-            await reconcileInvoicePaymentReversal(originalTransferId, data.amount ?? 0, "ACH_RETURN");
-          } catch (err) {
-            console.error("Failed to reconcile invoice payment ACH return:", err);
-          }
+        const bankReturn = await applyBankReturnState(data.id, data.state, originalTransferId, data.amount ?? 0);
+        if (isSucceededState(data.state)) {
+          await reconcileInvoicePaymentReversal(originalTransferId, "ACH_RETURN");
+        }
+        if (bankReturn.first) {
+          const originalGivingLinkId = bankReturn.givingLinkId;
           if (churchId) {
             try {
               const returnedPayment = await prisma.payment.findFirst({ where: { finixTransferId: originalTransferId }, select: { id: true, donorId: true } });
@@ -1335,6 +1190,12 @@ export async function syncFinixDataFromWebhookEvent(
     // emit recurring.created themselves), so this block never emits
     // recurring.created itself even on a first-sighting upsert, to avoid a
     // duplicate event for the same subscription.
+    if (data.tags?.[ATTEMPT_KEY_TAG] && !(await prisma.finixSubscription.findUnique({ where: { finixSubscriptionId: data.id }, select: { state: true } }))) {
+      await recoverFromFinixTags(data, "SUBSCRIPTION");
+    }
+
+    if (data.tags?.setupLinkId) await recoverHeldSetupLink({ id: data.tags.setupLinkId }, data);
+
     const priorSubscription = await prisma.finixSubscription.findUnique({
       where: { finixSubscriptionId: data.id },
       select: { state: true },
@@ -1708,12 +1569,14 @@ export async function POST(req: Request) {
     });
 
     if (existingEvent) {
-      return NextResponse.json({ message: "Already processed" }, { status: 200 });
+      const claim = await claimRedelivery(existingEvent);
+      if (claim === "done") return NextResponse.json({ message: "Already processed" }, { status: 200 });
+      if (claim === "busy") return stillProcessing();
     }
 
     let webhookEvent;
     try {
-      webhookEvent = await prisma.finixWebhookEvent.create({
+      webhookEvent = existingEvent ?? await prisma.finixWebhookEvent.create({
         data: {
           finixEventId: eventId,
           entity,
@@ -1727,11 +1590,10 @@ export async function POST(req: Request) {
       });
     } catch (err) {
       // A concurrent delivery of the same event ID won the race between our
-      // findUnique check above and this create (finixEventId is @unique) —
-      // return the same clean "already processed" response instead of a
-      // 500, so Finix doesn't redeliver and compound the burst.
+      // findUnique check above and this create (finixEventId is @unique). It
+      // has not finished yet, so Finix is asked to try again later.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-        return NextResponse.json({ message: "Already processed" }, { status: 200 });
+        return stillProcessing();
       }
       throw err;
     }

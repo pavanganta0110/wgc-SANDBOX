@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { findEligibleDonorsForYear } from "@/lib/donors/yearEndStatements";
@@ -29,7 +30,7 @@ export async function loadYearTotals(churchId: string, taxYear: number): Promise
   const eligible = await findEligibleDonorsForYear(churchId, taxYear);
   if (eligible.length === 0) return [];
   const byDonor = new Map(eligible.map((e) => [e.donorId, e]));
-  const donors = await prisma.donor.findMany({ where: { churchId, id: { in: eligible.map((e) => e.donorId) } } });
+  const donors = await findManyInChunks(eligible.map((e) => e.donorId), (chunk) => prisma.donor.findMany({ where: { churchId, id: { in: chunk } } }));
 
   return donors
     .map((d) => {

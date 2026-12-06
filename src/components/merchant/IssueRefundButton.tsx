@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCents } from "@/lib/format";
-import { toastSuccess, toastApiError } from "@/lib/support/toast";
+import { toastSuccess, toastApiError, toastError } from "@/lib/support/toast";
 
 export default function IssueRefundButton({
   transferId,
@@ -39,6 +39,10 @@ export default function IssueRefundButton({
         return;
       }
       if (!res.ok) {
+        if (data.error?.code === "REFUND_BLOCKED" || data.error?.code === "REFUND_STATUS_UNCERTAIN") {
+          toastError(data.error.title, data.error.message);
+          return;
+        }
         toastApiError(data);
         return;
       }

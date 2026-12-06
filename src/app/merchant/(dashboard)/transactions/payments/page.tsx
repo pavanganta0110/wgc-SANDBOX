@@ -1,3 +1,4 @@
+import ScopedHistoryNotice from "@/components/merchant/ScopedHistoryNotice";
 import { newestTransfersByIds } from "@/lib/payments/newestTransfersByIds";
 import { allowedFundIdsFor } from "@/lib/giving/fundPermissions";
 import GroupLabel from "@/components/merchant/reporting/ui/GroupLabel";
@@ -17,6 +18,7 @@ import ClickableTableRow from "@/components/merchant/ClickableTableRow";
 import { Printer, CreditCard, DollarSign, Wallet } from "lucide-react";
 import PaymentDetailPanel from "@/components/merchant/PaymentDetailPanel";
 import StateBadge from "@/components/merchant/StateBadge";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { computeRefundStatus, resolveDisplayStatus } from "@/lib/finix/refundStatus";
 import { formatPersonName } from "@/lib/formatPersonName";
@@ -59,7 +61,7 @@ export default async function PaymentsListPage({
   // unattributed transfers, matching the approved payment-scope policy.
   const transferScope = await buildFinixTransferScope(auth, viewScope);
   const { state, last4, buyer, q, range, from, to, id, fund, source, takePayment } = await searchParams;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   const church = await prisma.church.findUnique({ where: { id: churchId } });
@@ -73,7 +75,8 @@ export default async function PaymentsListPage({
   const allowedFunds = await allowedFundIdsFor(auth);
   const [catalogFunds, historicalFundNames] = await Promise.all([
     prisma.fund.findMany({ where: { churchId, ...(allowedFunds ? { id: { in: [...allowedFunds] } } : {}) }, orderBy: { displayOrder: "asc" }, select: { name: true } }),
-    prisma.payment.findMany({ where: { churchId, fundName: { not: null }, ...(allowedFunds ? { attributedUserId: auth.userId } : {}) }, distinct: ["fundName"], select: { fundName: true }, take: 200 }),
+    // Grouped in the database: `distinct` would read every payment into the server first.
+    prisma.payment.groupBy({ by: ["fundName"], where: { churchId, fundName: { not: null }, ...(allowedFunds ? { attributedUserId: auth.userId } : {}) }, orderBy: { fundName: "asc" }, take: 200 }),
   ]);
   const fundSuggestions = [...new Set([...catalogFunds.map((f) => f.name), ...historicalFundNames.map((p) => p.fundName as string)])].sort();
 
@@ -229,6 +232,7 @@ export default async function PaymentsListPage({
 
   return (
     <div>
+      <ScopedHistoryNotice auth={auth} viewScope={viewScope} />
       <div className="mb-6">
         <PageHeader
           parent={{ label: "Transactions", href: "/merchant/transactions/payments" }}

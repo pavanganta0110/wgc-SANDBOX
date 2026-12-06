@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import { formatPersonName } from "@/lib/formatPersonName";
 import { loadSubscriptionCandidates } from "@/lib/subscriptions/subscriptionAggregates";
@@ -57,10 +58,10 @@ export async function loadTeamMemberSummary(churchId: string, userId: string): P
   }
 
   const refunds = succeededTransferIds.length
-    ? await prisma.finixRefundOrReversal.findMany({
-        where: { churchId, finixOriginalTransferId: { in: succeededTransferIds }, state: "SUCCEEDED" },
+    ? await findManyInChunks(succeededTransferIds, (chunk) => prisma.finixRefundOrReversal.findMany({
+        where: { churchId, finixOriginalTransferId: { in: chunk }, state: "SUCCEEDED" },
         select: { amountCents: true },
-      })
+      }))
     : [];
   const refundAmountCents = refunds.reduce((sum, r) => sum + (r.amountCents || 0), 0);
 
@@ -169,21 +170,21 @@ export async function loadTeamMemberTransactions(churchId: string, userId: strin
   const transferIds = payments.map((p) => p.finixTransferId).filter((id): id is string => Boolean(id));
 
   const [donors, givingLinks, refunds, transfers] = await Promise.all([
-    donorIds.length ? prisma.donor.findMany({ where: { id: { in: donorIds } }, select: { id: true, name: true } }) : Promise.resolve([]),
+    donorIds.length ? findManyInChunks(donorIds, (chunk) => prisma.donor.findMany({ where: { id: { in: chunk } }, select: { id: true, name: true } })) : Promise.resolve([]),
     givingLinkIds.length
       ? prisma.givingLink.findMany({ where: { id: { in: givingLinkIds } }, select: { id: true, internalName: true } })
       : Promise.resolve([]),
     transferIds.length
-      ? prisma.finixRefundOrReversal.findMany({
-          where: { churchId, finixOriginalTransferId: { in: transferIds }, state: "SUCCEEDED" },
+      ? findManyInChunks(transferIds, (chunk) => prisma.finixRefundOrReversal.findMany({
+          where: { churchId, finixOriginalTransferId: { in: chunk }, state: "SUCCEEDED" },
           select: { finixOriginalTransferId: true, amountCents: true },
-        })
+        }))
       : Promise.resolve([]),
     transferIds.length
-      ? prisma.finixTransfer.findMany({
-          where: { churchId, finixTransferId: { in: transferIds } },
+      ? findManyInChunks(transferIds, (chunk) => prisma.finixTransfer.findMany({
+          where: { churchId, finixTransferId: { in: chunk } },
           select: { finixTransferId: true, feeCents: true, finixSettlementId: true },
-        })
+        }))
       : Promise.resolve([]),
   ]);
   const donorMap = new Map(donors.map((d) => [d.id, d.name]));
@@ -197,10 +198,10 @@ export async function loadTeamMemberTransactions(churchId: string, userId: strin
 
   const settlementIds = transfers.map((t) => t.finixSettlementId).filter((id): id is string => Boolean(id));
   const settlements = settlementIds.length
-    ? await prisma.finixSettlement.findMany({
-        where: { finixSettlementId: { in: settlementIds } },
+    ? await findManyInChunks(settlementIds, (chunk) => prisma.finixSettlement.findMany({
+        where: { finixSettlementId: { in: chunk } },
         select: { finixSettlementId: true, state: true, settledAt: true },
-      })
+      }))
     : [];
   const settlementMap = new Map(settlements.map((s) => [s.finixSettlementId, s]));
 

@@ -78,13 +78,9 @@ export async function reconcilePendingTransfer(finixTransferId: string): Promise
     });
 
     if (changed) {
-      const priorPayment = await prisma.payment.findFirst({ where: { finixTransferId } });
-      if (priorPayment && priorPayment.status !== remoteState) {
-        await prisma.payment.updateMany({
-          where: { finixTransferId },
-          data: { status: remoteState },
-        });
-
+      const { claimPaymentState } = await import("@/lib/payments/applyPaymentState");
+      const priorPayment = await claimPaymentState(finixTransferId, remoteState, remote.amount);
+      if (priorPayment) {
         try {
           const { syncEventRegistrationWithPayment } = await import("@/lib/eventRegistration/paymentOutcome");
           await syncEventRegistrationWithPayment(priorPayment.churchId, priorPayment.id, remoteState);
@@ -92,7 +88,7 @@ export async function reconcilePendingTransfer(finixTransferId: string): Promise
           console.error("Failed to sync event registration with reconciled payment:", err);
         }
 
-        if (priorPayment.status !== "SUCCEEDED" && remoteState === "SUCCEEDED") {
+        if (remoteState === "SUCCEEDED") {
           try {
             const { sendDonationReceipt } = await import("@/lib/giving/generateReceipt");
             await sendDonationReceipt(priorPayment.id, priorPayment.churchId);

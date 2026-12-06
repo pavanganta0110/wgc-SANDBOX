@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { finixClient } from "@/lib/finix/client";
+import { createTransferOnce } from "@/lib/payments/chargeOnce";
 import { resolveProcessingMerchant, buildTrustedFinixTags, buildIdempotencyKey } from "@/lib/billing/paymentRouting";
 import { logBillingAuditEvent } from "@/lib/billing/billingAudit";
 
@@ -57,7 +57,7 @@ export async function chargePromoShortfall(shortfallId: string, actor: ChargeAct
 
   let transfer: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- untyped Finix response, matches finix/client.ts convention
   try {
-    transfer = await finixClient.createTransfer({
+    transfer = await createTransferOnce({
       merchant: resolved.merchantId,
       amount: shortfall.chargeAmountCents,
       currency: shortfall.currency,

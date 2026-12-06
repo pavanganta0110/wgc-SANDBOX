@@ -6,6 +6,7 @@ import DonationAttemptsFilterBar from "@/components/merchant/DonationAttemptsFil
 import { formatCents } from "@/lib/format";
 import { formatDateCDT, formatTimeCDT } from "@/lib/formatDateTimeCDT";
 import { formatPersonName } from "@/lib/formatPersonName";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { loadGivingLinkAttempts, describeInstrumentType } from "@/lib/givingLinks/attempts";
 import { describeFailureCode } from "@/lib/finix/cardDeclineReasons";
@@ -37,7 +38,7 @@ export default async function DonationAttemptsTable({
 }) {
   const { pw } = await getPaymentWording();
   const { state, linkName, donor: donorFilter, amount, range, from, to, id } = searchParams;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   const allRows = await loadGivingLinkAttempts(churchId, { givingLinkId, dateFilter, take: 300, attributedUserId });

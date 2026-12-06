@@ -43,4 +43,34 @@ describe("registerDatabaseHealthListener", () => {
     registerDatabaseHealthListener();
     expect(() => registeredHandler?.({ message: "some db error" })).not.toThrow();
   });
+
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it("does not record the monitoring tables' own errors, which would loop", async () => {
+    const { registerDatabaseHealthListener } = await loadModule();
+    registerDatabaseHealthListener();
+    registeredHandler?.({ message: "Invalid `prisma.systemErrorGroup.upsert()` invocation: too many connections" });
+    registeredHandler?.({ message: "Invalid `prisma.systemHealthEvent.create()` invocation" });
+    expect(recordHealthEvent).not.toHaveBeenCalled();
+  });
+
+  it("caps how many errors are recorded in a minute", async () => {
+    const { registerDatabaseHealthListener, MAX_RECORDED_PER_MINUTE } = await loadModule();
+    registerDatabaseHealthListener();
+    for (let i = 0; i < 100; i++) {
+      registeredHandler?.({ message: "Connection pool timeout" });
+      await flush();
+    }
+    expect(recordHealthEvent).toHaveBeenCalledTimes(MAX_RECORDED_PER_MINUTE);
+  });
+
+  it("stops writing for a while after a write fails", async () => {
+    recordHealthEvent.mockResolvedValueOnce(null);
+    const { registerDatabaseHealthListener } = await loadModule();
+    registerDatabaseHealthListener();
+    registeredHandler?.({ message: "too many connections" });
+    await flush();
+    registeredHandler?.({ message: "too many connections" });
+    expect(recordHealthEvent).toHaveBeenCalledTimes(1);
+  });
 });

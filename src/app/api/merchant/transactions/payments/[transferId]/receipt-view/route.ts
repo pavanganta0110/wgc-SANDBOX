@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { renderDonationReceiptPdfForPayment } from "@/lib/giving/generateReceipt";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { buildFinixTransferScope } from "@/lib/auth/scopes";
+import { buildOneTransferScope } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
 
 /**
@@ -23,7 +23,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ transfe
   const { transferId } = await params;
 
   const viewScope = await resolveViewScope(auth);
-  const transferScope = await buildFinixTransferScope(auth, viewScope);
+  const transferScope = await buildOneTransferScope(auth, viewScope, transferId);
   const transfer = await prisma.finixTransfer.findFirst({
     where: { AND: [{ finixTransferId: transferId }, transferScope] },
   });

@@ -33,7 +33,7 @@ const mockPrisma = {
   finixFee: { findMany: vi.fn() },
   givingLink: { updateMany: vi.fn() },
 };
-vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
+vi.mock("@/lib/prisma", () => ({ prisma: Object.assign(mockPrisma, { $transaction: (work: (tx: unknown) => unknown) => work(mockPrisma) }) }));
 
 const SUB = "subscription_abc";
 
@@ -149,7 +149,7 @@ describe("recurring charge webhooks", () => {
   it("never creates a Payment for a reversal that carries the subscription tag", async () => {
     mockPrisma.payment.findFirst.mockResolvedValue(null);
     Object.assign(mockPrisma, {
-      finixRefundOrReversal: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
+      finixRefundOrReversal: { upsert: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       invoicePayment: { findFirst: vi.fn().mockResolvedValue(null), findUnique: vi.fn().mockResolvedValue(null) },
     });
     await sync(transfer({ id: "TRrev", type: "REVERSAL", state: "PENDING" }));
@@ -168,5 +168,20 @@ describe("recurring charge webhooks", () => {
     await sync(transfer({ state: "FAILED" }));
     expect(mockPrisma.payment.create).not.toHaveBeenCalled();
     expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  it("counts one gift and sends one receipt when many events report the same success at once", async () => {
+    payments.push({ id: "rec_TRrecurring1234", churchId: "church-1", status: "PENDING", finixSubscriptionId: SUB, givingLinkId: "link-1", amountCents: 2500 });
+    // Compare-and-set, as the database does it.
+    mockPrisma.payment.updateMany.mockImplementation(async ({ where, data }: { where: { status?: string }; data: Record<string, unknown> }) => {
+      if (!data.status) return { count: 0 };
+      const hits = payments.filter((p) => p.status === where.status);
+      hits.forEach((p) => Object.assign(p, data));
+      return { count: hits.length };
+    });
+    await Promise.all(Array.from({ length: 20 }, () => sync(transfer())));
+    await vi.waitFor(() => expect(receipts.sendDonationReceipt).toHaveBeenCalled());
+    expect(receipts.sendDonationReceipt).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.givingLink.updateMany).toHaveBeenCalledTimes(1);
   });
 });

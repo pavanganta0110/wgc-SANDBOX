@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { findManyInChunks } from "@/lib/db/inChunks";
 import type { Prisma } from "@prisma/client";
 
 export type RevenueSourceKey = "EVENTS" | "CAMPAIGNS" | "GIVING_PAGES" | "OTHER";
@@ -34,7 +35,10 @@ const LABELS: Record<RevenueSourceKey, string> = {
 export const SOURCE_LABELS = LABELS;
 export const SOURCE_KEYS = Object.keys(LABELS) as RevenueSourceKey[];
 
-export type PaymentSourceClassifier = (p: { id: string; givingLinkId: string | null }) => RevenueSourceKey;
+export type PaymentSourceClassifier = ((p: { id: string; givingLinkId: string | null }) => RevenueSourceKey) & {
+  /** Payments that count as event revenue whatever their giving link. */
+  eventPaymentIds: string[];
+};
 
 export async function buildSourceClassifier(churchId: string): Promise<PaymentSourceClassifier> {
   const [events, campaigns, teams, fundraisers, registrations] = await Promise.all([
@@ -49,12 +53,13 @@ export async function buildSourceClassifier(churchId: string): Promise<PaymentSo
   const eventLinks = ids(events);
   const campaignLinks = new Set([...ids(campaigns), ...ids(teams), ...ids(fundraisers)]);
   const eventPaymentIds = new Set(registrations.map((r) => r.paymentId as string));
-  return (p) => {
+  const classify = (p: { id: string; givingLinkId: string | null }): RevenueSourceKey => {
     if (eventPaymentIds.has(p.id) || (p.givingLinkId && eventLinks.has(p.givingLinkId))) return "EVENTS";
     if (p.givingLinkId && campaignLinks.has(p.givingLinkId)) return "CAMPAIGNS";
     if (p.givingLinkId) return "GIVING_PAGES";
     return "OTHER";
   };
+  return Object.assign(classify, { eventPaymentIds: [...eventPaymentIds] });
 }
 
 export async function getRevenueBySource(
@@ -62,11 +67,10 @@ export async function getRevenueBySource(
   churchId: string,
   dateFilter?: { gte: Date; lte?: Date },
 ): Promise<RevenueBySource> {
-  const [payments, classify] = await Promise.all([
-    prisma.payment.findMany({
-      where: { ...scope, status: "SUCCEEDED", ...(dateFilter ? { createdAt: dateFilter } : {}) },
-      select: { id: true, givingLinkId: true, amountCents: true },
-    }),
+  const where: Prisma.PaymentWhereInput = { ...scope, status: "SUCCEEDED", ...(dateFilter ? { createdAt: dateFilter } : {}) };
+  // Totalled by the database, one row per giving link: an organization can have millions of payments.
+  const [groups, classify] = await Promise.all([
+    prisma.payment.groupBy({ by: ["givingLinkId"], where, _sum: { amountCents: true }, _count: { _all: true } }),
     buildSourceClassifier(churchId),
   ]);
   const totals: Record<RevenueSourceKey, { count: number; grossCents: number }> = {
@@ -75,10 +79,20 @@ export async function getRevenueBySource(
     GIVING_PAGES: { count: 0, grossCents: 0 },
     OTHER: { count: 0, grossCents: 0 },
   };
-  for (const p of payments) {
-    const key = classify(p);
-    totals[key].count += 1;
-    totals[key].grossCents += p.amountCents;
+  const add = (key: RevenueSourceKey, count: number, cents: number) => {
+    totals[key].count += count;
+    totals[key].grossCents += cents;
+  };
+  for (const g of groups) add(classify({ id: "", givingLinkId: g.givingLinkId }), g._count._all, g._sum.amountCents ?? 0);
+  // Registration payments belong to events even when their link says otherwise.
+  if (classify.eventPaymentIds.length) {
+    const registered = await findManyInChunks(classify.eventPaymentIds, (chunk) =>
+      prisma.payment.findMany({ where: { ...where, AND: [{ id: { in: chunk } }] }, select: { id: true, givingLinkId: true, amountCents: true } })
+    );
+    for (const p of registered) {
+      add(classify({ id: "", givingLinkId: p.givingLinkId }), -1, -p.amountCents);
+      add("EVENTS", 1, p.amountCents);
+    }
   }
   const rows = SOURCE_KEYS.map((key) => ({ key, label: LABELS[key], ...totals[key] }));
   return {

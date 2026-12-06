@@ -1,3 +1,4 @@
+import { exportTooLargeResponse } from "@/lib/exports/exportLimits";
 import { NextResponse } from "next/server";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
@@ -5,6 +6,8 @@ import { canExportTeamMemberData } from "@/lib/settings/teamMemberAccess";
 import { loadTeamMemberSummary } from "@/lib/settings/teamMemberDetail";
 import { buildTransactionReportData, renderTransactionReportCsv, renderTransactionReportPdf } from "@/lib/exports/transactionReportData";
 import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/transactionExport";
+
+export const maxDuration = 300;
 
 /**
  * Scoped export for a single team member — never trusts a client-supplied
@@ -15,7 +18,7 @@ import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/trans
  * serializer as every other transaction export (see transactionExport.ts);
  * it does not maintain its own CSV schema.
  */
-export async function GET(req: Request, { params }: { params: Promise<{ userId: string }> }) {
+async function handleExport(req: Request, { params }: { params: Promise<{ userId: string }> }) {
   let auth;
   try {
     auth = await requireMerchantSession();
@@ -51,4 +54,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ userId: 
   }
   const csv = renderTransactionReportCsv(data);
   return csvResponse(csv, filename);
+}
+
+export async function GET(req: Request, ctx: { params: Promise<{ userId: string }> }) {
+  return handleExport(req, ctx).catch(exportTooLargeResponse);
 }

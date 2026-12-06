@@ -7,11 +7,10 @@ import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
 import { hashSetupLinkToken } from "@/lib/subscriptions/setupLinkToken";
 import { checkSetupLinkRateLimit } from "@/lib/subscriptions/setupLinkRateLimit";
 import { isValidEmail, normalizePhone } from "@/lib/donors/donorContact";
-import { sendWgcEmail } from "@/lib/email";
-import { formatCents } from "@/lib/format";
-import { frequencyLabel } from "@/lib/subscriptions/subscriptionStatus";
-
-const TERMS_VERSION = "2026-01-recurring-donor-v1";
+import { sendWgcAdminEmail } from "@/lib/email";
+import { isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
+import { saveChargeSnapshot } from "@/lib/payments/chargeSnapshot";
+import { recordSetupLinkSubscription, recoverHeldSetupLink, setupSnapshotKey, type SetupLinkSnapshot } from "@/lib/subscriptions/completeSetupLink";
 
 /**
  * Public, unauthenticated completion of a donor-initiated recurring setup.
@@ -46,6 +45,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   });
   if (claim.count === 0) {
     const existing = await prisma.subscriptionSetupLink.findUnique({ where: { tokenHash } });
+    if (existing?.status === "COMPLETING") {
+      // An earlier try never finished: check Finix before telling the donor anything.
+      const result = await recoverHeldSetupLink({ tokenHash }).catch((err) => {
+        console.error("Failed to recover a held setup link:", err);
+        return "unreachable" as const;
+      });
+      if (result !== "recorded") {
+        return NextResponse.json({ error: "We’re confirming your recurring donation. Please do not submit it again." }, { status: 503 });
+      }
+      // The earlier try did work: tell the donor so, rather than "already used".
+      const done = await prisma.subscriptionSetupLink.findUnique({ where: { tokenHash } });
+      if (done) {
+        return NextResponse.json({
+          success: true,
+          donorName: `${done.donorFirstName ?? ""} ${done.donorLastName ?? ""}`.trim(),
+          amountCents: done.amountCents,
+          billingInterval: done.billingInterval,
+          nextBillingDate: null,
+          paymentMethodLastFour: null,
+        });
+      }
+    }
     if (existing?.status === "COMPLETED") return NextResponse.json({ error: "This setup link has already been used." }, { status: 410 });
     if (existing?.status === "REVOKED") return NextResponse.json({ error: "This setup link has been revoked." }, { status: 410 });
     return NextResponse.json({ error: "This setup link is invalid or has expired." }, { status: 410 });
@@ -53,6 +74,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
 
   const link = await prisma.subscriptionSetupLink.findUnique({ where: { tokenHash } });
   if (!link) return NextResponse.json({ error: "This setup link is invalid." }, { status: 404 });
+
+  // Set once Finix has, or may have, created the subscription: from then on this link must never create another.
+  let mayExist = false;
 
   try {
     const church = await prisma.church.findUnique({ where: { id: link.churchId } });
@@ -87,6 +111,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       console.error("Failed to snapshot payment instrument for setup-link completion:", err);
     }
 
+    // Saved before Finix is asked, so recovery can finish the setup if the answer or a later write is lost.
+    const snapshot: SetupLinkSnapshot = {
+      finixMerchantId: church.finixMerchantId,
+      organizationName: church.name,
+      organizationEmail: church.primaryContactEmail ?? null,
+      donorId: donorRecord.id,
+      identityId,
+      instrumentId,
+      firstName,
+      lastName,
+      email,
+      ip: ip !== "unknown" ? ip : null,
+      userAgent: req.headers.get("user-agent") || null,
+    };
+    await saveChargeSnapshot(setupSnapshotKey(link.id), "SETUP_LINK", link.churchId, snapshot);
+
+    mayExist = true;
     const finixSubscription = await finixClient.createSubscription({
       amount: link.amountCents,
       currency: "USD",
@@ -98,123 +139,34 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     });
     if (!finixSubscription?.id) throw new Error("Failed to create subscription");
 
-    const instrumentSnapshot = await prisma.finixPaymentInstrumentSnapshot.findUnique({ where: { finixPaymentInstrumentId: instrumentId } });
-
-    // A payment-update-link completion cancels the referenced subscription
-    // (Finix has no in-place "change payment method" endpoint) and chains
-    // the replacement, rather than leaving the old subscription active and
-    // creating an unrelated second one.
-    let oldSubscriptionForUpdate: { id: string; finixSubscriptionId: string; attributedUserId: string | null } | null = null;
-    if (link.updateTargetFinixSubscriptionId) {
-      oldSubscriptionForUpdate = await prisma.finixSubscription.findFirst({
-        where: { finixSubscriptionId: link.updateTargetFinixSubscriptionId, churchId: link.churchId },
-        select: { id: true, finixSubscriptionId: true, attributedUserId: true },
-      });
-      if (oldSubscriptionForUpdate) {
-        await finixClient.cancelSubscription(oldSubscriptionForUpdate.finixSubscriptionId);
-      }
-    }
-
-    await prisma.finixSubscription.create({
-      data: {
-        finixSubscriptionId: finixSubscription.id,
-        churchId: link.churchId,
-        donorId: donorRecord.id,
-        fundId: link.fundId,
-        finixMerchantId: church.finixMerchantId,
-        finixBuyerIdentityId: identityId,
-        finixPaymentInstrumentId: instrumentId,
-        state: finixSubscription.state ?? "ACTIVE",
-        amountCents: link.amountCents,
-        currency: "USD",
-        billingInterval: link.billingInterval,
-        collectionMethod: "BILL_AUTOMATICALLY",
-        nextBillingDate: parseFinixDate(finixSubscription.next_billing_date),
-        startedAt: link.startDate,
-        consentSource: "DONOR_DIRECT",
-        supersedesSubscriptionId: oldSubscriptionForUpdate?.id ?? null,
-        // Team-access Checkpoint 3: this setup link has no giving-link
-        // association (SubscriptionSetupLink is donor-direct/admin-sent,
-        // not tied to a GivingLink) — no attribution can be proven here.
-        // Exception: a payment-update-link is a continuation of an
-        // existing subscription (see supersedesSubscriptionId above), so it
-        // inherits that subscription's already-snapshotted attribution
-        // rather than losing it on a payment-method change.
-        attributedUserId: oldSubscriptionForUpdate?.attributedUserId ?? null,
-        lastSyncedAt: new Date(),
-      },
-    });
-
-    if (oldSubscriptionForUpdate) {
-      await prisma.finixSubscription.update({
-        where: { id: oldSubscriptionForUpdate.id },
-        data: { canceledAt: new Date(), cancelReason: "Replaced via donor payment method update", state: "CANCELED", lastSyncedAt: new Date() },
-      });
-    }
-
-    await prisma.subscriptionConsent.create({
-      data: {
-        churchId: link.churchId,
-        donorId: donorRecord.id,
-        finixSubscriptionId: finixSubscription.id,
-        consentSource: "DONOR_DIRECT",
-        termsVersion: TERMS_VERSION,
-        ipAddress: ip !== "unknown" ? ip : null,
-        userAgent: req.headers.get("user-agent") || null,
-        setupLinkId: link.id,
-        recurringTermsSnapshot: {
-          amountCents: link.amountCents,
-          billingInterval: link.billingInterval,
-          startDate: link.startDate.toISOString(),
-          endDate: link.endDate?.toISOString() ?? null,
-          organizationName: church.name,
-        },
-        donorNameSnapshot: `${firstName} ${lastName}`.trim(),
-        donorEmailSnapshot: email,
-        amountCentsSnapshot: link.amountCents,
-        frequencySnapshot: link.billingInterval,
-        startDateSnapshot: link.startDate,
-        paymentMethodLastFourSnapshot: instrumentSnapshot?.cardLast4 || instrumentSnapshot?.bankLast4 || null,
-        organizationNameSnapshot: church.name,
-      },
-    });
-
-    await prisma.subscriptionSetupLink.update({
-      where: { id: link.id },
-      data: { status: "COMPLETED", completedAt: new Date(), donorId: donorRecord.id, finixSubscriptionId: finixSubscription.id },
-    });
-
-    await sendWgcEmail({
-      to: email,
-      subject: `Your recurring donation to ${church.name} is set up`,
-      title: "Recurring Donation Confirmed",
-      badgeText: "Confirmed",
-      badgeColor: "#10B981",
-      bodyHtml: `<p>Thank you! Your recurring donation of <strong>${formatCents(link.amountCents)}</strong> (${frequencyLabel(link.billingInterval)}) to ${church.name} has been set up.</p>`,
-    });
-
-    if (church.primaryContactEmail) {
-      await sendWgcEmail({
-        to: church.primaryContactEmail,
-        subject: `New recurring donation set up — ${formatCents(link.amountCents)}/${frequencyLabel(link.billingInterval)}`,
-        title: "New Recurring Donation",
-        badgeText: "New",
-        badgeColor: "#10B981",
-        bodyHtml: `<p>${firstName} ${lastName} (${email}) set up a recurring donation of ${formatCents(link.amountCents)}, ${frequencyLabel(link.billingInterval)}.</p>`,
-      });
-    }
+    const { paymentMethodLastFour, donorName } = await recordSetupLinkSubscription(link, snapshot, finixSubscription);
 
     return NextResponse.json({
       success: true,
-      donorName: `${firstName} ${lastName}`.trim(),
+      donorName,
       amountCents: link.amountCents,
       billingInterval: link.billingInterval,
       nextBillingDate: parseFinixDate(finixSubscription.next_billing_date),
-      paymentMethodLastFour: instrumentSnapshot?.cardLast4 || instrumentSnapshot?.bankLast4 || null,
+      paymentMethodLastFour,
     });
   } catch (err: any) {
     // Release the claim so the donor can retry with the same link rather
     // than being permanently locked out by a transient Finix API failure.
+    if (mayExist && !isDefinitiveRefusal(err)) {
+      // The link stays held: opening it again must not create a second recurring gift.
+      console.error(`Recurring setup unconfirmed for setup link ${link.id}:`, err);
+      await prisma.subscriptionSetupLink.update({ where: { id: link.id }, data: { failureReason: `Unconfirmed: ${err.message || "no answer"}`.slice(0, 500) } }).catch(() => null);
+      await sendWgcAdminEmail({
+        merchantName: link.churchId,
+        contactEmail: link.donorEmail,
+        newStatus: "ORPHANED_CHARGE",
+        whatHappened: `A recurring setup link (${link.id}) may have created a Finix subscription that WGC did not finish recording.`,
+        actionNeeded: "WGC will try to finish it automatically. If a second message follows, check Finix for a subscription tagged with this setup link.",
+        adminDashboardLink: `${process.env.NEXT_PUBLIC_APP_URL || "https://www.wgcpayments.com"}/admin/merchants`,
+        customSubject: "[Action Needed] Unconfirmed recurring gift setup",
+      }).catch((mailErr: unknown) => console.error("Failed to alert about unconfirmed setup:", mailErr));
+      return NextResponse.json({ error: "We’re confirming your recurring donation. Please do not submit it again." }, { status: 503 });
+    }
     await prisma.subscriptionSetupLink.update({
       where: { id: link.id },
       data: { status: "SENT", failureReason: err.message || "Setup failed" },

@@ -1,3 +1,5 @@
+import type { Payment } from "@prisma/client";
+import { assertExportComplete } from "@/lib/exports/exportLimits";
 import { prisma } from "@/lib/prisma";
 import { formatPersonName } from "@/lib/formatPersonName";
 import { resolveDisputeDisplayStatus, type DisputeStatusInput } from "@/lib/finix/disputeStatus";
@@ -313,19 +315,34 @@ export interface PaymentExportFilter {
  */
 export async function resolveTransactionExportRows(filter: PaymentExportFilter, metadata: ReportMetadata): Promise<TransactionExportRow[]> {
   const { churchId } = filter;
+  const rows: TransactionExportRow[] = [];
+  let cursor: string | undefined;
 
-  const payments = await prisma.payment.findMany({
-    where: {
-      churchId,
-      ...(filter.attributedUserId ? { attributedUserId: filter.attributedUserId } : {}),
-      ...(filter.givingLinkId ? { givingLinkId: filter.givingLinkId } : {}),
-      ...(filter.donorId ? { donorId: filter.donorId } : {}),
-      ...(filter.fundId ? { fundId: filter.fundId } : {}),
-      ...(filter.createdAtRange ? { createdAt: filter.createdAtRange } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    take: 2000,
-  });
+  for (;;) {
+    const payments = await prisma.payment.findMany({
+      where: {
+        churchId,
+        ...(filter.attributedUserId ? { attributedUserId: filter.attributedUserId } : {}),
+        ...(filter.givingLinkId ? { givingLinkId: filter.givingLinkId } : {}),
+        ...(filter.donorId ? { donorId: filter.donorId } : {}),
+        ...(filter.fundId ? { fundId: filter.fundId } : {}),
+        ...(filter.createdAtRange ? { createdAt: filter.createdAtRange } : {}),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: EXPORT_BATCH,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    rows.push(...(await buildExportRows(churchId, payments, metadata)));
+    assertExportComplete(rows.length);
+    if (payments.length < EXPORT_BATCH) return rows;
+    cursor = payments[payments.length - 1].id;
+  }
+}
+
+/** Each batch stays well under the database's 32,767 bind-value limit. */
+const EXPORT_BATCH = 5_000;
+
+async function buildExportRows(churchId: string, payments: Payment[], metadata: ReportMetadata): Promise<TransactionExportRow[]> {
   if (payments.length === 0) return [];
 
   const church = await prisma.church.findUnique({ where: { id: churchId }, select: { id: true, name: true } });

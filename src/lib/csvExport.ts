@@ -71,8 +71,21 @@ export function buildCsvExport<T>(
   return lines.join("\n");
 }
 
+const CHUNK = 256 * 1024;
+
+function inChunks(text: string): ReadableStream<Uint8Array> {
+  const bytes = new TextEncoder().encode(text);
+  let at = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (at >= bytes.length) return controller.close();
+      controller.enqueue(bytes.subarray(at, (at += CHUNK)));
+    },
+  });
+}
+
 export function csvResponse(csv: string, filename: string) {
-  return new Response(csv, {
+  return new Response(csv.length > CHUNK ? inChunks(csv) : csv, {
     headers: {
       "Content-Type": "text/csv",
       "Content-Disposition": `attachment; filename="${filename}"`,

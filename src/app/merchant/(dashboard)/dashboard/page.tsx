@@ -1,3 +1,4 @@
+import ScopedHistoryNotice from "@/components/merchant/ScopedHistoryNotice";
 import { redirect } from "next/navigation";
 import DateRangePicker from "@/components/merchant/DateRangePicker";
 import CustomizeSummaryPanel from "@/components/merchant/CustomizeSummaryPanel";
@@ -61,6 +62,7 @@ import {
   getDepositTrend,
   type TrendBucket,
 } from "@/lib/reports/dashboardAggregates";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange, rangeLabel } from "@/lib/dateRangePresets";
 import { startOfDayCentral } from "@/lib/formatDateTimeCDT";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
@@ -278,7 +280,7 @@ export default async function MerchantDashboardPage({
   const requestedMetrics = (
     metricsParam ? metricsParam.split(",").filter((key) => METRIC_LABELS[key]) : DEFAULT_METRICS
   ).slice(0, 8);
-  const { from: startDate, to: endDate } = resolveDateRange(rangeParam, fromParam, toParam);
+  const { from: startDate, to: endDate } = resolveDateRange(rangeParam, fromParam, toParam, await getOrgTimeZone(auth.churchId));
   const dateFilter =
     startDate && endDate ? { gte: startDate, lte: endDate } : startDate ? { gte: startDate } : undefined;
 
@@ -409,6 +411,7 @@ export default async function MerchantDashboardPage({
 
   return (
     <div className="space-y-6">
+      <ScopedHistoryNotice auth={auth} viewScope={viewScope} />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-medium text-slate-500">{todayLabel}</p>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { buildCsvExport, csvResponse, type CsvColumn } from "@/lib/csvExport";
 import { loadDisputesList, type DisputeListRow } from "@/lib/finix/disputesList";
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
   const range = searchParams.get("range") || undefined;
   const from = searchParams.get("from") || undefined;
   const to = searchParams.get("to") || undefined;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   // Team-access: narrow to a specific team member's attributed disputes

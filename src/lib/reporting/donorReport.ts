@@ -8,6 +8,7 @@
  * - src/lib/reporting/aggregations.ts for the payment-method gross split
  * - src/lib/dateRangePresets.ts for date-range resolution
  */
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { prisma } from "@/lib/prisma";
 import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
@@ -55,7 +56,8 @@ export async function queryDonorReport(auth: MerchantAuthContext, def: ReportDef
   const scopedUserId = resolveScopedUserId(auth, viewScope);
   const effectiveAttributedUserId = def.filters.attributedUserId ?? scopedUserId ?? undefined;
 
-  const periodRange = resolveReportDateRange(def.dateRange);
+  const timeZone = await getOrgTimeZone(churchId);
+  const periodRange = resolveReportDateRange(def.dateRange, timeZone);
   const periodFilter = toPrismaDateFilter(periodRange);
 
   // --- Candidate donor set: non-financial filters only (search, scope, PII presence) ---
@@ -104,8 +106,8 @@ export async function queryDonorReport(auth: MerchantAuthContext, def: ReportDef
   const [lifetimeAgg, periodAgg, ytdAgg, prevYearAgg, breakdown, recurring, attribution, smallest] = await Promise.all([
     loadDonorAggregatesBatch(donorIds, churchId, undefined, effectiveAttributedUserId, givingLinkFilter),
     loadDonorAggregatesBatch(donorIds, churchId, periodFilter, effectiveAttributedUserId, givingLinkFilter),
-    needsYtd ? loadDonorAggregatesBatch(donorIds, churchId, toPrismaDateFilter(ytdRange()), effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
-    needsPrevYear ? loadDonorAggregatesBatch(donorIds, churchId, toPrismaDateFilter(previousYearRange()), effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
+    needsYtd ? loadDonorAggregatesBatch(donorIds, churchId, toPrismaDateFilter(ytdRange(timeZone)), effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
+    needsPrevYear ? loadDonorAggregatesBatch(donorIds, churchId, toPrismaDateFilter(previousYearRange(timeZone)), effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
     needsBreakdown ? loadPaymentMethodBreakdownBatch(donorIds, churchId, periodFilter, effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
     loadRecurringSummaryBatch(donorIds, churchId),
     needsAttribution ? loadAttributionBatch(donorIds, churchId, givingLinkFilter) : Promise.resolve(new Map()),

@@ -1,3 +1,4 @@
+import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import { queryInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import {
@@ -10,6 +11,7 @@ import {
   resolveDonorDisplayStatus,
   resolveDonorNeedsAttentionReasons,
 } from "@/lib/donors/donorStatus";
+import { loadSucceededSum, SQL_INSTRUMENTS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { DONOR_CANDIDATE_CAP } from "@/lib/donors/donorsList";
 import type { DateRangeFilter } from "@/lib/donors/donorAggregates";
 
@@ -69,15 +71,14 @@ export async function loadDonorSummary(
     },
   });
 
-  const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
-    where: { churchId, donorId: donorIdIn ? { in: donorIdIn } : { not: null } },
-    select: { finixPaymentInstrumentId: true },
-  });
+  const instruments = await loadDonorInstruments(churchId, donorIdIn);
   const instrumentIds = instruments.map((i) => i.finixPaymentInstrumentId);
 
   const [wgcProcessedAgg, externalAgg, invoiceContribution] = await Promise.all(
     [
-      instrumentIds.length
+      instrumentIds.length > SQL_INSTRUMENTS_ABOVE
+        ? loadSucceededSum({ churchId, donorIds: donorIdIn, dateFilter }).then((s) => ({ _sum: { amountCents: s.amount }, _count: s.count }))
+        : instrumentIds.length
         ? sumTransfers(instrumentIds, (chunk) =>
             prisma.finixTransfer.aggregate({
               where: {

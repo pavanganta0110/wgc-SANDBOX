@@ -7,6 +7,7 @@ import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
 import GivingLinkRowActions from "@/components/merchant/GivingLinkRowActions";
 import GivingLinksFilterBar from "@/components/merchant/GivingLinksFilterBar";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import Link from "next/link";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
@@ -39,7 +40,7 @@ export default async function GivingLinksTable({
 }) {
   const { pw } = await getPaymentWording();
   const { status, linkType, amountType, name, range, from, to, owner } = searchParams;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   // "My Links" / a specific team member is only ever honored for OWNER/ADMIN

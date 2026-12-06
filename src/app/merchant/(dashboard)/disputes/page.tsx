@@ -10,6 +10,7 @@ import { resolveScopedTransferIds } from "@/lib/reports/insightsData";
 import { isAuthError } from "@/lib/auth/errors";
 import { getDisputePermissions } from "@/lib/finix/disputePermissions";
 import { formatCents } from "@/lib/format";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import ClickableTableRow from "@/components/merchant/ClickableTableRow";
@@ -83,7 +84,7 @@ export default async function DisputesPage({
   const scopedTransferIds = await resolveScopedTransferIds(churchId, scopedUserId);
   const sp = await searchParams;
   const tab = sp.tab === "needs_attention" ? "needs_attention" : "all";
-  const { from: startDate, to: endDate } = resolveDateRange(sp.range, sp.from, sp.to);
+  const { from: startDate, to: endDate } = resolveDateRange(sp.range, sp.from, sp.to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
   const visibleCols = parseVisibleDisputeColumns(sp.cols);
 

@@ -578,8 +578,9 @@ export class FinixClient {
 
   async findTransferByIdempotencyId(idempotencyId: string) {
     const response = await this.fetchApi(`/transfers?idempotency_id=${idempotencyId}`);
-    const transfers = response?._embedded?.transfers ?? [];
-    return transfers[0] || null;
+    const transfers: any[] = response?._embedded?.transfers ?? [];
+    // Never take "the first transfer in the list" on trust: only one that carries this key is ours.
+    return transfers.find((t) => t?.idempotency_id === idempotencyId || t?.tags?.wgc_attempt_key === idempotencyId) ?? null;
   }
 
   // ==========================================
@@ -628,6 +629,28 @@ export class FinixClient {
         ...payload,
       })
     });
+  }
+
+  /**
+   * Every subscription of a merchant, all pages. Used to find one whose create call never answered; callers match on
+   * their tag. Finix's reference names the list `_embedded.Subscription`; `subscriptions` is accepted too, and the
+   * answer is returned under `_embedded.subscriptions` either way.
+   */
+  async listSubscriptions(merchantId: string) {
+    const subscriptions: any[] = [];
+    let cursor: string | null = null;
+    // 100 pages of 100 is far past any one organization; it only stops a cursor that never ends.
+    for (let page = 0; page < 100; page++) {
+      const response: any = await this.fetchApi(`/subscriptions?linked_to=${merchantId}&limit=100${cursor ? `&after_cursor=${encodeURIComponent(cursor)}` : ""}`, {
+        headers: { Accept: "application/json" },
+      });
+      const items: any[] = response?._embedded?.subscriptions ?? response?._embedded?.Subscription ?? [];
+      subscriptions.push(...items);
+      const next: string | null = response?.page?.next_cursor ?? null;
+      if (!next || next === cursor || items.length === 0) break;
+      cursor = next;
+    }
+    return { _embedded: { subscriptions } };
   }
 
   async getSubscription(subscriptionId: string) {

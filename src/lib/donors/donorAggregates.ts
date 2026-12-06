@@ -1,5 +1,7 @@
+import { calendarDateFilter } from "@/lib/formatDateTimeCDT";
 import { findManyInChunks, LONG_LIST } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
+import { loadDonorTransferTotals, SQL_DONORS_ABOVE } from "@/lib/donors/donorTransferSql";
 
 export interface DonorAggregates {
   totalDonatedCents: number;
@@ -80,7 +82,7 @@ export function externalDonationEligibilityWhere(
     ...(opts.attributedUserId
       ? { createdByUserId: opts.attributedUserId }
       : {}),
-    ...(opts.dateFilter ? { donationDate: opts.dateFilter } : {}),
+    ...(opts.dateFilter ? { donationDate: calendarDateFilter(opts.dateFilter) } : {}),
   };
 }
 
@@ -384,6 +386,8 @@ export async function loadDonorAggregatesBatch(
   );
   if (donorIds.length === 0) return result;
 
+  if (donorIds.length > SQL_DONORS_ABOVE) return loadLargeDonorAggregates(result, donorIds, churchId, dateFilter, attributedUserId, givingLinkIds);
+
   const instruments = await findManyInChunks(donorIds, (chunk) => prisma.finixPaymentInstrumentSnapshot.findMany({
     where: { churchId, donorId: { in: chunk } },
     select: { finixPaymentInstrumentId: true, donorId: true },
@@ -647,6 +651,53 @@ export async function loadDonorAggregatesBatch(
     );
   }
 
+  return result;
+}
+
+/** loadDonorAggregatesBatch for many donors: the transfer totals come already added up from the database. */
+export async function loadLargeDonorAggregates(
+  result: Map<string, DonorAggregates>,
+  donorIds: string[],
+  churchId: string,
+  dateFilter?: DateRangeFilter,
+  attributedUserId?: string,
+  givingLinkIds?: string[],
+): Promise<Map<string, DonorAggregates>> {
+  const byGivingLink = Boolean(givingLinkIds && givingLinkIds.length > 0);
+  const [rows, activeSubs, invoiceContributions, externalContributions] = await Promise.all([
+    loadDonorTransferTotals({ churchId, donorIds, dateFilter, attributedUserId: attributedUserId || undefined, givingLinkIds }),
+    loadActiveSubscriptionCounts(donorIds, churchId, attributedUserId),
+    byGivingLink ? Promise.resolve(new Map<string, never>()) : loadInvoiceContributionsByDonor(donorIds, churchId, dateFilter, attributedUserId),
+    byGivingLink ? Promise.resolve(new Map<string, never>()) : loadExternalDonationContributionsByDonor(donorIds, churchId, dateFilter, attributedUserId),
+  ]);
+  const totals = new Map(rows.map((r) => [r.donor, r]));
+  for (const donorId of donorIds) {
+    const t = totals.get(donorId);
+    const base: DonorAggregates = {
+      ...EMPTY_DONOR_AGGREGATES,
+      activeSubscriptionCount: activeSubs.get(donorId) ?? 0,
+      ...(t
+        ? {
+            totalDonatedCents: t.total,
+            donationCount: t.count,
+            averageDonationCents: t.count > 0 ? Math.round(t.total / t.count) : 0,
+            largestDonationCents: t.largest,
+            firstDonationAt: t.first,
+            lastDonationAt: t.last,
+            refundedAmountCents: t.refunded,
+            returnedAmountCents: t.returned,
+            disputedAmountCents: t.disputed,
+            netDonatedCents: t.total - t.refunded - t.returned,
+            failedPaymentCount: t.failed,
+            refundCount: t.refunds,
+            bankReturnCount: t.returns,
+            disputeCount: t.disputes,
+            givingLinkCount: t.links,
+          }
+        : {}),
+    };
+    result.set(donorId, mergeExternalDonationContribution(mergeInvoiceContribution(base, invoiceContributions.get(donorId)), externalContributions.get(donorId)));
+  }
   return result;
 }
 

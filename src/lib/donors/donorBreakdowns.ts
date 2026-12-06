@@ -1,3 +1,4 @@
+import { loadGiftTotalsByInstrumentType, SQL_INSTRUMENTS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 
@@ -82,28 +83,39 @@ function classifyInstrument(instrument: { instrumentType: string | null; payment
   return "OTHER";
 }
 
-/** Grouped by the instrument's own real type — an unrecognized type is OTHER, never assumed to be a card. */
-export async function loadDonorPaymentMethodMix(instrumentIds: string[], churchId: string): Promise<PaymentMethodMixRow[]> {
-  if (instrumentIds.length === 0) return [];
-
+async function loadGiftsByKind(instrumentIds: string[], churchId: string): Promise<{ kind: PaymentMethodKind; amount: number; gifts: number }[]> {
   const instruments = await findManyInChunks(instrumentIds, (chunk) => prisma.finixPaymentInstrumentSnapshot.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk } },
     select: { finixPaymentInstrumentId: true, instrumentType: true, paymentMethodType: true, cardBrand: true, bankLast4: true },
   }));
   const kindByInstrument = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, classifyInstrument(i)]));
-
   const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED" },
     select: { finixPaymentInstrumentId: true, amountCents: true },
   }));
+  return transfers.map((t) => ({
+    kind: (t.finixPaymentInstrumentId ? kindByInstrument.get(t.finixPaymentInstrumentId) : undefined) ?? "OTHER",
+    amount: t.amountCents ?? 0,
+    gifts: 1,
+  }));
+}
+
+/** Grouped by the instrument's own real type — an unrecognized type is OTHER, never assumed to be a card. */
+export async function loadDonorPaymentMethodMix(instrumentIds: string[], churchId: string): Promise<PaymentMethodMixRow[]> {
+  if (instrumentIds.length === 0) return [];
+
+  // A long list is added up in the database, one row per kind of instrument; a short one is read row by row.
+  const groups =
+    instrumentIds.length > SQL_INSTRUMENTS_ABOVE
+      ? (await loadGiftTotalsByInstrumentType(churchId, instrumentIds)).map((r) => ({ kind: classifyInstrument(r), amount: r.amount, gifts: r.count }))
+      : await loadGiftsByKind(instrumentIds, churchId);
 
   const totals = new Map<PaymentMethodKind, { amount: number; count: number }>();
-  for (const t of transfers) {
-    const kind = t.finixPaymentInstrumentId ? kindByInstrument.get(t.finixPaymentInstrumentId) ?? "OTHER" : "OTHER";
-    const acc = totals.get(kind) ?? { amount: 0, count: 0 };
-    acc.amount += t.amountCents ?? 0;
-    acc.count += 1;
-    totals.set(kind, acc);
+  for (const g of groups) {
+    const acc = totals.get(g.kind) ?? { amount: 0, count: 0 };
+    acc.amount += g.amount;
+    acc.count += g.gifts;
+    totals.set(g.kind, acc);
   }
 
   return [...totals.entries()].map(([method, v]) => ({ method, amountCents: v.amount, count: v.count }));

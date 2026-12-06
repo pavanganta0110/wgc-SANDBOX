@@ -6,6 +6,7 @@ import { ArrowUpDown, Landmark } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import { getSettlementPermissions } from "@/lib/finix/settlementPermissions";
 import { formatCents, formatSignedCents } from "@/lib/format";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import ClickableTableRow from "@/components/merchant/ClickableTableRow";
@@ -62,7 +63,7 @@ export default async function SettlementsPage({
   }
   const churchId = session.churchId;
   const sp = await searchParams;
-  const { from: startDate, to: endDate } = resolveDateRange(sp.range, sp.from, sp.to);
+  const { from: startDate, to: endDate } = resolveDateRange(sp.range, sp.from, sp.to, await getOrgTimeZone(session.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
   const visibleCols = parseVisibleSettlementColumns(sp.cols);
 

@@ -1,9 +1,11 @@
+import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import { startOfDayCentral } from "@/lib/formatDateTimeCDT";
 import { formatPersonName } from "@/lib/formatPersonName";
 import { externalDonationEligibilityWhere, isExternalDonationDeposited } from "@/lib/donors/donorAggregates";
 import type { DateRangeFilter } from "@/lib/donors/donorAggregates";
+import { loadTrendBucketTotals, SQL_INSTRUMENTS_ABOVE, loadTopDonorTotals } from "@/lib/donors/donorTransferSql";
 
 const CENTRAL_TIME_ZONE = "America/Chicago";
 
@@ -71,20 +73,15 @@ export async function loadDonationTrend(
   const instruments =
     sourceFilter === "external"
       ? []
-      : await prisma.finixPaymentInstrumentSnapshot.findMany({
-          where: {
-            churchId,
-            donorId: donorIdIn ? { in: donorIdIn } : { not: null },
-          },
-          select: { finixPaymentInstrumentId: true, donorId: true },
-        });
+      : await loadDonorInstruments(churchId, donorIdIn);
   const instrumentToDonor = new Map(
     instruments.map((i) => [i.finixPaymentInstrumentId, i.donorId!]),
   );
   const instrumentIds = [...instrumentToDonor.keys()];
+  const large = instrumentIds.length > SQL_INSTRUMENTS_ABOVE;
 
   const [transfers, externalDonations] = await Promise.all([
-    sourceFilter !== "external" && instrumentIds.length
+    !large && sourceFilter !== "external" && instrumentIds.length
       ? findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
           where: {
             churchId,
@@ -158,7 +155,7 @@ export async function loadDonationTrend(
       : { month: "short", day: "numeric" };
 
   const now = dateFilter?.lte ?? new Date();
-  const buckets: TrendPoint[] = [];
+  const periods: { start: Date; end: Date }[] = [];
 
   for (let i = bucketCount - 1; i >= 0; i--) {
     let periodStart: Date;
@@ -178,6 +175,24 @@ export async function loadDonationTrend(
     }
 
     if (dateFilter?.gte && periodEnd < dateFilter.gte) continue;
+    periods.push({ start: periodStart, end: periodEnd });
+  }
+
+  const externalIn = (start: Date, end: Date) => externalDonations.filter((d) => d.donationDate >= start && d.donationDate < end);
+  // A large organization's transfers are added up by the database instead of being loaded here.
+  const totals = large
+    ? new Map(
+        (
+          await loadTrendBucketTotals(
+            { churchId, donorIds: donorIdIn, dateFilter },
+            periods.map((p) => ({ ...p, otherDonorIds: [...new Set(externalIn(p.start, p.end).map((d) => d.donorId).filter((id): id is string => Boolean(id)))] })),
+          )
+        ).map((t) => [t.bucket, t]),
+      )
+    : null;
+
+  const buckets: TrendPoint[] = [];
+  for (const [index, { start: periodStart, end: periodEnd }] of periods.entries()) {
 
     const periodTransfers = transfers.filter(
       (t) =>
@@ -188,11 +203,10 @@ export async function loadDonationTrend(
     const periodTransferIds = new Set(
       periodTransfers.map((t) => t.finixTransferId),
     );
-    const periodExternal = externalDonations.filter(
-      (d) => d.donationDate >= periodStart && d.donationDate < periodEnd,
-    );
+    const periodExternal = externalIn(periodStart, periodEnd);
+    const sql = totals?.get(index);
 
-    const wgcDonatedCents = periodTransfers.reduce(
+    const wgcDonatedCents = sql ? sql.total : periodTransfers.reduce(
       (sum, t) => sum + (t.amountCents ?? 0),
       0,
     );
@@ -201,14 +215,14 @@ export async function loadDonationTrend(
       0,
     );
     const grossDonatedCents = wgcDonatedCents + externalDonatedCents;
-    const refundedAmountCents = refunds
+    const refundedAmountCents = sql ? sql.refunded : refunds
       .filter(
         (r) =>
           r.finixOriginalTransferId &&
           periodTransferIds.has(r.finixOriginalTransferId),
       )
       .reduce((sum, r) => sum + (r.amountCents ?? 0), 0);
-    const returnedAmountCents = bankReturns
+    const returnedAmountCents = sql ? sql.returned : bankReturns
       .filter(
         (r) =>
           r.originalTransferId && periodTransferIds.has(r.originalTransferId),
@@ -222,8 +236,9 @@ export async function loadDonationTrend(
             : undefined,
         )
         .filter(Boolean),
-      ...periodExternal.map((d) => d.donorId).filter(Boolean),
+      ...periodExternal.map((d) => d.donorId).filter((id) => Boolean(id) && !sql?.shared?.includes(id!)),
     ]);
+    const wgcCount = sql ? sql.count : periodTransfers.length;
 
     buckets.push({
       period: periodStart.toLocaleDateString("en-US", {
@@ -235,11 +250,11 @@ export async function loadDonationTrend(
       returnedAmountCents,
       netDonatedCents:
         grossDonatedCents - refundedAmountCents - returnedAmountCents,
-      donationCount: periodTransfers.length + periodExternal.length,
-      uniqueDonorCount: uniqueDonors.size,
+      donationCount: wgcCount + periodExternal.length,
+      uniqueDonorCount: (sql?.donors ?? 0) + uniqueDonors.size,
       wgcDonatedCents,
       externalDonatedCents,
-      wgcDonationCount: periodTransfers.length,
+      wgcDonationCount: wgcCount,
       externalDonationCount: periodExternal.length,
     });
   }
@@ -278,10 +293,7 @@ export async function loadTopDonors(
   limit: number,
   donorIdIn?: string[],
 ): Promise<{ rows: TopDonorRow[]; totalForMetricCents: number }> {
-  const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
-    where: { churchId, donorId: donorIdIn ? { in: donorIdIn } : { not: null } },
-    select: { finixPaymentInstrumentId: true, donorId: true },
-  });
+  const instruments = await loadDonorInstruments(churchId, donorIdIn);
   const instrumentToDonor = new Map(
     instruments.map((i) => [i.finixPaymentInstrumentId, i.donorId!]),
   );
@@ -340,7 +352,8 @@ export async function loadTopDonors(
     return { rows, totalForMetricCents: Math.round(total) };
   }
 
-  const transfers = instrumentIds.length
+  const large = instrumentIds.length > SQL_INSTRUMENTS_ABOVE;
+  const transfers = !large && instrumentIds.length
     ? await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
         where: {
           churchId,
@@ -376,7 +389,10 @@ export async function loadTopDonors(
             select: { originalTransferId: true, amountCents: true },
           }))
         : Promise.resolve([]),
-      instrumentIds.length
+      // For a long instrument list it is cheaper to read every active subscription and match them up below.
+      large
+        ? prisma.finixSubscription.findMany({ where: { churchId, state: "ACTIVE" }, select: { finixPaymentInstrumentId: true } })
+        : instrumentIds.length
         ? findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({
             where: {
               churchId,
@@ -426,7 +442,13 @@ export async function loadTopDonors(
     count: number;
     lastDonationAt: Date | null;
   }
-  const byDonor = new Map<string, Acc>();
+  // For a large organization the database sends back only the donors who can reach the list.
+  const sqlTotals = large
+    ? await loadTopDonorTotals({ churchId, donorIds: donorIdIn, dateFilter }, metric, limit, [...new Set(externalDonations.flatMap((d) => (d.donorId ? [d.donorId] : [])))])
+    : [];
+  const byDonor = new Map<string, Acc>(
+    sqlTotals.map((t) => [t.donor, { grossCents: t.total, refundedCents: t.refunded, returnedCents: t.returned, count: t.count, lastDonationAt: t.last }]),
+  );
   for (const t of transfers) {
     const donorId = t.finixPaymentInstrumentId
       ? instrumentToDonor.get(t.finixPaymentInstrumentId)
@@ -491,10 +513,10 @@ export async function loadTopDonors(
     return acc.grossCents - acc.refundedCents - acc.returnedCents; // net
   };
 
-  const total = [...byDonor.values()].reduce(
-    (s, acc) => s + metricValue(acc),
-    0,
-  );
+  // The transfer part of the total comes from the database when it did the adding up (not every donor is listed here).
+  const total = large
+    ? (sqlTotals[0]?.grandTotal ?? 0) + externalDonations.reduce((s, d) => s + (d.donorId ? (metric === "count" ? 1 : d.donationAmountCents) : 0), 0)
+    : [...byDonor.values()].reduce((s, acc) => s + metricValue(acc), 0);
 
   const sortedEntries = [...byDonor.entries()].sort((a, b) => {
     const diff = metricValue(b[1]) - metricValue(a[1]);

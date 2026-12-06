@@ -1,6 +1,7 @@
 import { finixClient } from "@/lib/finix/client";
 import { prisma } from "@/lib/prisma";
 import { redactFinixPayload } from "@/lib/finix/redact";
+import { applyReversalState, isSucceededState } from "@/lib/payments/reversalState";
 
 /**
  * Syncs reversals/refunds for a given original transfer into
@@ -31,7 +32,7 @@ export async function syncRefundsForTransfer(originalTransferId: string, churchI
         finixMerchantId: reversal.merchant ?? null,
         amountCents: reversal.amount ?? null,
         currency: reversal.currency ?? null,
-        state: reversal.state ?? null,
+        state: isSucceededState(reversal.state) ? "PENDING" : reversal.state ?? null,
         failureCode: reversal.failure_code ?? null,
         failureMessage: reversal.failure_message ?? null,
         type: reversal.type ?? null,
@@ -45,7 +46,6 @@ export async function syncRefundsForTransfer(originalTransferId: string, churchI
         lastSyncedAt: new Date(),
       },
       update: {
-        state: reversal.state ?? null,
         failureCode: reversal.failure_code ?? null,
         failureMessage: reversal.failure_message ?? null,
         traceId: reversal.trace_id ?? null,
@@ -55,6 +55,8 @@ export async function syncRefundsForTransfer(originalTransferId: string, churchI
         lastSyncedAt: new Date(),
       },
     });
+
+    await applyReversalState(reversal.id, reversal.state, originalTransferId, reversal.amount ?? 0);
 
     if (existing) updated++;
     else created++;

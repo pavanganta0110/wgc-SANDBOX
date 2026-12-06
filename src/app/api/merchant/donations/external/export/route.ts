@@ -7,6 +7,7 @@ import { buildCsvExport, csvResponse, sanitizeCsvFormulaValue } from "@/lib/csvE
 import { loadExternalDonationsForExport } from "@/lib/donations/externalDonationsList";
 import { resolveExternalDonationScopedUserId } from "@/lib/donations/externalDonationScope";
 import { EXTERNAL_PAYMENT_METHOD_LABELS, receiptStatusLabel, type ExternalPaymentMethod } from "@/lib/donations/externalDonationTypes";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 
 function safe(value: string): string {
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const scopedUserId = await resolveExternalDonationScopedUserId(auth);
-  const { from, to } = resolveDateRange(searchParams.get("range") || undefined, searchParams.get("from") || undefined, searchParams.get("to") || undefined);
+  const { from, to } = resolveDateRange(searchParams.get("range") || undefined, searchParams.get("from") || undefined, searchParams.get("to") || undefined, await getOrgTimeZone(auth.churchId));
 
   const rows = await loadExternalDonationsForExport(auth.churchId, {
     search: searchParams.get("q") || undefined,

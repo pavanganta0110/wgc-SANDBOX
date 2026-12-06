@@ -1,3 +1,4 @@
+import { calendarDateFilter } from "@/lib/formatDateTimeCDT";
 import { prisma } from "@/lib/prisma";
 import type { ExternalDonation, Prisma } from "@prisma/client";
 
@@ -32,10 +33,10 @@ function buildWhere(churchId: string, filters: ExternalDonationsListFilters, don
     ...(!filters.includeVoided ? { status: { not: "VOIDED" } } : {}),
     ...(filters.donationDateFrom || filters.donationDateTo
       ? {
-          donationDate: {
+          donationDate: calendarDateFilter({
             ...(filters.donationDateFrom ? { gte: filters.donationDateFrom } : {}),
             ...(filters.donationDateTo ? { lte: filters.donationDateTo } : {}),
-          },
+          }),
         }
       : {}),
   };

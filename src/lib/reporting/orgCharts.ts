@@ -5,6 +5,7 @@
  * donor's own profile page and are not reused here for that reason (they'd
  * be an N+1 query per donor at dashboard scale).
  */
+import { calendarDateFilter } from "@/lib/formatDateTimeCDT";
 import { prisma } from "@/lib/prisma";
 import type { DateRangeFilter } from "@/lib/donors/donorAggregates";
 
@@ -48,7 +49,7 @@ export async function loadOrgPaymentMethodMix(churchId: string, dateFilter?: Dat
       _count: true,
     }),
     prisma.externalDonation.aggregate({
-      where: { churchId, status: { not: "VOIDED" }, ...(dateFilter ? { donationDate: dateFilter } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}) },
+      where: { churchId, status: { not: "VOIDED" }, ...(dateFilter ? { donationDate: calendarDateFilter(dateFilter) } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}) },
       _sum: { donationAmountCents: true },
       _count: true,
     }),

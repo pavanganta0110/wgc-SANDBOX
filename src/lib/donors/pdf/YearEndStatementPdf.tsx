@@ -1,3 +1,4 @@
+import { CENTRAL_TIME_ZONE } from "@/lib/formatDateTimeCDT";
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer";
 import type { PdfImage } from "@/lib/pdf/pdfImage";
 import { STATEMENT_DISCLAIMER } from "@/lib/donors/generateStatementDefaults";
@@ -37,8 +38,11 @@ function formatCents(cents: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
 }
 
-function formatDate(d: Date) {
-  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+/** In the organization's time zone. A gift entered as a calendar day (stored as UTC midnight) keeps that day. */
+function formatDate(d: Date, timeZone: string = CENTRAL_TIME_ZONE) {
+  const date = new Date(d);
+  const calendarOnly = date.getTime() % 86_400_000 === 0;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: calendarOnly ? "UTC" : timeZone });
 }
 
 export interface StatementPdfProps {
@@ -84,6 +88,7 @@ export interface StatementPdfProps {
   signatureTitle: string | null;
   signatureImage: PdfImage | null;
   generatedAt: Date;
+  timeZone?: string;
 }
 
 /** One donor's statement as a <Page>. Used on its own (single PDF) and repeated inside CombinedStatementsPdf (one print run for the whole year). */
@@ -144,7 +149,7 @@ export function YearEndStatementPage(props: StatementPdfProps) {
           </View>
           {props.lines.map((line, i) => (
             <View style={styles.tableRow} key={i} wrap={false}>
-              <Text style={styles.colDate}>{formatDate(line.donationDate)}</Text>
+              <Text style={styles.colDate}>{formatDate(line.donationDate, props.timeZone)}</Text>
               <Text style={styles.colRef}>{line.reference}</Text>
               <Text style={styles.colFund}>{line.fundName || "—"}</Text>
               <Text style={styles.colGross}>{formatCents(line.grossAmountCents)}</Text>
@@ -160,7 +165,7 @@ export function YearEndStatementPage(props: StatementPdfProps) {
             line.goodsServicesProvided ? (
               <View key={`gs-${i}`} style={{ paddingHorizontal: 4, paddingBottom: 4, fontSize: 8, color: "#64748b" }} wrap={false}>
                 <Text>
-                  {formatDate(line.donationDate)} — Goods/services: {line.goodsServicesDescription} (FMV {formatCents(line.goodsServicesFairMarketValueCents ?? 0)}) — Recorded contribution:{" "}
+                  {formatDate(line.donationDate, props.timeZone)} — Goods/services: {line.goodsServicesDescription} (FMV {formatCents(line.goodsServicesFairMarketValueCents ?? 0)}) — Recorded contribution:{" "}
                   {formatCents(line.recordedContributionAmountCents)}
                 </Text>
               </View>
@@ -186,7 +191,7 @@ export function YearEndStatementPage(props: StatementPdfProps) {
       <Text style={styles.disclaimer}>{props.disclaimer}</Text>
 
       <Text style={styles.footer} fixed>
-        Generated {formatDate(props.generatedAt)}
+        Generated {formatDate(props.generatedAt, props.timeZone)}
       </Text>
       <Text style={styles.pageNumber} render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} fixed />
     </Page>

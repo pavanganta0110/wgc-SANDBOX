@@ -2,11 +2,11 @@ import { resolveDateRange, resolveYearRange, type DateRange } from "@/lib/dateRa
 import type { ReportDateRange } from "./types";
 
 /** Turns a validated ReportDateRange into concrete from/to bounds, reusing the app's one shared date-range resolver rather than a second implementation. */
-export function resolveReportDateRange(range: ReportDateRange): DateRange {
+export function resolveReportDateRange(range: ReportDateRange, timeZone?: string): DateRange {
   if (range.key === "year" && range.year !== undefined) {
-    return resolveYearRange(range.year);
+    return resolveYearRange(range.year, timeZone);
   }
-  return resolveDateRange(range.key === "year" ? undefined : range.key, range.from, range.to);
+  return resolveDateRange(range.key === "year" ? undefined : range.key, range.from, range.to, timeZone);
 }
 
 export function toPrismaDateFilter(range: DateRange): { gte: Date; lte?: Date } | undefined {
@@ -14,12 +14,12 @@ export function toPrismaDateFilter(range: DateRange): { gte: Date; lte?: Date } 
   return range.to ? { gte: range.from, lte: range.to } : { gte: range.from };
 }
 
-/** Jan 1 - now, in the same America/Chicago convention as every other date boundary in the app. */
-export function ytdRange(): DateRange {
-  return resolveDateRange("ytd");
+/** Jan 1 - today, in the organization's time zone. */
+export function ytdRange(timeZone?: string): DateRange {
+  return resolveDateRange("ytd", undefined, undefined, timeZone);
 }
 
 /** The full previous calendar year. */
-export function previousYearRange(): DateRange {
-  return resolveDateRange("last_year");
+export function previousYearRange(timeZone?: string): DateRange {
+  return resolveDateRange("last_year", undefined, undefined, timeZone);
 }

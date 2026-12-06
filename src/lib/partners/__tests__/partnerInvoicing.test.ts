@@ -187,10 +187,18 @@ describe("chargePartnerInvoice", () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("treats a Finix error the same way", async () => {
-    finix.createTransfer.mockRejectedValue(new Error("network down"));
+  it("treats a definite refusal from Finix the same way", async () => {
+    finix.createTransfer.mockRejectedValue(Object.assign(new Error("card refused"), { status: 422 }));
     expect(await chargePartnerInvoice("inv1", { now: NOW, chargingEnabled: true })).toBe("FAILED");
-    expect(prismaMock.partnerInvoice.update.mock.calls[0][0].data).toMatchObject({ status: "FAILED", failureReason: "network down" });
+    expect(prismaMock.partnerInvoice.update.mock.calls[0][0].data).toMatchObject({ status: "FAILED", failureReason: "card refused" });
+  });
+
+  it("does not call a charge failed when Finix never answered", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    finix.createTransfer.mockRejectedValue(new Error("network down"));
+    expect(await chargePartnerInvoice("inv1", { now: NOW, chargingEnabled: true })).toBe("PENDING");
+    expect(prismaMock.partnerInvoice.update).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("stops retrying once the attempt budget is spent", async () => {
@@ -217,6 +225,15 @@ describe("chargePartnerInvoice", () => {
       expect(finix.findTransferByIdempotencyId).toHaveBeenCalledWith("partner-invoice:inv1:1");
       expect(finix.createTransfer).not.toHaveBeenCalled();
       expect(prismaMock.partnerInvoice.update.mock.calls[0][0].data).toMatchObject({ status: "SUCCEEDED", finixTransferId: "TR_done" });
+    });
+
+    it("does not charge when it cannot ask Finix about the interrupted attempt", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      prismaMock.partnerInvoice.findUnique.mockResolvedValue(stale());
+      finix.findTransferByIdempotencyId.mockRejectedValue(new Error("Finix 500"));
+      expect(await chargePartnerInvoice("inv1", { now: NOW, chargingEnabled: true })).toBe("PENDING");
+      expect(finix.createTransfer).not.toHaveBeenCalled();
+      expect(prismaMock.partnerInvoice.update.mock.calls[0][0].data).toEqual({ attemptCount: 1 });
     });
 
     it("waits when the interrupted attempt is still pending at Finix", async () => {

@@ -4,6 +4,8 @@ import { regenerateInvoicePublicToken } from "./invoicePublicToken";
 import { sendInvoiceReminderEmail } from "./invoiceEmails";
 import { sendInvoiceReminderSms } from "./invoiceSms";
 
+const STALE_CLAIM_MS = 15 * 60 * 1000;
+
 function dayKey(date: Date) {
   return date.toISOString().slice(0, 10);
 }
@@ -72,6 +74,9 @@ export async function sendDueInvoiceReminders(now: Date = new Date(), budgetMs =
   let skipped = 0;
   let failed = 0;
 
+  // A reminder claimed by a run that then stopped is released again.
+  await prisma.invoiceReminder.updateMany({ where: { status: "SENDING", sentAt: { lt: new Date(Date.now() - STALE_CLAIM_MS) } }, data: { status: "SCHEDULED", sentAt: null } });
+
   // Page by page until nothing due is left or the time is used; each reminder is tried once per run.
   let due: Awaited<ReturnType<typeof prisma.invoiceReminder.findMany>> = [];
   for (;;) {
@@ -94,6 +99,10 @@ export async function sendDueInvoiceReminders(now: Date = new Date(), budgetMs =
       continue;
     }
 
+    // Two runs at once see the same due list; only the one that claims the row sends it.
+    const claim = await prisma.invoiceReminder.updateMany({ where: { id: reminder.id, status: "SCHEDULED" }, data: { status: "SENDING", sentAt: new Date() } });
+    if (claim.count === 0) continue;
+
     try {
       const token = await regenerateInvoicePublicToken(invoice.id, invoice.churchId);
       const result = await sendInvoiceReminderEmail(invoice.id, token, reminder.reminderType);
@@ -102,7 +111,7 @@ export async function sendDueInvoiceReminders(now: Date = new Date(), budgetMs =
       await sendInvoiceReminderSms(invoice.id, token, reminder.reminderType).catch((err) => console.error("Failed to send invoice reminder SMS:", err));
       await prisma.invoiceReminder.update({
         where: { id: reminder.id },
-        data: { status: result.success ? "SENT" : "SCHEDULED", sentAt: result.success ? now : undefined },
+        data: { status: result.success ? "SENT" : "SCHEDULED", sentAt: result.success ? now : null },
       });
       if (result.success) {
         sent++;
@@ -115,6 +124,7 @@ export async function sendDueInvoiceReminders(now: Date = new Date(), budgetMs =
     } catch (err) {
       console.error(`Failed to send invoice reminder ${reminder.id}:`, err);
       failed++;
+      await prisma.invoiceReminder.updateMany({ where: { id: reminder.id, status: "SENDING" }, data: { status: "SCHEDULED", sentAt: null } });
     }
   }
 

@@ -868,6 +868,15 @@
       })
       .then(function (result) {
         setSubmitting(state, false);
+        if (result.data && result.data.code === "PAYMENT_STATUS_UNCERTAIN") {
+          renderNotice(
+            state,
+            "We Are Confirming Your Payment",
+            "Please do not pay again. We have not received a final answer from the payment processor yet. If you have questions, contact " +
+              state.config.organization.name + " and quote the reference " + (result.data.reference || "unavailable") + "."
+          );
+          return;
+        }
         if (!result.ok || result.data.success === false) {
           showValidation(state, (result.data && (result.data.message || result.data.error)) || "We couldn't complete your donation. Please try again.");
           return;

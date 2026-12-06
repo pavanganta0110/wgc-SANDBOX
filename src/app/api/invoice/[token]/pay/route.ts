@@ -6,13 +6,14 @@ import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMercha
 import { resolveInvoicePublicToken } from "@/lib/invoices/invoicePublicToken";
 import { checkInvoicePaymentRateLimit } from "@/lib/invoices/invoicePublicRateLimit";
 import { calculateInvoiceBalance } from "@/lib/invoices/invoiceMoney";
-import { computeDerivedInvoiceStatus, canAcceptPayment, type InvoiceStatus } from "@/lib/invoices/invoiceStatus";
-import { calculateCharitablePortionForPayment } from "@/lib/invoices/invoiceClassification";
+import { canAcceptPayment, type InvoiceStatus } from "@/lib/invoices/invoiceStatus";
 import { FEE_CALCULATION_VERSION } from "@/lib/giving/feeCalculator";
 import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { toSafePaymentErrorResponse } from "@/lib/utils/errorNormalizer";
-import { logDashboardAction } from "@/lib/dashboardAudit";
 import { getFeeRates } from "@/lib/giving/merchantRates";
+import { chargeFailureResponse, confirmingPaymentResponse, isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
+import { ATTEMPT_KEY_TAG, saveChargeSnapshot } from "@/lib/payments/chargeSnapshot";
+import { recordInvoiceCharge, recoverInvoiceAttempt, reserveInvoiceAttempt, sendInvoiceChargeNotifications, type InvoiceChargeSnapshot } from "@/lib/invoices/invoiceCharge";
 
 /**
  * Public, unauthenticated invoice payment submission — the payer is never
@@ -133,8 +134,26 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   // Idempotency — mirrors PaymentAttempt's clientAttemptId pattern exactly.
   // A duplicate submit (double-click, refresh, retry after a timeout) never
   // creates a second Finix transfer.
-  const existingAttempt = await prisma.invoicePaymentAttempt.findUnique({ where: { clientAttemptId } });
-  if (existingAttempt && (existingAttempt.status === "SUCCEEDED" || existingAttempt.status === "PROCESSING" || existingAttempt.status === "PENDING")) {
+  let existingAttempt = await prisma.invoicePaymentAttempt.findUnique({ where: { clientAttemptId } });
+  // An attempt ID belonging to another invoice is never read back or reused.
+  if (existingAttempt && existingAttempt.invoiceId && existingAttempt.invoiceId !== invoice.id) {
+    return NextResponse.json({ success: false, code: "VALIDATION_ERROR", message: "Invalid request.", reference: null, retryable: false }, { status: 400 });
+  }
+  if (existingAttempt && (existingAttempt.status === "PROCESSING" || existingAttempt.status === "UNKNOWN")) {
+    // No answer yet. Once it has had time to finish, check Finix; never charge again.
+    if (Date.now() - new Date(existingAttempt.updatedAt ?? Date.now()).getTime() >= 25_000) {
+      try {
+        await recoverInvoiceAttempt(existingAttempt);
+      } catch (err) {
+        console.error("Failed to recover an earlier invoice payment attempt:", err);
+      }
+      existingAttempt = await prisma.invoicePaymentAttempt.findUnique({ where: { clientAttemptId } });
+    }
+    if (existingAttempt && (existingAttempt.status === "PROCESSING" || existingAttempt.status === "UNKNOWN")) {
+      return confirmingPaymentResponse();
+    }
+  }
+  if (existingAttempt && (existingAttempt.status === "SUCCEEDED" || existingAttempt.status === "PENDING")) {
     // A refresh, double-click, or returning wallet flow for an attempt
     // already in flight/settled — never re-charges. Re-fetches the linked
     // InvoicePayment (if the transaction that creates it has already
@@ -262,25 +281,32 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   const idempotencyId = existingAttempt?.idempotencyKey ?? crypto.randomUUID();
   const finixMethod: "CARD" | "ACH" | "APPLE_PAY" | "GOOGLE_PAY" = method === "bank" ? "ACH" : method === "apple_pay" ? "APPLE_PAY" : method === "google_pay" ? "GOOGLE_PAY" : "CARD";
 
-  const attempt = existingAttempt
-    ? await prisma.invoicePaymentAttempt.update({
-        where: { id: existingAttempt.id },
-        data: { status: "PROCESSING", updatedAt: new Date(), amountCents: totalCents },
-      })
-    : await prisma.invoicePaymentAttempt.create({
-        data: {
-          invoiceId: invoice.id,
-          churchId: invoice.churchId,
-          clientAttemptId,
-          idempotencyKey: idempotencyId,
-          amountCents: totalCents,
-          method: finixMethod,
-          status: "PROCESSING",
-          payerName: payer.name,
-          payerEmail: payer.email,
-          payerPhone: payer.phone || null,
-        },
-      });
+  const reservation = await reserveInvoiceAttempt({
+    invoiceId: invoice.id,
+    totalCents: invoice.totalCents,
+    amountCents,
+    existing: existingAttempt,
+    create: {
+      invoiceId: invoice.id,
+      churchId: invoice.churchId,
+      clientAttemptId,
+      idempotencyKey: idempotencyId,
+      amountCents: totalCents,
+      method: finixMethod,
+      status: "PROCESSING",
+      payerName: payer.name,
+      payerEmail: payer.email,
+      payerPhone: payer.phone || null,
+    },
+  });
+  if (!reservation.ok) {
+    const message =
+      reservation.reason === "balance_changed"
+        ? "The balance on this invoice has changed. Please refresh the page before paying."
+        : "Another payment on this invoice is still being processed. Please wait a few minutes, then refresh the page.";
+    return NextResponse.json({ success: false, code: "VALIDATION_ERROR", message, reference: null, retryable: false }, { status: 409 });
+  }
+  const attempt = reservation.attempt;
 
   const transferPayload: Record<string, unknown> = {
     merchant: church.finixMerchantId,
@@ -301,21 +327,54 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       processing_fee_cents: String(feeStrategy.expectedFeeCents),
       fee_strategy: feeStrategy.feePaidBy,
       fee_calculation_version: FEE_CALCULATION_VERSION,
+      [ATTEMPT_KEY_TAG]: idempotencyId,
     },
   };
   if (feeStrategy.transferSupplementalFeeCents > 0) {
     transferPayload.supplemental_fee = feeStrategy.transferSupplementalFeeCents;
   }
 
+  const chargeSnapshot: InvoiceChargeSnapshot = {
+    invoiceId: invoice.id,
+    churchId: invoice.churchId,
+    finixMerchantId: church.finixMerchantId,
+    instrumentId,
+    identityId,
+    method: finixMethod,
+    amountCents,
+    totalCents,
+    processingFeeCents: feeStrategy.expectedFeeCents,
+    feeContributionCents,
+    customerCoveredFee: effectiveCoverFee,
+    tags: transferPayload.tags as Record<string, string>,
+    payer: { name: payer.name, email: payer.email },
+  };
+  try {
+    await saveChargeSnapshot(idempotencyId, "INVOICE", invoice.churchId, chargeSnapshot);
+  } catch (err) {
+    // Nothing has been charged: release the reserved amount so the payer can try again.
+    await prisma.invoicePaymentAttempt
+      .update({ where: { id: attempt.id }, data: { status: "FAILED", failureCode: "NOT_STARTED", failureMessage: "The payment could not be started." } })
+      .catch((updateErr) => console.error("Failed to release an invoice attempt that was never charged:", updateErr));
+    return NextResponse.json({ success: false, code: "PAYMENT_NOT_STARTED", message: "We couldn't start your payment. No charge was made. Please try again.", reference: null, retryable: true }, { status: 503 });
+  }
+
   let transfer;
   try {
     transfer = await finixClient.createTransfer(transferPayload);
   } catch (err) {
-    await prisma.invoicePaymentAttempt.update({
-      where: { id: attempt.id },
-      data: { status: "FAILED", failureCode: "TRANSFER_FAILED", failureMessage: "Processor declined the transfer." },
-    });
-    return toSafePaymentErrorResponse(err, "PAYMENT_FAILED", "We couldn't complete your payment. No charge was made.", true, { action: "createTransfer" });
+    const refused = isDefinitiveRefusal(err);
+    try {
+      await prisma.invoicePaymentAttempt.update({
+        where: { id: attempt.id },
+        data: refused
+          ? { status: "FAILED", failureCode: "TRANSFER_FAILED", failureMessage: "Processor declined the transfer." }
+          : { status: "UNKNOWN" },
+      });
+    } catch (updateErr) {
+      console.error("Failed to update invoice attempt after a processor error:", updateErr);
+    }
+    return chargeFailureResponse(err, "We couldn't complete your payment. No charge was made.", { action: "createTransfer" });
   }
 
   // Snapshots the card/bank display info (last four, brand) onto
@@ -338,115 +397,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     console.error("Failed to snapshot payment instrument for invoice payment:", err);
   }
 
-  const transferState = (transfer.state || "PENDING").toUpperCase();
-  const succeeded = transferState === "SUCCEEDED";
-  const paymentStatus = succeeded ? "SUCCEEDED" : transferState === "FAILED" || transferState === "CANCELED" ? "FAILED" : "PENDING";
-
   const now = new Date();
-  const derivedStatus = paymentStatus === "SUCCEEDED"
-    ? computeDerivedInvoiceStatus({
-        currentStatus: status,
-        balanceCents: Math.max(0, invoice.totalCents - (balance.amountPaidCents + amountCents)),
-        totalCents: invoice.totalCents,
-        hasBeenViewed: true,
-        dueDate: invoice.dueDate,
-        now,
-      })
-    : status;
-
-  let createdPaymentId: string | null = null;
-  await prisma.$transaction(async (tx) => {
-    await tx.invoicePaymentAttempt.update({
-      where: { id: attempt.id },
-      data: { status: paymentStatus, finixTransferId: transfer.id },
-    });
-
-    const createdPayment = await tx.invoicePayment.create({
-      data: {
-        invoiceId: invoice.id,
-        churchId: invoice.churchId,
-        source: "FINIX",
-        method: finixMethod,
-        grossAmountCents: amountCents,
-        processingFeeCents: feeStrategy.expectedFeeCents,
-        netAmountCents: totalCents - feeStrategy.expectedFeeCents,
-        feeContributionCents,
-        totalChargedCents: totalCents,
-        customerCoveredFee: effectiveCoverFee,
-        status: paymentStatus,
-        finixTransferId: transfer.id,
-        invoicePaymentAttemptId: attempt.id,
-      },
-    });
-    createdPaymentId = createdPayment.id;
-
-    if (paymentStatus === "SUCCEEDED") {
-      const newAmountPaidCents = balance.amountPaidCents + amountCents;
-      await tx.invoice.update({
-        where: { id: invoice.id },
-        data: {
-          amountPaidCents: newAmountPaidCents,
-          balanceCents: Math.max(0, invoice.totalCents - newAmountPaidCents),
-          status: derivedStatus,
-          paidAt: derivedStatus === "PAID" ? now : invoice.paidAt,
-        },
-      });
-
-      await tx.invoiceActivity.create({
-        data: {
-          invoiceId: invoice.id,
-          churchId: invoice.churchId,
-          activityType: "invoice.payment_received",
-          metadata: {
-            amountCents,
-            method: finixMethod,
-            finixTransferId: transfer.id,
-            payerName: payer.name,
-            payerEmail: payer.email,
-            charitablePortionCents: calculateCharitablePortionForPayment({
-              classification: invoice.classification as "GOODS_OR_SERVICES" | "CHARITABLE_DONATION" | "PARTIAL_DONATION",
-              totalCents: invoice.totalCents,
-              charitablePortionCents: invoice.charitablePortionCents,
-              paymentGrossCents: amountCents,
-            }),
-          },
-        },
-      });
+  let recorded;
+  try {
+    recorded = await recordInvoiceCharge(transfer, attempt.id, chargeSnapshot);
+  } catch (err) {
+    // The money has moved. Keep the invoice held for recovery and never invite a second payment.
+    try {
+      await prisma.invoicePaymentAttempt.update({ where: { id: attempt.id }, data: { status: "UNKNOWN" } });
+    } catch (markErr) {
+      console.error("Failed to mark invoice attempt as unconfirmed:", markErr);
     }
+    return confirmingPaymentResponse(err, { action: "recordInvoiceCharge" });
+  }
+  const paymentStatus = recorded.paymentStatus;
+  const derivedStatus = recorded.invoiceStatus ?? status;
 
-    await tx.finixTransfer.upsert({
-      where: { finixTransferId: transfer.id },
-      create: {
-        finixTransferId: transfer.id,
-        churchId: invoice.churchId,
-        finixMerchantId: church.finixMerchantId,
-        finixPaymentInstrumentId: instrumentId,
-        finixBuyerIdentityId: identityId,
-        type: transfer.type ?? "DEBIT",
-        state: transfer.state ?? "PENDING",
-        amountCents: totalCents,
-        currency: "USD",
-        source: "wgc_invoice_payment",
-        tagsJson: transferPayload.tags as object,
-        createdAtFinix: new Date(),
-        lastSyncedAt: new Date(),
-      },
-      update: { state: transfer.state ?? undefined, lastSyncedAt: new Date() },
-    });
-  });
-
-  if (paymentStatus === "SUCCEEDED") {
-    await logDashboardAction({
-      churchId: invoice.churchId,
-      action: "invoice.payment_received",
-      entityType: "invoice",
-      entityId: invoice.id,
-      metadata: { amountCents, method: finixMethod, finixTransferId: transfer.id, payerEmail: payer.email },
-    });
-    if (createdPaymentId) {
-      const { sendInvoicePaymentReceiptEmail } = await import("@/lib/invoices/invoiceEmails");
-      await sendInvoicePaymentReceiptEmail(invoice.id, createdPaymentId);
-    }
+  if (recorded.created && paymentStatus === "SUCCEEDED") {
+    await sendInvoiceChargeNotifications(recorded.paymentId, transfer.id, chargeSnapshot);
   }
 
   return NextResponse.json({

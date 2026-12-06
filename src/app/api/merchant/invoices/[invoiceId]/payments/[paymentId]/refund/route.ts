@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { finixClient } from "@/lib/finix/client";
-import { redactFinixPayload } from "@/lib/finix/redact";
+import { issueRefund, REFUND_CONFIRMING_MESSAGE } from "@/lib/payments/refunds";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
@@ -71,31 +70,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ invoice
     if (!payment.finixTransferId) {
       return toSafeErrorResponse("This payment could not be matched to a processor transfer.", 400);
     }
-    try {
-      const reversal = await finixClient.createTransferReversal(payment.finixTransferId, {
-        refund_amount: requestedCents,
-        tags: { source: "wgc_invoice_refund", churchId: auth.churchId, invoiceId, invoicePaymentId: payment.id },
-      });
-      await prisma.finixRefundOrReversal.upsert({
-        where: { finixReversalId: reversal.id },
-        create: {
-          finixReversalId: reversal.id,
-          churchId: auth.churchId,
-          finixOriginalTransferId: payment.finixTransferId,
-          amountCents: reversal.amount ?? requestedCents,
-          currency: reversal.currency ?? invoice.currency,
-          state: reversal.state ?? "PENDING",
-          type: reversal.type ?? "REVERSAL",
-          subtype: reversal.subtype ?? null,
-          source: "wgc_invoice_refund",
-          rawJsonRedacted: redactFinixPayload(reversal),
-          createdAtFinix: reversal.created_at ? new Date(reversal.created_at) : new Date(),
-          lastSyncedAt: new Date(),
-        },
-        update: { state: reversal.state ?? undefined, rawJsonRedacted: redactFinixPayload(reversal), lastSyncedAt: new Date() },
-      });
-    } catch (err) {
-      return toSafeErrorResponse(err, 502, { action: "refundInvoicePayment", resourceId: payment.id });
+    const transferId = payment.finixTransferId;
+    const result = await issueRefund({
+      churchId: auth.churchId,
+      transfer: { finixTransferId: transferId, finixMerchantId: null, currency: invoice.currency },
+      amountCents: requestedCents,
+      requestedByEmail: auth.email ?? null,
+      source: "wgc_invoice_refund",
+      tags: { source: "wgc_invoice_refund", churchId: auth.churchId, invoiceId, invoicePaymentId: payment.id },
+      // Refunds Finix has accepted but not yet confirmed also count against what is left.
+      remainingCents: async (tx) => {
+        const reversals = await tx.finixRefundOrReversal.findMany({ where: { finixOriginalTransferId: transferId, churchId: auth.churchId, state: { in: ["SUCCEEDED", "PENDING"] } } });
+        const asked = reversals.reduce((sum, r) => sum + (r.amountCents ?? 0), 0);
+        const current = await tx.invoicePayment.findFirst({ where: { id: payment.id } });
+        return (current?.grossAmountCents ?? 0) - Math.max(asked, current?.refundedCents ?? 0);
+      },
+    }).catch((error) => ({ kind: "refused" as const, error }));
+    if (result.kind === "blocked") return NextResponse.json({ error: result.message }, { status: result.status });
+    if (result.kind === "refused") return toSafeErrorResponse(result.error, 502, { action: "refundInvoicePayment", resourceId: payment.id });
+    if (result.kind === "unconfirmed") {
+      console.error(`Invoice refund unconfirmed for payment ${payment.id}:`, result.error);
+      return NextResponse.json({ error: REFUND_CONFIRMING_MESSAGE, code: "REFUND_STATUS_UNCERTAIN", retryable: false }, { status: 503 });
     }
     // The webhook's reconcileInvoicePaymentReversal() will apply
     // refundedCents/status once Finix confirms the reversal — this route
@@ -110,10 +105,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ invoice
   const newPaymentStatus = newRefundedCents >= payment.grossAmountCents ? "REFUNDED" : "PARTIALLY_REFUNDED";
 
   const result = await prisma.$transaction(async (tx) => {
-    await tx.invoicePayment.update({
-      where: { id: payment.id },
+    const applied = await tx.invoicePayment.updateMany({
+      where: { id: payment.id, refundedCents: payment.refundedCents },
       data: { refundedCents: newRefundedCents, status: newPaymentStatus },
     });
+    if (applied.count === 0) return null;
 
     const payments = await tx.invoicePayment.findMany({
       where: { invoiceId: invoice.id, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED"] } },
@@ -155,6 +151,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ invoice
 
     return { balanceCents: balance.balanceCents, status: derivedStatus };
   });
+
+  if (!result) {
+    return NextResponse.json({ error: "This payment was just changed. Refresh the page and try again." }, { status: 409 });
+  }
 
   await logDashboardAction({
     churchId: auth.churchId,

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { findMany, findFirst, notify } = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn(), notify: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { orgEmailLog: { findMany, findFirst } } }));
+const { findMany, findFirst, updateMany, notify } = vi.hoisted(() => ({ findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), notify: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: { orgEmailLog: { findMany, findFirst, updateMany } } }));
 vi.mock("@/lib/giving/generateReceipt", () => ({ notifyMerchantOfNewDonation: notify }));
 
 import { retryFailedDonationNotices } from "@/lib/giving/retryFailedNotices";
@@ -14,6 +14,7 @@ describe("retryFailedDonationNotices", () => {
     vi.resetAllMocks();
     findMany.mockResolvedValue([]);
     findFirst.mockResolvedValue({ id: "log" });
+    updateMany.mockResolvedValue({ count: 1 });
   });
 
   it("resends a refused notice once", async () => {
@@ -22,6 +23,13 @@ describe("retryFailedDonationNotices", () => {
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith("p1", "c1");
     expect(findMany.mock.calls[2][0].where.relatedEntityId.notIn).toEqual(["p1"]);
+  });
+
+  it("sends nothing for a notice another run has taken", async () => {
+    findMany.mockResolvedValueOnce(refused).mockResolvedValueOnce([{ relatedEntityId: "p1", status: "FAILED" }]);
+    updateMany.mockResolvedValue({ count: 0 });
+    expect(await run()).toEqual({ checked: 0, sent: 0, failed: 0 });
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("leaves a notice that has since gone out", async () => {

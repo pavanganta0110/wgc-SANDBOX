@@ -1,3 +1,5 @@
+import { calendarDateFilter } from "@/lib/formatDateTimeCDT";
+import { SCOPED_HISTORY_LIMIT } from "@/lib/auth/scopes";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import { startOfDayCentral } from "@/lib/formatDateTimeCDT";
@@ -82,7 +84,10 @@ function groupTrend<T extends { createdAtFinix: Date | null; amountCents: number
 }
 
 async function getInstrumentMap(churchId: string) {
-  const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({ where: { churchId } });
+  const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
+    where: { churchId },
+    select: { finixPaymentInstrumentId: true, paymentMethodType: true, cardBrand: true },
+  });
   return new Map(instruments.map((i) => [i.finixPaymentInstrumentId, i]));
 }
 
@@ -97,6 +102,8 @@ export async function resolveScopedTransferIds(churchId: string, attributedUserI
   if (!attributedUserId) return undefined;
   const ownPayments = await prisma.payment.findMany({
     where: { churchId, attributedUserId, finixTransferId: { not: null } },
+    orderBy: { createdAt: "desc" },
+    take: SCOPED_HISTORY_LIMIT,
     select: { finixTransferId: true },
   });
   return ownPayments.map((p) => p.finixTransferId!).filter(Boolean);
@@ -205,6 +212,8 @@ export async function getPaymentsInsights(
       ...(dateFilter ? { createdAtFinix: dateFilter } : {}),
       ...(scopedTransferIds ? { finixTransferId: { in: scopedTransferIds } } : {}),
     },
+    // Only what is added up below: whole rows (with the raw processor payload) made this page slow for large organizations.
+    select: { state: true, amountCents: true, createdAtFinix: true, failureCode: true, finixPaymentInstrumentId: true },
   });
   const instrumentMap = await getInstrumentMap(churchId);
 
@@ -698,7 +707,7 @@ export async function getExternalDonationsInsights(
     where: {
       churchId,
       status: { not: "VOIDED" },
-      ...(dateFilter ? { donationDate: dateFilter } : {}),
+      ...(dateFilter ? { donationDate: calendarDateFilter(dateFilter) } : {}),
       // scopedUserId (passed as attributedUserId, same param name the other
       // getXInsights functions in this file use) restricts a FUNDRAISER/
       // VIEWER without canViewAllTransactions to donations they personally
@@ -780,7 +789,7 @@ export async function getExternalDonationsTotal(
       churchId,
       status: { not: "VOIDED" },
       OR: [{ depositStatus: null }, { depositStatus: { not: "RETURNED" } }],
-      ...(dateFilter ? { donationDate: dateFilter } : {}),
+      ...(dateFilter ? { donationDate: calendarDateFilter(dateFilter) } : {}),
       ...(scopedUserId ? { createdByUserId: scopedUserId } : {}),
     },
     _sum: { donationAmountCents: true },

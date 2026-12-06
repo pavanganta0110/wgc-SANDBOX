@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { finixClient } from "@/lib/finix/client";
 import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMerchant";
+import { CONFIRMING_PAYMENT_MESSAGE, isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
 import { resolveProcessingMerchant, buildIdempotencyKey } from "@/lib/billing/paymentRouting";
 import { resolveOrCreateDonor } from "@/lib/donors/resolveOrCreateDonor";
 import { classifyTransferState } from "@/lib/payments/transferOutcome";
@@ -273,6 +274,8 @@ export async function processCombinedCheckout(input: CheckoutInput) {
   try {
     transfer = await finixClient.createTransfer(transferPayload as any);
   } catch (err: any) {
+    // No definite refusal (timeout, dropped line, 5xx): the money may have moved, so never say it did not.
+    if (!isDefinitiveRefusal(err)) throw new CheckoutValidationError(CONFIRMING_PAYMENT_MESSAGE);
     // Payment-failure rule: nothing else is created (spec item 35).
     throw new CheckoutValidationError(err?.message || "We couldn't complete your payment. No charge was made.");
   }

@@ -1,4 +1,6 @@
+import { exportTooLargeResponse } from "@/lib/exports/exportLimits";
 import { NextResponse } from "next/server";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
@@ -7,6 +9,8 @@ import { isAuthError } from "@/lib/auth/errors";
 import { buildTransactionReportData, renderTransactionReportCsv, renderTransactionReportPdf, resolveUserIdentity } from "@/lib/exports/transactionReportData";
 import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/transactionExport";
 
+export const maxDuration = 300;
+
 /**
  * Refund transaction export — the canonical transaction row set filtered
  * to payments that have a refund (Refund Status != NONE), same columns
@@ -14,7 +18,7 @@ import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/trans
  * is conceptually the payments-with-refunds slice of the canonical
  * schema, not an independently-shaped refund-event row.
  */
-export async function GET(req: Request) {
+async function handleExport(req: Request) {
   let auth;
   try {
     auth = await requireMerchantSession();
@@ -34,7 +38,7 @@ export async function GET(req: Request) {
   const to = searchParams.get("to") || undefined;
   const donorFilter = searchParams.get("donor") || undefined;
   const last4 = searchParams.get("last4") || undefined;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   let scope: "ENTIRE_ORGANIZATION" | "MY_ACTIVITY" | "TEAM_MEMBER" = "ENTIRE_ORGANIZATION";
@@ -72,4 +76,8 @@ export async function GET(req: Request) {
   }
   const csv = renderTransactionReportCsv(filteredData);
   return csvResponse(csv, filename);
+}
+
+export async function GET(req: Request) {
+  return handleExport(req).catch(exportTooLargeResponse);
 }

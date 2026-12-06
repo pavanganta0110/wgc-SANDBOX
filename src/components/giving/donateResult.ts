@@ -26,3 +26,8 @@ export function resultForDonateTransfer(data: DonateTransferResponse, declinedMe
       return { step: "confirming", totalCents, transferId };
   }
 }
+
+/** The server could not tell whether the money moved. Shown as "confirming", never as a failure that invites a retry. */
+export function isUnconfirmedReply(data: { code?: string } | null | undefined): boolean {
+  return data?.code === "PAYMENT_STATUS_UNCERTAIN";
+}

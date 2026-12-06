@@ -1,3 +1,4 @@
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
@@ -34,9 +35,9 @@ export async function GET(req: Request) {
   const eligibleByDonor = new Map(eligible.map((e) => [e.donorId, e]));
 
   const [donors, statements] = await Promise.all([
-    donorIds.length ? prisma.donor.findMany({ where: { id: { in: donorIds }, churchId: auth.churchId } }) : Promise.resolve([]),
+    donorIds.length ? findManyInChunks(donorIds, (chunk) => prisma.donor.findMany({ where: { id: { in: chunk }, churchId: auth.churchId } })) : Promise.resolve([]),
     donorIds.length
-      ? prisma.annualDonationStatement.findMany({ where: { donorId: { in: donorIds }, churchId: auth.churchId, taxYear, supersededAt: null } })
+      ? findManyInChunks(donorIds, (chunk) => prisma.annualDonationStatement.findMany({ where: { donorId: { in: chunk }, churchId: auth.churchId, taxYear, supersededAt: null } }))
       : Promise.resolve([]),
   ]);
   const statementByDonor = new Map(statements.map((s) => [s.donorId, s]));

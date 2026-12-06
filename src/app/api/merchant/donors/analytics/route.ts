@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { loadDonorSummary } from "@/lib/donors/donorSummary";
 import { loadDonationTrend, loadTopDonors, type TopDonorMetric } from "@/lib/donors/donorAnalytics";
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
   const to = searchParams.get("to") || undefined;
   const topDonorMetric = (searchParams.get("topDonorMetric") as TopDonorMetric) || "net";
 
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   let previousPeriodFilter: { gte: Date; lte?: Date } | undefined;

@@ -108,7 +108,7 @@ export default function SetupLinkForm({
         <p className="text-sm text-slate-600 mb-4">{isPaymentUpdate ? `Your payment method for ${organizationName} has been updated.` : `Thank you for supporting ${organizationName}.`}</p>
         <div className="bg-slate-50 rounded-xl p-4 text-sm text-left space-y-1">
           <p>Amount: <strong>{formatCents(data.amountCents)}</strong></p>
-          <p>Payment Method: •••• {data.paymentMethodLastFour}</p>
+          {data.paymentMethodLastFour && <p>Payment Method: •••• {data.paymentMethodLastFour}</p>}
           {data.nextBillingDate && <p>Next Billing Date: {formatCalendarDateUTC(data.nextBillingDate)}</p>}
         </div>
       </div>

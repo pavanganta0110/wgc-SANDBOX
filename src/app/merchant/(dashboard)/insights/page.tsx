@@ -16,6 +16,7 @@ import CardPaymentDataTable from "@/components/merchant/CardPaymentDataTable";
 import CardAuthorizationDataTable from "@/components/merchant/CardAuthorizationDataTable";
 import CardDisputeDataTable from "@/components/merchant/CardDisputeDataTable";
 import AchReturnsTable from "@/components/merchant/AchReturnsTable";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import {
   getPaymentsInsights,
@@ -109,7 +110,7 @@ export default async function InsightsPage({
   const dimension: PaymentDimensionKey = PAYMENT_DIMENSIONS.some((d) => d.key === dimParam)
     ? (dimParam as PaymentDimensionKey)
     : "cardBrand";
-  const { from: startDate, to: endDate } = resolveDateRange(rangeParam, fromParam, toParam);
+  const { from: startDate, to: endDate } = resolveDateRange(rangeParam, fromParam, toParam, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   return (

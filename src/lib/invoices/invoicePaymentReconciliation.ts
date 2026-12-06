@@ -121,6 +121,16 @@ export async function reconcileInvoicePaymentAttempt(clientAttemptId: string) {
   const attempt = await prisma.invoicePaymentAttempt.findUnique({ where: { clientAttemptId } });
   if (!attempt) return null;
 
+  // No transfer id means Finix's answer never arrived. Once it has had time to finish, look the charge up.
+  if ((attempt.status === "PROCESSING" || attempt.status === "UNKNOWN") && !attempt.finixTransferId && Date.now() - new Date(attempt.updatedAt).getTime() >= 25_000) {
+    try {
+      const { recoverInvoiceAttempt } = await import("./invoiceCharge");
+      await recoverInvoiceAttempt(attempt);
+    } catch (err) {
+      console.error("Failed to recover invoice payment attempt:", err);
+    }
+  }
+
   if ((attempt.status === "PROCESSING" || attempt.status === "PENDING") && attempt.finixTransferId) {
     try {
       const remote = await finixClient.getTransfer(attempt.finixTransferId);
@@ -139,6 +149,8 @@ export async function reconcileInvoicePaymentAttempt(clientAttemptId: string) {
     prisma.invoicePaymentAttempt.findUnique({ where: { id: attempt.id } }),
     attempt.finixTransferId ? prisma.invoicePayment.findFirst({ where: { finixTransferId: attempt.finixTransferId } }) : null,
   ]);
+  // Recovery may only just have attached the transfer.
+  const recovered = !payment && refreshedAttempt?.finixTransferId ? await prisma.invoicePayment.findFirst({ where: { finixTransferId: refreshedAttempt.finixTransferId } }) : null;
 
-  return { attempt: refreshedAttempt, payment };
+  return { attempt: refreshedAttempt, payment: payment ?? recovered };
 }

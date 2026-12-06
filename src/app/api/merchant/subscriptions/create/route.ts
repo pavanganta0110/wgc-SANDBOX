@@ -1,3 +1,4 @@
+import { isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
@@ -81,6 +82,9 @@ export async function POST(req: Request) {
     if (existingAction.state === "COMPLETED") {
       return NextResponse.json({ subscription: existingAction.newValue, idempotent: true });
     }
+    if (existingAction.state === "UNKNOWN") {
+      return NextResponse.json({ error: "We could not confirm whether this recurring gift was created. Check the recurring list or contact support before setting it up again." }, { status: 409 });
+    }
     if (existingAction.state === "PENDING") {
       return NextResponse.json({ error: "This request is already being processed" }, { status: 409 });
     }
@@ -162,20 +166,29 @@ export async function POST(req: Request) {
     ? resolvePaymentAttributionFromGivingLink(givingLink, churchId)
     : auth.userId;
 
-  await prisma.subscriptionAction.create({
-    data: {
-      churchId,
-      finixSubscriptionId: "pending",
-      actionType: "CREATE",
-      idempotencyKey,
-      requestedByUserId: auth.userId,
-      newValue: { donorId, amountCents, billingInterval },
-      state: "PENDING",
-    },
-  });
+  if (existingAction) {
+    const claimed = await prisma.subscriptionAction.updateMany({ where: { idempotencyKey, churchId, state: "FAILED" }, data: { state: "PENDING" } });
+    if (claimed.count === 0) return NextResponse.json({ error: "This request is already being processed" }, { status: 409 });
+  } else {
+    await prisma.subscriptionAction.create({
+      data: {
+        churchId,
+        finixSubscriptionId: "pending",
+        actionType: "CREATE",
+        idempotencyKey,
+        requestedByUserId: auth.userId,
+        newValue: { donorId, amountCents, billingInterval },
+        state: "PENDING",
+      },
+    });
+  }
+
+  // Set once Finix has, or may have, created the subscription: from then on it must never be requested again.
+  let mayExist = false;
 
   try {
     const donorName = donor.anonymousPreference ? "Anonymous Donor" : formatPersonName(donor.name);
+    mayExist = true;
     const finixSubscription = await finixClient.createSubscription({
       amount: amountCents,
       currency: "USD",
@@ -286,10 +299,15 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ subscription: resultPayload });
   } catch (err: any) {
+    if (mayExist && isDefinitiveRefusal(err)) mayExist = false;
     await prisma.subscriptionAction.update({
       where: { idempotencyKey },
-      data: { state: "FAILED", failureReason: err.message || "Failed to create subscription" },
+      data: { state: mayExist ? "UNKNOWN" : "FAILED", failureReason: err.message || "Failed to create subscription" },
     });
+    if (mayExist) {
+      console.error("Admin recurring gift creation unconfirmed:", err);
+      return NextResponse.json({ error: "We could not confirm whether this recurring gift was created. Check the recurring list or contact support before setting it up again." }, { status: 503 });
+    }
     return NextResponse.json({ error: "Subscription was not created. Please try again." }, { status: 502 });
   }
 }

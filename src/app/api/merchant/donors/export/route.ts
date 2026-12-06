@@ -1,9 +1,11 @@
+import { ExportTooLargeError, exportTooLargeResponse, MAX_EXPORT_ROWS } from "@/lib/exports/exportLimits";
 import { NextResponse } from "next/server";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedDonorIds } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { buildCsvExport, csvResponse, type CsvColumn } from "@/lib/csvExport";
 import { loadDonorsList, type DonorsListFilters, type DonorListRow } from "@/lib/donors/donorsList";
@@ -53,6 +55,9 @@ const ADDRESS_COLUMNS: CsvColumn<DonorListRow>[] = [
   { header: "Country", value: (r) => r.donor.country || "" },
   { header: "Address Verified", value: (r) => r.donor.addressVerified },
 ];
+
+export const maxDuration = 300;
+const DONOR_EXPORT_BATCH = 2000;
 
 export async function GET(req: Request) {
   let auth;
@@ -110,9 +115,10 @@ export async function GET(req: Request) {
     // Donors KPI, which is what previously caused the dashboard and CSV
     // donor counts to disagree.
     const explicitRangeRequested = Boolean(range || from || to);
+    const timeZone = await getOrgTimeZone(auth.churchId);
     const createdDateFilter = explicitRangeRequested
       ? (() => {
-          const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+          const { from: startDate, to: endDate } = resolveDateRange(range, from, to, timeZone);
           return startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
         })()
       : undefined;
@@ -123,8 +129,20 @@ export async function GET(req: Request) {
       archivedStatus: (searchParams.get("archived") as DonorsListFilters["archivedStatus"]) || "active",
       donorIdIn: scopedDonorIds,
     };
-    const result = await loadDonorsList(auth.churchId, filters, { key: "createdAt", dir: "desc" }, 1, 5000);
-    rows = result.rows;
+    // Every matching donor, a batch at a time; a donor added while exporting must not appear twice.
+    const seen = new Set<string>();
+    rows = [];
+    for (let page = 1; ; page++) {
+      const result = await loadDonorsList(auth.churchId, filters, { key: "createdAt", dir: "desc" }, page, DONOR_EXPORT_BATCH);
+      if (result.totalCount > MAX_EXPORT_ROWS) {
+        return exportTooLargeResponse(new ExportTooLargeError(`This export has more than ${MAX_EXPORT_ROWS.toLocaleString("en-US")} donors. Narrow it with a date range or search.`));
+      }
+      for (const row of result.rows) {
+        if (!seen.has(row.donor.id)) rows.push(row);
+        seen.add(row.donor.id);
+      }
+      if (result.rows.length < DONOR_EXPORT_BATCH) break;
+    }
   }
 
   // Address columns are only included in the export when the caller

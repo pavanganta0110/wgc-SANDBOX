@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { buildFinixTransferScope } from "@/lib/auth/scopes";
+import { buildOneTransferScope } from "@/lib/auth/scopes";
 import { formatCents } from "@/lib/format";
 import { isUnresolvedTransferState } from "@/lib/payments/transferOutcome";
 import { reconcilePaymentFees } from "@/lib/payments/backfill";
@@ -47,7 +47,7 @@ export default async function PaymentFullDetailPage({
   // literal transferId and the scope's `finixTransferId: {in:[...]}` (for a
   // user-scoped view) target the same field.
   const viewScope = await resolveViewScope(auth);
-  const transferScope = await buildFinixTransferScope(auth, viewScope);
+  const transferScope = await buildOneTransferScope(auth, viewScope, transferId);
 
   let transfer = await prisma.finixTransfer.findFirst({
     where: { AND: [{ finixTransferId: transferId }, transferScope] },

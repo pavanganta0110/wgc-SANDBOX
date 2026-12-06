@@ -28,7 +28,8 @@ const mockPrisma = {
   invoice: { findUnique: vi.fn(), update: vi.fn() },
   church: { findUnique: vi.fn() },
   invoicePayment: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
-  invoicePaymentAttempt: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+  invoicePaymentAttempt: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+  chargeSnapshot: { upsert: vi.fn(), findUnique: vi.fn() },
   invoiceActivity: { create: vi.fn() },
   finixTransfer: { upsert: vi.fn() },
   $transaction: vi.fn(),
@@ -92,6 +93,8 @@ beforeEach(() => {
   mockPrisma.invoicePayment.create.mockResolvedValue({ id: "invpay-1" });
   mockPrisma.invoicePaymentAttempt.findUnique.mockResolvedValue(null);
   mockPrisma.invoicePaymentAttempt.create.mockResolvedValue({ id: "attempt-row-1" });
+  mockPrisma.invoicePaymentAttempt.findMany.mockResolvedValue([]);
+  mockPrisma.invoicePaymentAttempt.updateMany.mockResolvedValue({ count: 1 });
   mockPrisma.$transaction.mockImplementation(async (fn: unknown) => {
     if (typeof fn === "function") return (fn as (tx: typeof mockPrisma) => unknown)(mockPrisma);
     return Promise.all(fn as Promise<unknown>[]);

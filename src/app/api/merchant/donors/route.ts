@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { loadDonorsList, type DonorsListFilters, type DonorsListSort } from "@/lib/donors/donorsList";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
@@ -11,8 +12,8 @@ import { isAuthError } from "@/lib/auth/errors";
 const SORT_KEYS = new Set(["createdAt", "name", "totalDonatedCents", "donationCount", "lastDonationAt", "firstDonationAt"]);
 const STATUS_KEYS = new Set(["ARCHIVED", "AT_RISK", "RECURRING", "ACTIVE", "INACTIVE"]);
 
-function parseDateFilter(range: string | null, from: string | null, to: string | null) {
-  const { from: startDate, to: endDate } = resolveDateRange(range || undefined, from || undefined, to || undefined);
+function parseDateFilter(range: string | null, from: string | null, to: string | null, timeZone: string) {
+  const { from: startDate, to: endDate } = resolveDateRange(range || undefined, from || undefined, to || undefined, timeZone);
   return startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 }
 
@@ -35,6 +36,7 @@ export async function GET(req: Request) {
     searchParams.get("range"),
     searchParams.get("from"),
     searchParams.get("to"),
+    await getOrgTimeZone(auth.churchId),
   );
 
   const donorStatusParam = searchParams.get("status");

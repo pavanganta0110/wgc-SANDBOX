@@ -1,4 +1,5 @@
 import { findManyInChunks } from "@/lib/db/inChunks";
+import { loadDonorRiskTotals, SQL_DONORS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { prisma } from "@/lib/prisma";
 import {
   DONOR_ACTIVITY_WINDOW_DAYS,
@@ -67,7 +68,9 @@ export async function loadDonorRiskSignals(
 
   if (instrumentIds.length === 0) return result;
 
-  const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  // For many donors the database works the transfer signals out itself instead of sending every transfer here.
+  const large = donorIds.length > SQL_DONORS_ABOVE;
+  const transfers = large ? [] : await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk } },
     select: { finixTransferId: true, finixPaymentInstrumentId: true, state: true, createdAtFinix: true },
   }));
@@ -129,6 +132,16 @@ export async function loadDonorRiskSignals(
   for (const donorId of recentSuccessDonors) {
     const entry = result.get(donorId);
     if (entry) entry.hasRecentSuccessfulDonation = true;
+  }
+  if (large) {
+    for (const t of await loadDonorRiskTotals(churchId, donorIds, activityCutoff, failureCutoff)) {
+      const entry = result.get(t.donor);
+      if (!entry) continue;
+      if (t.recentReturn) entry.hasRecentBankReturn = true;
+      if (t.openDispute) entry.hasOpenDispute = true;
+      if (t.failures >= DONOR_REPEATED_FAILURE_THRESHOLD) entry.hasRecentRepeatedFailures = true;
+      if (t.recentSuccess) entry.hasRecentSuccessfulDonation = true;
+    }
   }
 
   const subs = await findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({

@@ -433,6 +433,8 @@ export default function InvoicePublicView({ token }: { token: string }) {
       body: JSON.stringify(payload),
     });
     const json = await res.json().catch(() => null);
+    // No final answer yet: show the processing screen, which keeps checking. Never show it as a failure.
+    if (json?.code === "PAYMENT_STATUS_UNCERTAIN") return { success: true, state: "UNKNOWN" };
     if (!res.ok || !json?.success) {
       throw new Error(json?.message || "We couldn't complete your payment. Please try again.");
     }

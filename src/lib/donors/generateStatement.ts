@@ -1,3 +1,4 @@
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { legalDocOrgName } from "@/lib/settings/orgDisplayName";
 import { prisma } from "@/lib/prisma";
 import { loadPdfImage, type PdfImage } from "@/lib/pdf/pdfImage";
@@ -211,6 +212,7 @@ export async function buildStatementPdfProps(
     signatureTitle: settings.signatureTitle,
     signatureImage: await loadPdfImage(settings.signatureImageUrl, imageCache),
     generatedAt: statement.generatedAt || statement.createdAt,
+    timeZone: await getOrgTimeZone(churchId),
   };
 }
 

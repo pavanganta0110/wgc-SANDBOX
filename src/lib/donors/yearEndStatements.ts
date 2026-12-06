@@ -1,3 +1,6 @@
+import { resolveYearRange } from "@/lib/dateRangePresets";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
+import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
 import { isValidEmail } from "@/lib/donors/donorContact";
 import { computeRecordedContributionAmountCents } from "@/lib/giving/goodsServices";
@@ -49,15 +52,12 @@ export interface StatementCalculation {
   lines: StatementLine[];
 }
 
-function yearBoundsCentral(taxYear: number): { gte: Date; lte: Date } {
-  // America/Chicago is UTC-6 (CST) / UTC-5 (CDT). Using a fixed -6 offset
-  // for year boundaries is a deliberate simplification — the few hours of
-  // ambiguity at the DST edges around Jan 1 are immaterial for an annual
-  // summary (unlike day-level bucketing elsewhere in this app, which uses
-  // the real DST-aware startOfDayCentral/endOfDayCentral helpers).
-  const gte = new Date(Date.UTC(taxYear, 0, 1, 6, 0, 0));
-  const lte = new Date(Date.UTC(taxYear + 1, 0, 1, 5, 59, 59, 999));
-  return { gte, lte };
+/** The tax year in the organization's time zone. Offline gifts carry a calendar date, so they use calendar bounds. */
+async function yearBounds(churchId: string, taxYear: number) {
+  const range = resolveYearRange(taxYear, await getOrgTimeZone(churchId));
+  const gte = range.from!;
+  const lte = new Date(range.to!.getTime() + 999);
+  return { gte, lte, calendar: { gte: new Date(Date.UTC(taxYear, 0, 1)), lte: new Date(Date.UTC(taxYear, 11, 31, 23, 59, 59, 999)) } };
 }
 
 /**
@@ -71,9 +71,9 @@ function yearBoundsCentral(taxYear: number): { gte: Date; lte: Date } {
  * app already represents a confirmed dispute loss as a real reversal.
  */
 export async function computeYearEndStatement(donorId: string, churchId: string, taxYear: number): Promise<StatementCalculation> {
-  const { gte, lte } = yearBoundsCentral(taxYear);
+  const { gte, lte, calendar } = await yearBounds(churchId, taxYear);
 
-  const externalLines = await computeExternalDonationLines(donorId, churchId, gte, lte);
+  const externalLines = await computeExternalDonationLines(donorId, churchId, calendar.gte, calendar.lte);
   const invoicePaymentLines = await computeInvoicePaymentLines(donorId, churchId, gte, lte);
 
   const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
@@ -332,7 +332,7 @@ async function computeInvoicePaymentLines(donorId: string, churchId: string, gte
  * with only external donations and no Finix payment instrument is still
  * offered statement generation. */
 export async function findEligibleDonorsForYear(churchId: string, taxYear: number): Promise<{ donorId: string; donationCount: number; recordedTotalCents: number }[]> {
-  const { gte, lte } = yearBoundsCentral(taxYear);
+  const { gte, lte, calendar } = await yearBounds(churchId, taxYear);
   const byDonor = new Map<string, { count: number; total: number }>();
 
   const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
@@ -343,15 +343,15 @@ export async function findEligibleDonorsForYear(churchId: string, taxYear: numbe
   const instrumentIds = [...instrumentToDonor.keys()];
 
   if (instrumentIds.length > 0) {
-    const transfers = await prisma.finixTransfer.findMany({
-      where: { churchId, finixPaymentInstrumentId: { in: instrumentIds }, state: "SUCCEEDED", createdAtFinix: { gte, lte } },
+    const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+      where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED", createdAtFinix: { gte, lte } },
       select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true },
-    });
+    }));
     const transferIds = transfers.map((t) => t.finixTransferId);
 
     const [refunds, returns] = await Promise.all([
-      transferIds.length ? prisma.finixRefundOrReversal.findMany({ where: { churchId, finixOriginalTransferId: { in: transferIds }, state: "SUCCEEDED" }, select: { finixOriginalTransferId: true, amountCents: true } }) : Promise.resolve([]),
-      transferIds.length ? prisma.bankReturn.findMany({ where: { churchId, originalTransferId: { in: transferIds } }, select: { originalTransferId: true, amountCents: true } }) : Promise.resolve([]),
+      transferIds.length ? findManyInChunks(transferIds, (chunk) => prisma.finixRefundOrReversal.findMany({ where: { churchId, finixOriginalTransferId: { in: chunk }, state: "SUCCEEDED" }, select: { finixOriginalTransferId: true, amountCents: true } })) : Promise.resolve([]),
+      transferIds.length ? findManyInChunks(transferIds, (chunk) => prisma.bankReturn.findMany({ where: { churchId, originalTransferId: { in: chunk } }, select: { originalTransferId: true, amountCents: true } })) : Promise.resolve([]),
     ]);
     const refundByTransfer = new Map<string, number>();
     for (const r of refunds) refundByTransfer.set(r.finixOriginalTransferId!, (refundByTransfer.get(r.finixOriginalTransferId!) ?? 0) + (r.amountCents ?? 0));
@@ -371,7 +371,7 @@ export async function findEligibleDonorsForYear(churchId: string, taxYear: numbe
   }
 
   const externalDonations = await prisma.externalDonation.findMany({
-    where: { churchId, donorId: { not: null }, includeInAnnualStatement: true, donationDate: { gte, lte } },
+    where: { churchId, donorId: { not: null }, includeInAnnualStatement: true, donationDate: calendar },
     select: { donorId: true, donationAmountCents: true, status: true, depositStatus: true },
   });
   for (const d of externalDonations) {
@@ -392,10 +392,10 @@ export async function findEligibleDonorsForYear(churchId: string, taxYear: numbe
   });
   if (linkedInvoices.length > 0) {
     const invoiceById = new Map(linkedInvoices.map((i) => [i.id, i]));
-    const invoicePayments = await prisma.invoicePayment.findMany({
-      where: { churchId, invoiceId: { in: linkedInvoices.map((i) => i.id) }, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED"] }, createdAt: { gte, lte } },
+    const invoicePayments = await findManyInChunks(linkedInvoices.map((i) => i.id), (chunk) => prisma.invoicePayment.findMany({
+      where: { churchId, invoiceId: { in: chunk }, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED"] }, createdAt: { gte, lte } },
       select: { invoiceId: true, grossAmountCents: true, refundedCents: true, feeContributionCents: true, feeContributionRefundedCents: true, customerCoveredFee: true },
-    });
+    }));
     for (const p of invoicePayments) {
       const invoice = invoiceById.get(p.invoiceId);
       if (!invoice?.linkedDonorId) continue;

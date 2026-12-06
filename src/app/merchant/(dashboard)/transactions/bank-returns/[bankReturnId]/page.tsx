@@ -1,5 +1,7 @@
 import BackLink from "@/components/merchant/reporting/ui/BackLink";
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
+import { getSettlementPermissions } from "@/lib/finix/settlementPermissions";
 import { formatCents } from "@/lib/format";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
@@ -16,7 +18,11 @@ export default async function BankReturnFullDetailPage({
   params: Promise<{ bankReturnId: string }>;
 }) {
   const session = await getSession();
-  const churchId = session!.churchId!;
+  // Same gate as the list: bank returns carry donor details and have no per-person attribution.
+  if (!session?.churchId || !getSettlementPermissions(session.role).canView) {
+    redirect("/merchant/dashboard");
+  }
+  const churchId = session.churchId;
   const { bankReturnId } = await params;
 
   const detail = await loadBankReturnDetail(bankReturnId, churchId);

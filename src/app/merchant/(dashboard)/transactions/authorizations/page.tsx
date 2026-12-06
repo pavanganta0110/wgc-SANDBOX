@@ -4,6 +4,7 @@ import PageHeader from "@/components/merchant/reporting/ui/PageHeader";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import ClickableTableRow from "@/components/merchant/ClickableTableRow";
@@ -53,7 +54,7 @@ export default async function AuthorizationsListPage({
   if (!permissions.canView) redirect("/merchant/dashboard");
   const churchId = auth.churchId;
   const { state, range, from, to, buyer, last4, org, captured, id } = await searchParams;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   // Effective-status filters (CAPTURED/VOIDED/EXPIRED) are derived, not

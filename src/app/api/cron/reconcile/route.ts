@@ -3,8 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { alertCronMisconfiguration } from "@/lib/cron/alertCronMisconfiguration";
 import { syncSettlementById, syncSettlements } from "@/lib/finix/sync/syncSettlements";
 import { syncFinixDataFromWebhookEvent } from "@/app/api/webhooks/finix/route";
-import { finixClient } from "@/lib/finix/client";
-import { sendWgcAdminEmail } from "@/lib/email";
+import { recoverStuckAttempts } from "@/lib/payments/recoverAttempts";
+import { recoverStuckSetupLinks } from "@/lib/subscriptions/completeSetupLink";
+import { recoverStuckInvoiceAttempts } from "@/lib/invoices/invoiceCharge";
+import { recoverStuckRefunds } from "@/lib/payments/refunds";
 import { withJobRunTracking } from "@/lib/monitoring/jobRunTracking";
 
 /**
@@ -52,66 +54,12 @@ export async function GET(req: Request) {
     const startedAt = Date.now();
     const stopAt = startedAt + STOP_AT_MS;
 
-    // Stuck PaymentAttempt sweep — a payment route calls Finix (the real
-    // charge) before writing the local Payment/FinixTransfer record. If that
-    // local write fails after Finix already succeeded, nothing else in the
-    // codebase ever discovers it (the existing transfer reconciliation only
-    // re-checks transfers that already HAVE a local row). This sweep is the
-    // backstop: it never auto-creates financial records (too easy to get fee
-    // splits/attribution/receipts wrong from a cron) — it only detects the
-    // gap and alerts a human via email, and separately closes out attempts
-    // that were genuinely abandoned (donor never completed checkout).
-    const STUCK_ALERT_MARKER = "ORPHANED_CHARGE_ALERTED";
-    const stuckAttempts = await prisma.paymentAttempt.findMany({
-      where: {
-        status: "PROCESSING",
-        updatedAt: { lte: new Date(Date.now() - 15 * 60 * 1000) },
-        NOT: { failureMessage: { startsWith: STUCK_ALERT_MARKER } },
-      },
-      take: 100,
-    });
-
-    let orphanedChargesFound = 0;
-    let abandonedAttemptsClosed = 0;
-    let stuckSweepErrors = 0;
-    for (const attempt of stuckAttempts) {
-      try {
-        const transfer = await finixClient.findTransferByIdempotencyId(attempt.idempotencyId);
-        if (transfer) {
-          const existingPayment = await prisma.payment.findFirst({ where: { finixTransferId: transfer.id } });
-          if (!existingPayment) {
-            orphanedChargesFound++;
-            const church = await prisma.church.findUnique({ where: { id: attempt.churchId } });
-            await sendWgcAdminEmail({
-              merchantName: church?.name || attempt.churchId,
-              contactEmail: church?.primaryContactEmail || "unknown",
-              finixMerchantId: church?.finixMerchantId || undefined,
-              newStatus: "ORPHANED_CHARGE",
-              whatHappened: `A Finix transfer (${transfer.id}, state ${transfer.state}, amount ${attempt.totalCents} cents) succeeded but no matching WGC Payment record exists. PaymentAttempt ${attempt.id} (clientAttemptId ${attempt.clientAttemptId}) is stuck in PROCESSING.`,
-              actionNeeded: "Manually verify the Finix transfer and create the corresponding Payment/receipt record, or refund the transfer if it should not have succeeded.",
-              adminDashboardLink: `${process.env.NEXT_PUBLIC_APP_URL || "https://www.wgcpayments.com"}/admin/merchants`,
-              customSubject: `[Action Needed] Orphaned Finix charge for ${church?.name || attempt.churchId}`,
-            });
-            await prisma.paymentAttempt.update({
-              where: { id: attempt.id },
-              data: { failureMessage: `${STUCK_ALERT_MARKER}: transfer ${transfer.id} has no local Payment record` },
-            });
-          }
-        } else if (attempt.updatedAt.getTime() < Date.now() - 60 * 60 * 1000) {
-          // No Finix transfer ever showed up for this attempt after an hour —
-          // the donor abandoned checkout before a charge was made. Close it
-          // out so it stops appearing "stuck" (never touches Finix or money).
-          await prisma.paymentAttempt.update({
-            where: { id: attempt.id },
-            data: { status: "FAILED", failureMessage: "Abandoned — no matching Finix transfer found after 1 hour" },
-          });
-          abandonedAttemptsClosed++;
-        }
-      } catch (err) {
-        console.error(`Reconcile: stuck-attempt sweep failed for PaymentAttempt ${attempt.id}:`, err);
-        stuckSweepErrors++;
-      }
-    }
+    // Stuck PaymentAttempt sweep: a charge Finix accepted but WGC never recorded (lost answer, failed write, crash)
+    // is written from its saved snapshot; what cannot be rebuilt is sent to a person. It only reads from Finix.
+    const sweep = await recoverStuckAttempts();
+    const invoiceSweep = await recoverStuckInvoiceAttempts();
+    const refundSweep = await recoverStuckRefunds();
+    const setupSweep = await recoverStuckSetupLinks();
 
     // Replay of failed webhook syncs, oldest first, page by page until none are
     // left or its share of the time is used. Each event is tried once per run.
@@ -209,8 +157,8 @@ export async function GET(req: Request) {
       }
     }
 
-    const totalProcessed = settlementsResynced + settlementErrors + merchantsChecked + failedEventsFound + stuckAttempts.length;
-    const totalFailed = settlementErrors + merchantDiscoveryErrors + eventsStillFailing + stuckSweepErrors;
+    const totalProcessed = settlementsResynced + settlementErrors + merchantsChecked + failedEventsFound + sweep.checked + invoiceSweep.checked + refundSweep.checked + setupSweep.checked;
+    const totalFailed = settlementErrors + merchantDiscoveryErrors + eventsStillFailing + sweep.errors + invoiceSweep.errors + refundSweep.errors + setupSweep.errors;
     const totalSucceeded = totalProcessed - totalFailed;
 
     return {
@@ -229,10 +177,14 @@ export async function GET(req: Request) {
         failedEventsFound,
         eventsRetried,
         eventsStillFailing,
-        stuckAttemptsChecked: stuckAttempts.length,
-        orphanedChargesFound,
-        abandonedAttemptsClosed,
-        stuckSweepErrors,
+        stuckAttemptsChecked: sweep.checked,
+        stuckAttemptsRecovered: sweep.recovered,
+        stuckInvoiceAttempts: invoiceSweep,
+        stuckRefunds: refundSweep,
+        stuckSetupLinks: setupSweep,
+        orphanedChargesFound: sweep.flagged,
+        abandonedAttemptsClosed: sweep.closed,
+        stuckSweepErrors: sweep.errors,
       },
     };
   });

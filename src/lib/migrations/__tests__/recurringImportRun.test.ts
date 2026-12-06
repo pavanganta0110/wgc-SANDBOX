@@ -213,10 +213,16 @@ describe("importing a row", () => {
   });
 
   it("marks a Finix failure on the row and keeps going", async () => {
-    finix.finixClient.createSubscription.mockRejectedValue(new Error("Finix 500"));
+    finix.finixClient.createSubscription.mockRejectedValue(Object.assign(new Error("Finix refused"), { status: 422 }));
     await run();
     expect(prismaMock.subscriptionAction.update.mock.calls[0][0].data).toMatchObject({ state: "FAILED" });
     expect(recordStatuses()).toContain("FAILED");
+  });
+
+  it("keeps the row marked when Finix never answered, so a later run cannot create it twice", async () => {
+    finix.finixClient.createSubscription.mockRejectedValue(new Error("request timed out"));
+    await run();
+    expect(prismaMock.subscriptionAction.update.mock.calls[0][0].data).toMatchObject({ state: "PENDING" });
   });
 
   it("never imports for another organization's job", async () => {

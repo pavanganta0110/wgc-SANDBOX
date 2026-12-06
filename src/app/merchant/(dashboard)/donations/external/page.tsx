@@ -13,6 +13,7 @@ import SendQueuedReceiptsButton from "@/components/merchant/SendQueuedReceiptsBu
 import Pagination from "@/components/merchant/Pagination";
 import { resolveExternalDonationScopedUserId } from "@/lib/donations/externalDonationScope";
 import { loadExternalDonationsList, loadExternalDonationSummary } from "@/lib/donations/externalDonationsList";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 
@@ -55,7 +56,7 @@ export default async function ExternalDonationsPage({
 
   const sp = await searchParams;
   const page = Math.max(1, parseInt(sp.page || "1", 10) || 1);
-  const { from, to } = resolveDateRange(sp.range, sp.from, sp.to);
+  const { from, to } = resolveDateRange(sp.range, sp.from, sp.to, await getOrgTimeZone(auth.churchId));
 
   // FUNDRAISER/VIEWER without canViewAllTransactions only see donations
   // they personally recorded — same rule as Payments/Donors everywhere else.

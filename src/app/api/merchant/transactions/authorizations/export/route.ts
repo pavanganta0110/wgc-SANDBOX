@@ -1,6 +1,8 @@
+import { ExportTooLargeError, exportTooLargeResponse, MAX_EXPORT_ROWS } from "@/lib/exports/exportLimits";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { formatPersonName } from "@/lib/formatPersonName";
 import { resolveAuthorizationEffectiveStatus, isAuthorizationCaptured } from "@/lib/finix/authorizationStatus";
@@ -44,7 +46,7 @@ export async function GET(req: Request) {
   const buyer = searchParams.get("buyer") || undefined;
   const last4 = searchParams.get("last4") || undefined;
   const captured = searchParams.get("captured") || undefined;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   const isCapturedFilter = state === "CAPTURED";
@@ -73,10 +75,10 @@ export async function GET(req: Request) {
       ...(scopedTransferIds ? { finixTransferId: { in: scopedTransferIds } } : {}),
     },
     orderBy: { createdAtFinix: "desc" },
-    // Bounded so a long-tenured merchant's export can't load an unbounded
-    // number of rows into memory in one request.
-    take: 20000,
+    // One more than the limit, so an incomplete export is refused rather than sent.
+    take: MAX_EXPORT_ROWS + 1,
   });
+  if (authorizations.length > MAX_EXPORT_ROWS) return exportTooLargeResponse(new ExportTooLargeError(`This export has more than ${MAX_EXPORT_ROWS.toLocaleString("en-US")} rows. Choose a shorter date range and export in parts.`));
 
   const church = await prisma.church.findUnique({ where: { id: auth.churchId } });
 

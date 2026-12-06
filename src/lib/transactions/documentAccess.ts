@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { buildFinixTransferScope } from "@/lib/auth/scopes";
+import { buildOneTransferScope } from "@/lib/auth/scopes";
 import { hasPermission } from "@/lib/auth/permissions";
 
 /**
@@ -11,7 +11,7 @@ import { hasPermission } from "@/lib/auth/permissions";
  */
 export async function loadScopedTransfer(auth: MerchantAuthContext, transferId: string) {
   const viewScope = await resolveViewScope(auth);
-  const transferScope = await buildFinixTransferScope(auth, viewScope);
+  const transferScope = await buildOneTransferScope(auth, viewScope, transferId);
   return prisma.finixTransfer.findFirst({
     where: { AND: [{ finixTransferId: transferId }, transferScope] },
     select: { finixTransferId: true },

@@ -1,4 +1,6 @@
+import { exportTooLargeResponse } from "@/lib/exports/exportLimits";
 import { NextResponse } from "next/server";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
@@ -9,6 +11,8 @@ import { buildTransactionReportData, renderTransactionReportCsv, renderTransacti
 import { buildTransactionExportFilename, csvResponse } from "@/lib/exports/transactionExport";
 import { parseCsvColumnGroups, parsePdfSections } from "@/lib/exports/transactionExportOptions";
 
+export const maxDuration = 300;
+
 /**
  * Organization-scoped canonical transaction export — the same shared
  * report-data builder as the team-member/giving-link exports (see
@@ -17,7 +21,7 @@ import { parseCsvColumnGroups, parsePdfSections } from "@/lib/exports/transactio
  * scoped report, matching what they see on screen (buildFinixTransferScope's
  * old behavior, now expressed as an attributedUserId filter instead).
  */
-export async function GET(req: Request) {
+async function handleExport(req: Request) {
   let auth;
   try {
     auth = await requireMerchantSession();
@@ -45,7 +49,7 @@ export async function GET(req: Request) {
   const range = searchParams.get("range") || undefined;
   const from = searchParams.get("from") || undefined;
   const to = searchParams.get("to") || undefined;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) } : undefined;
 
   let scope: ReportScope = "ENTIRE_ORGANIZATION";
@@ -116,4 +120,8 @@ export async function GET(req: Request) {
   }
   const csv = renderTransactionReportCsv(filteredData, columnGroups);
   return csvResponse(csv, filename);
+}
+
+export async function GET(req: Request) {
+  return handleExport(req).catch(exportTooLargeResponse);
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
 import { csvResponse } from "@/lib/csvExport";
 import { formatCents } from "@/lib/format";
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
   const range = searchParams.get("range") || undefined;
   const from = searchParams.get("from") || undefined;
   const to = searchParams.get("to") || undefined;
-  const { from: startDate, to: endDate } = resolveDateRange(range, from, to);
+  const { from: startDate, to: endDate } = resolveDateRange(range, from, to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate
     ? { gte: startDate, ...(endDate ? { lte: endDate } : {}) }
     : undefined;

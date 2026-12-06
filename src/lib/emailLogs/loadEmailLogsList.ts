@@ -1,7 +1,27 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { startOfDayCentral, endOfDayCentral } from "@/lib/formatDateTimeCDT";
 
 const PAGE_SIZE = 25;
+
+// A date picked in a calendar field means that whole day in Central time.
+const asDate = (value: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00Z` : value);
+const dayStart = (value: string) => startOfDayCentral(asDate(value));
+const dayEnd = (value: string) => endOfDayCentral(asDate(value));
+
+/** Counted in the database: `distinct` would read every sent email into the server first. */
+async function countDonorsReached(churchId: string, { category, status, search, from, to }: EmailLogsListFilters): Promise<number> {
+  if (status && status !== "SENT") return 0;
+  const like = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
+  const rows = await prisma.$queryRaw<{ donors: number }[]>`
+    SELECT COUNT(DISTINCT "donorId")::int AS donors FROM "OrgEmailLog"
+    WHERE "churchId" = ${churchId} AND "status" = 'SENT' AND "donorId" IS NOT NULL
+    ${category ? Prisma.sql`AND "category" = ${category}` : Prisma.empty}
+    ${like ? Prisma.sql`AND ("recipientEmail" ILIKE ${like} OR "recipientName" ILIKE ${like})` : Prisma.empty}
+    ${from ? Prisma.sql`AND "createdAt" >= ${dayStart(from)}` : Prisma.empty}
+    ${to ? Prisma.sql`AND "createdAt" <= ${dayEnd(to)}` : Prisma.empty}`;
+  return rows[0]?.donors ?? 0;
+}
 
 export interface EmailLogsListFilters {
   category?: string;
@@ -35,8 +55,8 @@ export async function loadEmailLogsList(churchId: string, filters: EmailLogsList
     ...(from || to
       ? {
           createdAt: {
-            ...(from ? { gte: new Date(from) } : {}),
-            ...(to ? { lte: new Date(to) } : {}),
+            ...(from ? { gte: dayStart(from) } : {}),
+            ...(to ? { lte: dayEnd(to) } : {}),
           },
         }
       : {}),
@@ -46,7 +66,7 @@ export async function loadEmailLogsList(churchId: string, filters: EmailLogsList
     prisma.orgEmailLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.orgEmailLog.count({ where }),
     prisma.orgEmailLog.count({ where: { ...where, status: "SENT" } }),
-    prisma.orgEmailLog.findMany({ where: { ...where, status: "SENT", donorId: { not: null } }, select: { donorId: true }, distinct: ["donorId"] }),
+    countDonorsReached(churchId, filters),
   ]);
 
   return {
@@ -55,6 +75,6 @@ export async function loadEmailLogsList(churchId: string, filters: EmailLogsList
     page,
     pageSize: PAGE_SIZE,
     pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-    summary: { totalSent, uniqueDonorsReached: distinctDonors.length },
+    summary: { totalSent, uniqueDonorsReached: distinctDonors },
   };
 }

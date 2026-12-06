@@ -1,4 +1,5 @@
 import { renderToBuffer } from "@react-pdf/renderer";
+import { assertExportComplete, MAX_PDF_ROWS } from "@/lib/exports/exportLimits";
 import { prisma } from "@/lib/prisma";
 import {
   resolveTransactionExportRows,
@@ -92,6 +93,8 @@ export function renderTransactionReportCsv(data: TransactionReportData, groups: 
 
 /** `sections`: the PDF sections the merchant chose in the export dialog (null = all). */
 export async function renderTransactionReportPdf(data: TransactionReportData, sections: PdfSectionKey[] | null = null): Promise<Buffer> {
+  // Laying out a long PDF blocks the server for minutes; CSV carries any size.
+  assertExportComplete(data.rows.length, MAX_PDF_ROWS);
   const buffer = await renderToBuffer(
     TransactionReportPdf({ rows: data.rows, summary: data.summary, branding: data.branding ?? null, sections }),
   );

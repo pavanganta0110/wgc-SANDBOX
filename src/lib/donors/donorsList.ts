@@ -1,4 +1,5 @@
 import { findManyInChunks } from "@/lib/db/inChunks";
+import { loadDonorGivingLinks, SQL_DONORS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { loadDonorAggregatesBatch, type DonorAggregates, type DateRangeFilter } from "@/lib/donors/donorAggregates";
@@ -66,6 +67,9 @@ export interface DonorsListFilters {
   donorIdIn?: string[] | null;
 }
 
+/** Filters the database applies itself. */
+const SQL_FILTERS = new Set(["search", "createdDateFilter", "addressStatus", "archivedStatus", "donorIdIn"]);
+
 export interface DonorsListSort {
   key: "createdAt" | "name" | "totalDonatedCents" | "donationCount" | "lastDonationAt" | "firstDonationAt";
   dir: "asc" | "desc";
@@ -95,7 +99,7 @@ export async function loadDonorsList(
     ...(archivedStatus === "active" ? { archivedAt: null } : {}),
     ...(archivedStatus === "archived" ? { archivedAt: { not: null } } : {}),
     ...(filters.createdDateFilter ? { createdAt: filters.createdDateFilter } : {}),
-    ...(filters.donorIdIn ? { id: { in: filters.donorIdIn } } : {}),
+    ...(filters.donorIdIn ? { id: { in: filters.donorIdIn.slice(0, 30_000) } } : {}),
     ...(filters.addressStatus === "MISSING" ? { addressLine1: null } : {}),
     ...(filters.addressStatus === "UNVERIFIED" ? { addressLine1: { not: null }, addressVerified: "UNVERIFIED" } : {}),
     ...(filters.addressStatus === "CONFIRMED" ? { addressLine1: { not: null }, addressVerified: { in: ["CONFIRMED_BY_DONOR", "CONFIRMED_BY_ORG"] } } : {}),
@@ -116,11 +120,22 @@ export async function loadDonorsList(
     ];
   }
 
-  const candidates = await prisma.donor.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: DONOR_CANDIDATE_CAP,
-  });
+  // Filters and sorts on totals can only be applied after computing them, over at most DONOR_CANDIDATE_CAP donors.
+  // Everything else is paged by the database, so every donor is reachable however many there are.
+  const needsTotals =
+    (sort.key !== "createdAt" && sort.key !== "name") ||
+    Object.entries(filters).some(([key, value]) => !SQL_FILTERS.has(key) && value !== undefined && value !== false);
+  const orderBy: Prisma.DonorOrderByWithRelationInput[] = [sort.key === "name" && !needsTotals ? { name: sort.dir } : { createdAt: needsTotals ? "desc" : sort.dir }, { id: "asc" }];
+
+  const [candidates, matching] = await Promise.all([
+    prisma.donor.findMany({
+      where,
+      orderBy,
+      skip: needsTotals ? 0 : (page - 1) * pageSize,
+      take: needsTotals ? DONOR_CANDIDATE_CAP : pageSize,
+    }),
+    needsTotals ? Promise.resolve(null) : prisma.donor.count({ where }),
+  ]);
 
   const donorIds = candidates.map((d) => d.id);
   const [aggregatesMap, riskSignalsMap, instruments] = await Promise.all([
@@ -150,7 +165,11 @@ export async function loadDonorsList(
   const instrumentToDonor = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, i.donorId!]));
   const instrumentIds = [...instrumentToDonor.keys()];
   const givingLinksByDonor = new Map<string, Set<string>>();
-  if (instrumentIds.length > 0) {
+  if (donorIds.length > SQL_DONORS_ABOVE) {
+    for (const { donor, link } of await loadDonorGivingLinks(churchId, donorIds)) {
+      givingLinksByDonor.set(donor, (givingLinksByDonor.get(donor) ?? new Set()).add(link));
+    }
+  } else if (instrumentIds.length > 0) {
     const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
       where: { churchId, finixPaymentInstrumentId: { in: chunk } },
       select: { finixTransferId: true, finixPaymentInstrumentId: true },
@@ -221,6 +240,8 @@ export async function loadDonorsList(
     }
     return true;
   });
+
+  if (matching !== null) return { rows, totalCount: matching, page, pageSize, candidateCapReached: false };
 
   rows.sort((a, b) => {
     let av: number, bv: number;

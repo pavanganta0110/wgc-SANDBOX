@@ -25,7 +25,8 @@ import { HIGHEST_RATES } from "@/lib/giving/feeRates";
  */
 const MIN_AGE_HOURS = 24;
 const MAX_AGE_DAYS = 30;
-const MAX_PAYMENTS_PER_RUN = 500;
+const PAGE_SIZE = 500;
+const RUN_BUDGET_MS = 240_000;
 
 export function recurringCoveredFeeCents(input: { chargedCents: number; donationCents: number; billedSubscriptionFeeCents: number }): number {
   const { chargedCents, donationCents, billedSubscriptionFeeCents } = input;
@@ -109,34 +110,43 @@ export async function collectDueRecurringCoveredFees(now: Date = new Date()) {
   if (Number.isNaN(since.getTime())) return counts;
 
   const oldest = new Date(now.getTime() - MAX_AGE_DAYS * 24 * 60 * 60 * 1000);
-  const payments = await prisma.payment.findMany({
-    where: {
-      status: "SUCCEEDED",
-      finixSubscriptionId: { not: null },
-      finixTransferId: { not: null },
-      donorCoversFee: true,
-      paymentMethodType: "PAYMENT_CARD",
-      createdAt: { gte: since > oldest ? since : oldest, lte: new Date(now.getTime() - MIN_AGE_HOURS * 60 * 60 * 1000) },
-    },
-    select: { id: true, churchId: true, finixTransferId: true, amountCents: true, donationAmountCents: true },
-    orderBy: { createdAt: "asc" },
-    take: MAX_PAYMENTS_PER_RUN,
-  });
-  const claimed = await prisma.recurringCoveredFee.findMany({
-    where: { finixTransferId: { in: payments.map((p) => p.finixTransferId as string) } },
-    select: { finixTransferId: true },
-  });
-  const done = new Set(claimed.map((row) => row.finixTransferId));
+  // Page through every eligible charge: those already handled must not fill the batch and hide newer ones.
+  const deadline = Date.now() + RUN_BUDGET_MS;
+  let cursor: string | undefined;
+  while (Date.now() < deadline) {
+    const payments = await prisma.payment.findMany({
+      where: {
+        status: "SUCCEEDED",
+        finixSubscriptionId: { not: null },
+        finixTransferId: { not: null },
+        donorCoversFee: true,
+        paymentMethodType: "PAYMENT_CARD",
+        createdAt: { gte: since > oldest ? since : oldest, lte: new Date(now.getTime() - MIN_AGE_HOURS * 60 * 60 * 1000) },
+      },
+      select: { id: true, churchId: true, finixTransferId: true, amountCents: true, donationAmountCents: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: PAGE_SIZE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    const claimed = await prisma.recurringCoveredFee.findMany({
+      where: { finixTransferId: { in: payments.map((p) => p.finixTransferId as string) } },
+      select: { finixTransferId: true },
+    });
+    const done = new Set(claimed.map((row) => row.finixTransferId));
 
-  for (const payment of payments) {
-    if (done.has(payment.finixTransferId as string)) continue;
-    counts.checked++;
-    try {
-      counts[await collectForCharge(payment)]++;
-    } catch (err) {
-      counts.failed++;
-      console.error("Recurring covered fee collection failed for payment", payment.id, err);
+    for (const payment of payments) {
+      if (done.has(payment.finixTransferId as string)) continue;
+      if (Date.now() >= deadline) break;
+      counts.checked++;
+      try {
+        counts[await collectForCharge(payment)]++;
+      } catch (err) {
+        counts.failed++;
+        console.error("Recurring covered fee collection failed for payment", payment.id, err);
+      }
     }
+    if (payments.length < PAGE_SIZE) break;
+    cursor = payments[payments.length - 1].id;
   }
   return counts;
 }

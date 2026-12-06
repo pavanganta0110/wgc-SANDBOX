@@ -4,6 +4,7 @@
  * Prisma so the definitions can be unit tested.
  */
 import { resolveYearRange } from "@/lib/dateRangePresets";
+import { CENTRAL_TIME_ZONE, datePartsIn } from "@/lib/formatDateTimeCDT";
 import type { DateRangeFilter } from "@/lib/donors/donorAggregates";
 
 export interface ReportingPeriod {
@@ -44,21 +45,22 @@ export function parseReportingYear(
   return Number.isFinite(n) && options.includes(n) ? n : currentYear;
 }
 
-function bounds(year: number): DateRangeFilter & { lte: Date } {
-  const r = resolveYearRange(year);
+function bounds(year: number, timeZone?: string): DateRangeFilter & { lte: Date } {
+  const r = resolveYearRange(year, timeZone);
   return { gte: r.from!, lte: r.to! };
 }
 
 export function resolveReportingPeriod(
   year: number,
   now: Date = new Date(),
+  timeZone: string = CENTRAL_TIME_ZONE,
 ): ReportingPeriod {
-  const currentYear = now.getFullYear();
+  const currentYear = datePartsIn(now, timeZone).year;
   const isCurrentYear = year === currentYear;
-  const full = bounds(year);
+  const full = bounds(year, timeZone);
   const range = isCurrentYear ? { gte: full.gte, lte: now } : full;
 
-  const prior = bounds(year - 1);
+  const prior = bounds(year - 1, timeZone);
   let comparison = prior;
   if (isCurrentYear) {
     const sameDay = new Date(now);

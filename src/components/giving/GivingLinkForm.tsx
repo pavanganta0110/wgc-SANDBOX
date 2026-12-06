@@ -8,7 +8,7 @@ import { getFraudSessionId } from "@/lib/finix/fraudSession";
 import { mountFinixPaymentForm } from "@/lib/finix/tokenize";
 import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
 import { formatCents } from "@/lib/format";
-import { resultForDonateTransfer } from "@/components/giving/donateResult";
+import { isUnconfirmedReply, resultForDonateTransfer } from "@/components/giving/donateResult";
 import UnconfirmedPaymentNotice from "@/components/giving/UnconfirmedPaymentNotice";
 import type { FinixPaymentFormInstance } from "@/lib/finix/fraudSession";
 import type { DonorFieldSettings, FrequencyKey, PaymentMethodKey, BrandingModeSettings } from "@/lib/givingLinks/types";
@@ -556,6 +556,13 @@ export default function GivingLinkForm({
       const data = await res.json().catch(() => null);
       walletLog(`${method}: /donate response`, { status: res.status, ok: res.ok, success: data?.success, code: data?.code });
 
+      if (isUnconfirmedReply(data)) {
+        setWalletProcessing(null);
+        setResult({ step: "confirming", totalCents, transferId: data.reference });
+        // Reported as success to the wallet sheet, whose failure state invites another go.
+        return { success: true };
+      }
+
       if (!res.ok || !data?.success) {
         setWalletProcessing(null);
         const errMsg = data?.message || (typeof data?.error === 'string' ? data.error : data?.error?.message) || w("We couldn’t complete your donation. Please try again.");
@@ -1060,6 +1067,12 @@ export default function GivingLinkForm({
           });
 
           const data = await res.json().catch(() => null);
+
+          if (isUnconfirmedReply(data)) {
+            setSubmitting(false);
+            setResult({ step: "confirming", totalCents, transferId: data.reference });
+            return;
+          }
 
           if (!res.ok || !data?.success) {
             setSubmitting(false);

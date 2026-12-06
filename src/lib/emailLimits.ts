@@ -1,6 +1,19 @@
 /** Failures where the email provider refused the send for being over a limit: nothing went out. */
 export const LIMIT_REFUSALS = ["rate_limit_exceeded", "daily_quota_exceeded", "monthly_quota_exceeded"];
 
+/** The provider answered with its own server error. */
+export const PROVIDER_ERRORS = ["internal_server_error", "application_error"];
+/** The provider could not be reached at all: the email may or may not have gone, so it is not sent again. */
+const NO_ANSWER = "application_error: Unable to fetch";
+
+/** Prisma filter for stored failures worth sending again. */
+export function retryableFailureWhere() {
+  return {
+    OR: [...LIMIT_REFUSALS, ...PROVIDER_ERRORS].map((name) => ({ failureReason: { startsWith: name } })),
+    NOT: { failureReason: { startsWith: NO_ANSWER } },
+  };
+}
+
 /** "name: message" for a provider error, so a stored failure says what kind it was. */
 export function describeSendFailure(error: unknown): string {
   const e = error as { name?: string; message?: string } | string | null | undefined;
