@@ -10,6 +10,8 @@ import {
   TEST_HISTORY,
   OPEN_PROBLEMS,
   COST_TABLE,
+  CAPACITY,
+  EVIDENCE_MEANING,
 } from "../data";
 import { REQUESTS_PER_ADDRESS } from "@/lib/auth/loginThrottle";
 import { MAX_GIFTS_PER_ADDRESS } from "@/lib/giving/donationRateLimit";
@@ -47,8 +49,23 @@ describe("platform limits page data", () => {
     expect(rows.filter((r) => r.evidence === "UNKNOWN").length).toBeGreaterThan(0);
   });
 
+  it("explains every source label it uses", () => {
+    const explained = new Set(EVIDENCE_MEANING.map((e) => e.tag));
+    const used = [...HEADLINES.map((h) => h.evidence), ...rows.map((r) => r.evidence), ...CAPACITY.map((c) => c.evidence)];
+    for (const tag of used) expect(explained.has(tag)).toBe(true);
+  });
+
+  it("says in the per-part table which part breaks first, and for every part why", () => {
+    expect(CAPACITY.filter((c) => c.status === "first").length).toBeGreaterThan(0);
+    for (const c of CAPACITY) {
+      expect(c.part.length).toBeGreaterThan(0);
+      expect(c.perMinute.length).toBeGreaterThan(0);
+      expect(c.limitedBy.length).toBeGreaterThan(20);
+    }
+  });
+
   it("fills every table", () => {
-    for (const list of [HEADLINES, ENVIRONMENTS, TEST_HISTORY, OPEN_PROBLEMS, COST_TABLE]) expect(list.length).toBeGreaterThan(0);
+    for (const list of [HEADLINES, ENVIRONMENTS, TEST_HISTORY, OPEN_PROBLEMS, COST_TABLE, CAPACITY]) expect(list.length).toBeGreaterThan(0);
     for (const p of OPEN_PROBLEMS) expect(["High", "Medium", "Low"]).toContain(p.severity);
   });
 });

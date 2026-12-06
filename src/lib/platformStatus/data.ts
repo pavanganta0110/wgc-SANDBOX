@@ -16,8 +16,26 @@ import { API_RATE_LIMIT_PER_MINUTE } from "@/lib/api/apiRateLimit";
  */
 export const LAST_UPDATED = "2026-12-06";
 
-/** Where a statement comes from. Nothing here is a promise unless it says MEASURED. */
-export type Evidence = "MEASURED" | "FROM CODE" | "ESTIMATE" | "NOT TESTED" | "UNKNOWN";
+/**
+ * Where a statement comes from. Nothing here is a promise unless it says MEASURED.
+ *  MEASURED   observed in a test we ran (on a private copy, not on Vercel or the real Finix)
+ *  CHECKED    read from the real system on the date above (a setting, a plan, a count)
+ *  FROM CODE  the code enforces it, read straight from the code
+ *  FROM DOCS  published by the provider (Finix, Resend, Supabase, Vercel); we have not tested it
+ *  ESTIMATE   our own arithmetic or guess
+ *  NOT TESTED / UNKNOWN  nobody has looked yet
+ */
+export type Evidence = "MEASURED" | "CHECKED" | "FROM CODE" | "FROM DOCS" | "ESTIMATE" | "NOT TESTED" | "UNKNOWN";
+
+export const EVIDENCE_MEANING: { tag: Evidence; meaning: string }[] = [
+  { tag: "MEASURED", meaning: "We saw it in a test on a private copy (one laptop, stand-in Finix and email). Not tested on Vercel or the real Finix." },
+  { tag: "CHECKED", meaning: "We read it from the real system on the date above, for example a plan or a setting." },
+  { tag: "FROM CODE", meaning: "The code enforces it. Read straight from the code, so it always matches." },
+  { tag: "FROM DOCS", meaning: "The provider publishes it. We have not tested it ourselves." },
+  { tag: "ESTIMATE", meaning: "Our own arithmetic or guess. Treat it as a rough idea." },
+  { tag: "NOT TESTED", meaning: "Nobody has tried it yet." },
+  { tag: "UNKNOWN", meaning: "We do not know." },
+];
 
 export type Headline = { label: string; value: string; detail: string; tone: "good" | "bad" | "unknown"; evidence: Evidence };
 export type Row = { name: string; value: string; note?: string; evidence: Evidence };
@@ -25,34 +43,95 @@ export type Group = { title: string; intro?: string; rows: Row[] };
 
 export const HEADLINES: Headline[] = [
   {
-    label: "Gift speed we have proven",
+    label: "Safe today",
     value: "About 300 gifts a minute",
-    detail: "5 gifts a second for 3 minutes: 0% failed, 95% of gifts finished within 1.5 seconds, and all 905 charges matched a WGC record.",
+    detail:
+      "5 gifts a second: no gift failed, 95% finished within 1.6 seconds, and every charge matched a WGC record. 17 of 304 receipts failed on the first try and wait for the daily retry. Measured on one laptop, not on the real sandbox.",
     tone: "good",
     evidence: "MEASURED",
   },
   {
-    label: "Where it broke",
-    value: "2,000 gifts a minute",
+    label: "What breaks first",
+    value: "Receipt emails: a few fail at 300 gifts a minute, many at 600",
     detail:
-      "One app copy on a laptop. About 1,350 a minute got through, 19% of requests failed and the slowest gift took 36 seconds. Of 7,072 charges at the stand-in Finix, every one had a WGC record: none lost, doubled or wrong.",
+      "Every receipt has a PDF attached, and the email service only takes 10 requests a second, one per receipt. At 300 gifts a minute 6% of receipts failed on the first try, and at 600 it was 43%. They are not lost: the daily retry sends them later.",
     tone: "bad",
     evidence: "MEASURED",
   },
   {
-    label: "Busy Sunday mix",
-    value: "Fails",
+    label: "Money safety",
+    value: "Never lost, doubled or wrong",
     detail:
-      "72.8 requests a second of gifts, dashboards, giving pages and webhooks together: over half the gifts and webhooks failed. Money records were still correct. Not re-run after the last round of fixes.",
-    tone: "bad",
+      "At every speed we tried, up to 2,000 gifts a minute, every charge at the stand-in Finix had one matching WGC payment. Under heavy load the site gets slower, not wrong.",
+    tone: "good",
     evidence: "MEASURED",
   },
   {
-    label: "10,000 gifts a minute",
-    value: "Not tested",
-    detail: "Needs a different setup (bigger database, queue for slow work, Finix approval). See the cost table below.",
-    tone: "unknown",
-    evidence: "NOT TESTED",
+    label: "200,000 people at once",
+    value: "Not ready",
+    detail:
+      "At today's speed 200,000 gifts would take about 11 hours. Finix, Supabase and the email service would all need to change first. See the build plan.",
+    tone: "bad",
+    evidence: "ESTIMATE",
+  },
+];
+
+export type CapacityStatus = "ok" | "watch" | "first" | "unknown";
+export type CapacityRow = { part: string; perMinute: string; limitedBy: string; status: CapacityStatus; evidence: Evidence };
+
+/** One row per part of the system: how many gifts a minute it can take, and why. Keep the wording plain. */
+export const CAPACITY: CapacityRow[] = [
+  {
+    part: "Finix (takes the card payment)",
+    perMinute: "About 2,000",
+    limitedBy: "Finix's published limit is 100 write requests a second. A gift makes about 5 calls to Finix. We have not asked Finix for more.",
+    status: "ok",
+    evidence: "FROM DOCS",
+  },
+  {
+    part: "Our app (one server copy)",
+    perMinute: "About 1,200",
+    limitedBy: "The processor of one copy. Slower past that (3 to 6 seconds per gift). On Vercel many copies run at once, so the real number is unknown.",
+    status: "ok",
+    evidence: "MEASURED",
+  },
+  {
+    part: "Database (Supabase, Micro size)",
+    perMinute: "Not measured",
+    limitedBy:
+      "Only 60 connections in total, and the app uses a pool of about 15. Each gift makes about 54 database requests. In the laptop test it was not the limit, but a laptop database is faster than the real one.",
+    status: "watch",
+    evidence: "CHECKED",
+  },
+  {
+    part: "Vercel (runs the website)",
+    perMinute: "Not the limit",
+    limitedBy:
+      "It can run thousands of copies at once. The sandbox is on the free Hobby plan, which includes about 1 million requests a month, roughly 200,000 to 300,000 gifts.",
+    status: "ok",
+    evidence: "FROM DOCS",
+  },
+  {
+    part: "Receipt emails (Resend)",
+    perMinute: "About 300 to 600",
+    limitedBy:
+      "Resend allows 10 requests a second, the same on every plan. Each receipt carries a PDF, which cannot be sent in a group, so it is one request per receipt. Failed receipts wait for the daily retry.",
+    status: "first",
+    evidence: "MEASURED",
+  },
+  {
+    part: "Other emails (org notices, reminders, campaigns)",
+    perMinute: "Thousands, once grouping is on",
+    limitedBy: "Emails without an attachment can go 100 to a request. Built and tested on a laptop, not released yet, and off until switched on.",
+    status: "ok",
+    evidence: "MEASURED",
+  },
+  {
+    part: "The whole system today",
+    perMinute: "About 300 clean, 600 with late receipts",
+    limitedBy: "Receipts first, then the database. A big rush slows things down and delays receipts, but does not lose or double a gift.",
+    status: "first",
+    evidence: "MEASURED",
   },
 ];
 
@@ -99,12 +178,17 @@ export const LIMIT_GROUPS: Group[] = [
   },
   {
     title: "Outside services we depend on",
-    intro: "These set the real ceiling. None has been confirmed with the provider yet.",
+    intro: "These set the real ceiling. None has been confirmed with the provider for our own account.",
     rows: [
-      { name: "Finix: charges a second we may send", value: "Unknown", note: "Ask Finix in writing. Needed before any higher-volume test or launch.", evidence: "UNKNOWN" },
-      { name: "Resend: emails a second", value: "Unknown", note: "Receipts failed at the stand-in's 10 a second limit in testing; the real limit is not known.", evidence: "UNKNOWN" },
-      { name: "Vercel: load testing", value: "Only allowed on Enterprise plans", note: "So all load tests so far ran on a private copy, not on Vercel.", evidence: "UNKNOWN" },
-      { name: "Sandbox database plan and size", value: "Not checked", evidence: "UNKNOWN" },
+      { name: "Finix: calls a second we may send", value: "100 writes and 100 reads a second", note: "From Finix's documentation for live accounts; they can raise it. We have not asked, and have not checked the sandbox's limit.", evidence: "FROM DOCS" },
+      { name: "Finix: calls per gift", value: "About 5", note: "Counted at the stand-in Finix in testing. Used for the 2,000 gifts a minute estimate.", evidence: "MEASURED" },
+      { name: "Resend: requests a second", value: "10 (some pages still say 2)", note: "Same on every plan, so upgrading does not raise it. Our account's own limit is not confirmed.", evidence: "FROM DOCS" },
+      { name: "Resend: emails in one request", value: "Up to 100, with no attachments", note: "Receipts carry a PDF, so they cannot be grouped.", evidence: "FROM DOCS" },
+      { name: "Resend: how many emails a month our plan allows", value: "Not checked", evidence: "UNKNOWN" },
+      { name: "Vercel: load testing", value: "Only allowed on Enterprise plans", note: "So all load tests so far ran on a private copy, not on Vercel.", evidence: "FROM DOCS" },
+      { name: "Vercel: sandbox plan", value: "Hobby (free). Live plan not checked.", note: "About 1 million requests a month included. The sandbox site runs in Portland (pdx1), next to its database.", evidence: "CHECKED" },
+      { name: "Supabase: sandbox size", value: "Micro: 60 connections, pool of about 15 for the app", note: "In us-west-2. Next sizes up: Small 90, Large 160, XL 240 connections.", evidence: "CHECKED" },
+      { name: "Supabase: live size", value: "Not checked", note: "Live is on the free plan with no backups, in us-east-1.", evidence: "UNKNOWN" },
     ],
   },
 ];
@@ -118,6 +202,7 @@ export const ENVIRONMENTS: EnvRow[] = [
   { name: "Donor login (donor portal)", sandbox: "Has it", live: "Not yet: a pull request is open and not merged" },
   { name: "Fee changes, admin Transactions page, privacy-gated analytics (still to copy from live)", sandbox: "Not yet", live: "Has them" },
   { name: "Backups", sandbox: "None set up. Backup scripts exist but have never been run.", live: "None: free database plan, no point-in-time recovery" },
+  { name: "Email grouping (100 per request)", sandbox: "Built and tested on a laptop; not released, and off until switched on", live: "Not released" },
   { name: "Load tested", sandbox: "No (private copy only)", live: "No" },
   { name: "Tested with the real Finix test mode", sandbox: "Not yet (stand-in only)", live: "Never" },
   { name: "Ready for 2,000 gifts a minute", sandbox: "No", live: "No" },
@@ -125,6 +210,10 @@ export const ENVIRONMENTS: EnvRow[] = [
 
 export type TestRow = { when: string; what: string; result: string; pass: boolean };
 export const TEST_HISTORY: TestRow[] = [
+  { when: "2026-12-06", what: "Gifts at 300 a minute, 1 minute (database limited to 15 connections, stand-in Finix and email)", result: "0% failed; 95% within 1.6 s; 304 charges all matched; receipts failed 17 of 304 before email grouping, 0 of 305 after", pass: true },
+  { when: "2026-12-06", what: "Gifts at 600 a minute, 1 minute", result: "0% failed; 95% within 1.5 s; 579 charges all matched; receipts failed 248 of 579 before email grouping, 42 of 579 after", pass: false },
+  { when: "2026-12-06", what: "Gifts at 1,200 a minute, 1 minute", result: "0% failed; 95% within 2.7 s (3.7 s after grouping); 1,122 charges all matched; receipts failed 763 of 1,122 before, 522 of 1,101 after", pass: false },
+  { when: "2026-12-06", what: "Gifts at 2,000 a minute, 1 minute", result: "About 1,560 a minute got through, 124 never started, 95% within 6 s; 1,724 charges all matched; receipts failed 1,380 of 1,724 before email grouping, 1,190 of 1,806 after", pass: false },
   { when: "2026-12-05", what: "Gifts at expected load (5 a second, 3 minutes)", result: "0% failed; 95% within 1.5 s; 905 charges, all matched", pass: true },
   { when: "2026-12-05", what: "Giving page at expected load (20 a second)", result: "0% failed; 95% within 14 ms", pass: true },
   { when: "2026-12-05", what: "Webhooks at expected load (5 a second)", result: "0% failed; 95% within 0.95 s", pass: true },
@@ -141,9 +230,12 @@ export const OPEN_PROBLEMS: Problem[] = [
   { title: "New access rules not checked by a person", severity: "Medium", detail: "The tests pass, but nobody has signed in as a fundraiser or used \"view as\" on the sandbox dashboards since the rules were copied in." },
   { title: "Sandbox settings not set", severity: "Low", detail: "No error tracking (Sentry), text-message codes (Twilio), reCAPTCHA, forced admin two-step sign-in or Google/Apple sign-in. Finix test mode has never been run." },
   { title: "Busy Sunday load fails", severity: "High", detail: "Gifts, dashboards and pages all slow down and fail together. Needs more app copies, a bigger database and a queue for slow work." },
-  { title: "Finix and Resend limits not confirmed", severity: "High", detail: "We do not know how many charges or emails a second they allow us." },
+  { title: "Finix and Resend limits not confirmed for our accounts", severity: "Medium", detail: "Their published limits are 100 writes a second (Finix) and 10 requests a second (Resend). We have not asked either for more, and we do not need to until we get close to 2,000 gifts a minute." },
+  { title: "Database is the smallest size", severity: "Medium", detail: "Supabase Micro has 60 connections in total and the app uses about 15. It was not the limit on a laptop, but it has not been tested on the real Supabase. A bigger size (XL, about $210 a month) is the first upgrade in the plan." },
+  { title: "Login and account emails share the same email limit", severity: "Medium", detail: "A rush of gifts can use up the email limit that login codes and password resets also need. We have not yet checked how those are sent, or put them ahead of receipts." },
+  { title: "Free Vercel plan on the sandbox", severity: "Low", detail: "Hobby includes about 1 million requests a month, roughly 200,000 to 300,000 gifts. Live's plan has not been checked." },
   { title: "Recovery depends on Finix behaving as documented", severity: "Medium", detail: "Looking up a charge by its key and refusing duplicates were read from Finix's docs but never tested against Finix." },
-  { title: "Receipts fail at high volume", severity: "Medium", detail: "At 2,000 a minute most receipt emails failed at the stand-in's send limit. The daily retry has not been tested at that size." },
+  { title: "Receipts fail above about 300 to 600 gifts a minute", severity: "High", detail: "Each receipt has a PDF, so it cannot be sent in a group and uses one of the 10 requests a second. Failed receipts are not lost but wait for the daily retry, which has not been tested at that size. Planned: a receipt waiting list, retry every few minutes, an alarm; optionally a download link instead of the PDF." },
   { title: "Old sandbox recurring gifts without a record", severity: "Low", detail: "27 charges ($4,180.95) found; 15 were recorded. 12 ($755.68) remain; their original gift and fee details were never saved." },
   { title: "Weekly gift charged $24.72, not $23.00", severity: "Medium", detail: "Four sandbox charges on one weekly gift were $24.72 while Finix shows $23.00. Cause unknown. WGC staff are now emailed when a recurring charge differs." },
   { title: "25 automated tests fail", severity: "Low", detail: "The same 25 fail on the unchanged code before our fixes, so they are not caused by them." },
@@ -164,6 +256,7 @@ export const COST_NOTES =
 export const REPORT_FILES = [
   "docs/load-testing/2026-12-05-results.md: full break-test report and the fix list",
   "docs/load-testing/2026-12-05-build-plan-200k.md: plan for a 200,000-gift spike",
+  "docs/load-testing/2026-12-05-upgrade-plan-2000-per-minute.md: Supabase, Vercel and Resend upgrade steps for 2,000 gifts a minute",
   "docs/load-testing/2026-12-05-backfill-preview.md: the unrecorded recurring charges",
   "docs/load-testing/harness/: the test tools, safe to re-run on a private copy",
 ];

@@ -3,6 +3,8 @@ import { getAdminSession } from "@/lib/auth/session";
 import {
   LAST_UPDATED,
   HEADLINES,
+  CAPACITY,
+  EVIDENCE_MEANING,
   LIMIT_GROUPS,
   ENVIRONMENTS,
   TEST_HISTORY,
@@ -11,12 +13,15 @@ import {
   COST_NOTES,
   REPORT_FILES,
   type Evidence,
+  type CapacityStatus,
 } from "@/lib/platformStatus/data";
 
 export const dynamic = "force-dynamic";
 
 const EVIDENCE_STYLE: Record<Evidence, string> = {
   MEASURED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  CHECKED: "bg-teal-50 text-teal-700 border-teal-200",
+  "FROM DOCS": "bg-indigo-50 text-indigo-700 border-indigo-200",
   "FROM CODE": "bg-sky-50 text-sky-700 border-sky-200",
   ESTIMATE: "bg-amber-50 text-amber-700 border-amber-200",
   "NOT TESTED": "bg-slate-100 text-slate-600 border-slate-200",
@@ -27,6 +32,13 @@ const TONE_STYLE = {
   good: "border-emerald-200 bg-emerald-50",
   bad: "border-red-200 bg-red-50",
   unknown: "border-slate-200 bg-white",
+};
+
+const STATUS_STYLE: Record<CapacityStatus, { label: string; className: string }> = {
+  first: { label: "Breaks first", className: "bg-red-100 text-red-700" },
+  watch: { label: "Watch", className: "bg-amber-100 text-amber-700" },
+  ok: { label: "Not the limit", className: "bg-emerald-100 text-emerald-700" },
+  unknown: { label: "Unknown", className: "bg-slate-100 text-slate-600" },
 };
 
 const SEVERITY_STYLE = { High: "bg-red-100 text-red-700", Medium: "bg-amber-100 text-amber-700", Low: "bg-slate-100 text-slate-600" };
@@ -63,8 +75,7 @@ export default async function LimitsAndReportsPage() {
       <h1 className="text-xl font-bold text-slate-900">Limits &amp; Reports</h1>
       <p className="mt-1 text-sm text-slate-500">
         What the platform can handle right now, what failed in testing, and what is still unknown. Last updated {LAST_UPDATED}
-        {deployed ? ` · this site is running version ${deployed}` : ""}. Only <Tag evidence="MEASURED" /> numbers were observed in a test; the others
-        say where they come from.
+        {deployed ? ` · this site is running version ${deployed}` : ""}. Every number says where it comes from (see the key below).
       </p>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -79,6 +90,30 @@ export default async function LimitsAndReportsPage() {
           </div>
         ))}
       </div>
+
+      <Section
+        title="How many gifts a minute can each part handle?"
+        intro="A gift only goes as fast as the slowest part. The part marked “Breaks first” is the one to fix first."
+      >
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="min-w-full divide-y divide-slate-100">
+            <thead className="bg-slate-50">
+              <tr><th className={th}>Part</th><th className={th}>Gifts a minute</th><th className={th}>Why</th><th className={th}>Status</th><th className={th}>Source</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {CAPACITY.map((c, i) => (
+                <tr key={c.part} className={i === CAPACITY.length - 1 ? "bg-slate-50" : ""}>
+                  <td className={`${td} font-medium text-slate-900`}>{c.part}</td>
+                  <td className={`${td} whitespace-nowrap font-semibold text-slate-900`}>{c.perMinute}</td>
+                  <td className={`${td} max-w-md`}>{c.limitedBy}</td>
+                  <td className={td}><span className={`inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[c.status].className}`}>{STATUS_STYLE[c.status].label}</span></td>
+                  <td className={td}><Tag evidence={c.evidence} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
 
       <Section title="Sandbox and live" intro="Live is not queried by this page. These are the last things we confirmed.">
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -172,6 +207,17 @@ export default async function LimitsAndReportsPage() {
           </table>
         </div>
         <p className="mt-2 text-xs text-slate-500"><Tag evidence="ESTIMATE" /> {COST_NOTES}</p>
+      </Section>
+
+      <Section title="Key: where each number comes from">
+        <ul className="space-y-1.5">
+          {EVIDENCE_MEANING.map((e) => (
+            <li key={e.tag} className="flex items-start gap-3 text-sm text-slate-700">
+              <span className="w-24 shrink-0"><Tag evidence={e.tag} /></span>
+              <span>{e.meaning}</span>
+            </li>
+          ))}
+        </ul>
       </Section>
 
       <Section title="Full reports and how to keep this page current">
