@@ -31,12 +31,16 @@ const db = vi.hoisted(() => {
     {},
     {
       get(_t, model: string) {
+        if (model === "$queryRaw") return vi.fn(async () => []);
+        if (model === "$transaction") return vi.fn(async (arg: unknown) => (typeof arg === "function" ? (arg as (tx: unknown) => unknown)(prisma) : Promise.all(arg as unknown[])));
         const find = (args?: { where?: Where }) => (tables[model] ?? []).filter((r) => matches(r, args?.where));
         return {
           findMany: vi.fn(async (a) => find(a)),
           findFirst: vi.fn(async (a) => find(a)[0] ?? null),
           findUnique: vi.fn(async (a) => find(a)[0] ?? null),
           count: vi.fn(async (a) => find(a).length),
+          groupBy: vi.fn(async () => []),
+          updateMany: vi.fn(async () => ({ count: 1 })),
           upsert: vi.fn(async () => ({})),
           update: vi.fn(async () => ({})),
           create: vi.fn(async () => ({})),

@@ -11,6 +11,7 @@ const prismaMock = vi.hoisted(() => ({
   finixRefundOrReversal: { findMany: vi.fn() },
   finixSubscription: { findMany: vi.fn() },
   orgEmailLog: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+  $queryRaw: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 const scope = vi.hoisted(() => ({ resolveViewScope: vi.fn() }));
@@ -68,6 +69,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   prismaMock.orgEmailLog.findMany.mockResolvedValue([]);
   prismaMock.orgEmailLog.count.mockResolvedValue(0);
+  prismaMock.$queryRaw.mockResolvedValue([{ donors: 0 }]);
   prismaMock.orgEmailLog.findFirst.mockResolvedValue({
     id: "log-1",
     churchId: "c1",
@@ -129,6 +131,8 @@ describe.each([
       expect(where).toContain('"churchId":"c1"');
       expect(where).toContain('{"category":"DONATION_RECEIPT","relatedEntityType":"Payment","relatedEntityId":{"in":["pay-own"]}}');
     }
+    // The donors-reached count must not use the organization-wide database count.
+    expect(prismaMock.$queryRaw).not.toHaveBeenCalled();
     const where = listWhere();
     for (const id of ["ext-own", "link-own", "inv-own", "invpay-own", "order-own", "RV-own"]) expect(where).toContain(id);
     expect(where).not.toContain("ANNUAL_STATEMENT");

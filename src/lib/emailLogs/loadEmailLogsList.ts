@@ -9,9 +9,22 @@ const asDate = (value: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `
 const dayStart = (value: string) => startOfDayCentral(asDate(value));
 const dayEnd = (value: string) => endOfDayCentral(asDate(value));
 
-/** Counted in the database: `distinct` would read every sent email into the server first. */
-async function countDonorsReached(churchId: string, { category, status, search, from, to }: EmailLogsListFilters): Promise<number> {
+/**
+ * Whole organization: counted in the database, because `distinct` would read every sent email into the server first.
+ * A person limited to their own records (`scope`) has a small set, so it is read through the same `where` as the list
+ * and can never count anyone else's emails.
+ */
+async function countDonorsReached(
+  churchId: string,
+  { category, status, search, from, to }: EmailLogsListFilters,
+  scope: Prisma.OrgEmailLogWhereInput | null,
+  where: Prisma.OrgEmailLogWhereInput
+): Promise<number> {
   if (status && status !== "SENT") return 0;
+  if (scope) {
+    const rows = await prisma.orgEmailLog.findMany({ where: { ...where, status: "SENT", donorId: { not: null } }, select: { donorId: true }, distinct: ["donorId"] });
+    return rows.length;
+  }
   const like = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
   const rows = await prisma.$queryRaw<{ donors: number }[]>`
     SELECT COUNT(DISTINCT "donorId")::int AS donors FROM "OrgEmailLog"
@@ -74,7 +87,7 @@ export async function loadEmailLogsList(
     prisma.orgEmailLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     prisma.orgEmailLog.count({ where }),
     prisma.orgEmailLog.count({ where: { ...where, status: "SENT" } }),
-    countDonorsReached(churchId, filters),
+    countDonorsReached(churchId, filters, scope, where),
   ]);
 
   return {
