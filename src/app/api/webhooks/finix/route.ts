@@ -33,6 +33,7 @@ import { triggerRecoveryOnPaymentFailure } from "@/lib/subscriptions/recoveryAut
 import { recoverHeldSetupLink } from "@/lib/subscriptions/completeSetupLink";
 import { getFeeRates } from "@/lib/giving/merchantRates";
 import { recurringChargePaymentData } from "@/lib/subscriptions/recurringChargePayment";
+import { alertIfRecurringAmountDiffers } from "@/lib/subscriptions/chargeAmountCheck";
 import { withLedgerRow } from "@/lib/ledger/loadLedger";
 import { handleMerchantTermination } from "@/lib/onboarding/handleMerchantTermination";
 import { recordWebhookProcessingFailure } from "@/lib/monitoring/webhookHealth";
@@ -551,6 +552,10 @@ export async function syncFinixDataFromWebhookEvent(
             }
 
             if (newRecurringPayment) {
+              const recorded = newRecurringPayment;
+              runAfterResponse(async () => {
+                await alertIfRecurringAmountDiffers({ churchId, subscription: sub, finixTransferId: data.id, chargedCents: data.amount, chargedAt: recorded.createdAt });
+              });
               if (newRecurringPayment.status === "FAILED") {
                 await notifyRecurringChargeFailed(churchId, data.failure_message);
               }
