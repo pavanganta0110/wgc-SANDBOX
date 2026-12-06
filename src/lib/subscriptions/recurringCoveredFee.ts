@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
 import { syncFeesForTransfer } from "@/lib/finix/sync/syncFees";
 import { calculateWgcFeeAmounts } from "@/lib/giving/feeCalculator";
-import { HIGHEST_RATES } from "@/lib/giving/feeRates";
+import { HIGHEST_RATES, MAX_FIXED_CENTS } from "@/lib/giving/feeRates";
+import { isBankInstrumentType } from "@/lib/finix/instrumentType";
 
 /**
  * When a donor covers the fee on a monthly card gift, WGC's fee is the whole
@@ -26,16 +27,17 @@ import { HIGHEST_RATES } from "@/lib/giving/feeRates";
 const MIN_AGE_HOURS = 24;
 const MAX_AGE_DAYS = 30;
 const PAGE_SIZE = 500;
+const BANK_TYPES = ["BANK_ACCOUNT"];
 const RUN_BUDGET_MS = 240_000;
 
-export function recurringCoveredFeeCents(input: { chargedCents: number; donationCents: number; billedSubscriptionFeeCents: number }): number {
-  const { chargedCents, donationCents, billedSubscriptionFeeCents } = input;
+export function recurringCoveredFeeCents(input: { chargedCents: number; donationCents: number; billedSubscriptionFeeCents: number; bank?: boolean }): number {
+  const { chargedCents, donationCents, billedSubscriptionFeeCents, bank } = input;
   const coveredCents = chargedCents - donationCents;
   if (donationCents <= 0 || coveredCents <= 0 || billedSubscriptionFeeCents <= 0) return 0;
   // No organization's rates can charge a donor more than this, so a larger
   // charge means the stored donation does not belong to it (e.g. the amount was
   // changed). Deliberately not today's rates: older gifts keep older prices.
-  const highestCharge = calculateWgcFeeAmounts({ donationAmountCents: donationCents, donorCoversFee: true, paymentMethod: "CARD", isRecurring: true, rates: HIGHEST_RATES }).amountToChargeCents;
+  const highestCharge = calculateWgcFeeAmounts({ donationAmountCents: donationCents, donorCoversFee: true, paymentMethod: bank ? "ACH" : "CARD", isRecurring: true, rates: HIGHEST_RATES }).amountToChargeCents;
   if (chargedCents > highestCharge + 1) return 0;
   return Math.max(0, Math.round(coveredCents - billedSubscriptionFeeCents));
 }
@@ -48,11 +50,17 @@ type ChargePayment = {
   finixTransferId: string | null;
   amountCents: number | null;
   donationAmountCents: number | null;
+  paymentMethodType: string | null;
 };
 
 async function collectForCharge(payment: ChargePayment): Promise<CoveredFeeOutcome> {
   const finixTransferId = payment.finixTransferId;
   if (!finixTransferId || !payment.churchId) return "skipped";
+
+  // A bank gift only has something to collect when the donor was charged more than any ordinary bank fee
+  // (the large-gift fee). This leaves every other bank gift untouched, with no call to Finix.
+  const bank = isBankInstrumentType(payment.paymentMethodType);
+  if (bank && (payment.amountCents ?? 0) - (payment.donationAmountCents ?? 0) <= MAX_FIXED_CENTS) return "skipped";
 
   // Nothing is taken from a gift that has since been refunded, returned or disputed.
   if (await prisma.finixRefundOrReversal.findFirst({ where: { finixOriginalTransferId: finixTransferId }, select: { id: true } })) return "skipped";
@@ -73,6 +81,7 @@ async function collectForCharge(payment: ChargePayment): Promise<CoveredFeeOutco
     chargedCents: payment.amountCents ?? 0,
     donationCents: payment.donationAmountCents ?? 0,
     billedSubscriptionFeeCents: billedCents,
+    bank,
   });
   if (amountCents < 1) return "skipped";
 
@@ -120,10 +129,11 @@ export async function collectDueRecurringCoveredFees(now: Date = new Date()) {
         finixSubscriptionId: { not: null },
         finixTransferId: { not: null },
         donorCoversFee: true,
-        paymentMethodType: "PAYMENT_CARD",
+        // Card gifts, and bank gifts too: a bank gift of $100 or more pays the large-gift fee, of which Finix bills only its own part.
+        paymentMethodType: { in: ["PAYMENT_CARD", ...BANK_TYPES] },
         createdAt: { gte: since > oldest ? since : oldest, lte: new Date(now.getTime() - MIN_AGE_HOURS * 60 * 60 * 1000) },
       },
-      select: { id: true, churchId: true, finixTransferId: true, amountCents: true, donationAmountCents: true },
+      select: { id: true, churchId: true, finixTransferId: true, amountCents: true, donationAmountCents: true, paymentMethodType: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: PAGE_SIZE,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

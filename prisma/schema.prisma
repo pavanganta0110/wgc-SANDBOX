@@ -392,6 +392,11 @@ model Church {
   // is_terminated: true) — see the webhook handler. terminatedAt/
   // terminationReason are only meaningful when status is TERMINATED.
   status                        String
+  // Set once, when the organization is created on approval, if WGC approved it on or after
+  // 2026-12-06: from then its donor-covered bank gifts of $100 or more pay the large-gift bank
+  // fee (src/lib/giving/achLargeGiftFee.ts). Null = every organization approved earlier: 25 cents,
+  // unchanged. Never filled in from createdAt.
+  achLargeGiftFeeFrom           DateTime?
   terminatedAt                  DateTime?
   terminationReason             String?
   // Organization identity used on annual donation statements and the

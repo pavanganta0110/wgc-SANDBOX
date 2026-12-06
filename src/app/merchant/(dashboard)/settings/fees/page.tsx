@@ -58,6 +58,11 @@ export default async function FeesSettingsPage() {
         </div>
       </div>
 
+      {(rates.achLargeGiftFeeCents ?? 0) > 0 && (rates.achLargeGiftThresholdCents ?? 0) > 0 && (
+        <p className="text-xs text-slate-500 mb-3">
+          When a donor covers the fee on a bank gift of {formatCents(rates.achLargeGiftThresholdCents ?? 0)} or more, the bank fee is {formatCents(rates.achLargeGiftFeeCents ?? 0)} instead of {formatCents(achFixed)}. When your organization pays the fee, it stays {formatCents(achFixed)}.
+        </p>
+      )}
       <p className="text-xs text-slate-500 mb-6">
         Monthly card gifts: {rates.recurringCardBps / 100}% + {formatCents(rates.recurringCardFixedCents)}. American Express one-time gifts: {rates.orgAmexBps / 100}% + {formatCents(cardFixed)}.
         {rates.orgMastercardBps !== rates.orgCardBps && <> Mastercard one-time gifts: {rates.orgMastercardBps / 100}% + {formatCents(cardFixed)}.</>}

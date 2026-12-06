@@ -6,6 +6,7 @@ vi.mock("@/lib/email", () => ({ sendWgcEmail: (opts: unknown) => mockSendWgcEmai
 
 const mockPrisma: any = {
   church: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+  onboardingApplication: { findUnique: vi.fn().mockResolvedValue({ approvedAt: new Date("2026-01-01T00:00:00Z") }) },
   user: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   emailLog: { create: vi.fn().mockResolvedValue(undefined) },
   // provisionChurchAccount wraps the existingUser check + create/update in
@@ -48,6 +49,27 @@ beforeEach(() => {
 });
 
 describe("provisionChurchAccount", () => {
+  it("marks an organization approved on or after 2026-12-06 for the large-gift bank fee, and one approved earlier not", async () => {
+    const { provisionChurchAccount } = await load();
+    const approvedAt = new Date("2026-12-08T15:00:00Z");
+    mockPrisma.onboardingApplication.findUnique.mockResolvedValueOnce({ approvedAt });
+    await provisionChurchAccount(baseApp());
+    expect(mockPrisma.church.create.mock.calls[0][0].data.achLargeGiftFeeFrom).toEqual(approvedAt);
+
+    mockPrisma.onboardingApplication.findUnique.mockResolvedValueOnce({ approvedAt: new Date("2026-11-20T15:00:00Z") });
+    await provisionChurchAccount(baseApp({ id: "app-2" }));
+    expect(mockPrisma.church.create.mock.calls[1][0].data.achLargeGiftFeeFrom).toBeNull();
+  });
+
+  it("never changes the marker of an organization that already exists", async () => {
+    const { provisionChurchAccount } = await load();
+    mockPrisma.church.findFirst.mockResolvedValue({ id: "church-1" });
+    mockPrisma.church.update.mockResolvedValue({ id: "church-1" });
+    await provisionChurchAccount(baseApp());
+    expect(mockPrisma.church.create).not.toHaveBeenCalled();
+    expect(JSON.stringify(mockPrisma.church.update.mock.calls[0][0].data)).not.toContain("achLargeGiftFeeFrom");
+  });
+
   it("creates a User (with its name backfilled from OnboardingApplication.contactName) and sends the dashboard-access email when no account exists yet", async () => {
     const { provisionChurchAccount } = await load();
     const result = await provisionChurchAccount(baseApp());

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { applyRecurringFeeProfile, planRecurringFeeProfile, subscriptionRates } from "@/lib/finix/recurringFeeProfile";
 import { DEFAULT_RATES, FeeRates, parseFeeRates, RATE_FIELDS, raisedRates } from "./feeRates";
-import { getFeeRates } from "./merchantRates";
+import { getFeeRates, getStoredRates } from "./merchantRates";
 
 /** Setting an organization's rates (WGC staff only; the callers check that). Rows are added, never edited. */
 
@@ -48,11 +48,18 @@ export async function saveMerchantPricing(input: {
 }) {
   const now = input.now ?? new Date();
   const current = await getFeeRates(input.churchId, now);
+  // The large-gift bank fee override is not on the standard rates form: a save keeps what staff last set for it.
+  const stored = await getStoredRates(input.churchId, now);
+  const rates: FeeRates = { ...input.rates };
+  for (const key of ["achLargeGiftFeeCents", "achLargeGiftThresholdCents"] as const) {
+    if (rates[key] === undefined && stored?.[key] !== undefined) rates[key] = stored[key];
+  }
   const scheduled = await prisma.merchantPricing.count({ where: { churchId: input.churchId, cancelledAt: null, effectiveAt: { gt: now } } });
-  if (!scheduled && RATE_FIELDS.every((f) => current[f.key] === input.rates[f.key])) throw new PricingError("Nothing changed.");
+  if (!scheduled && RATE_FIELDS.every((f) => current[f.key] === rates[f.key]) && (rates.achLargeGiftFeeCents ?? current.achLargeGiftFeeCents ?? 0) === (current.achLargeGiftFeeCents ?? 0) && (rates.achLargeGiftThresholdCents ?? current.achLargeGiftThresholdCents ?? 0) === (current.achLargeGiftThresholdCents ?? 0)) throw new PricingError("Nothing changed.");
   const effectiveAt = effectiveAtFor(input.effectiveDate, now);
   const days = noticeDays();
-  if (raisedRates(current, input.rates).length && effectiveAt.getTime() < now.getTime() + days * DAY_MS) {
+  const largeGiftRaised = (rates.achLargeGiftFeeCents ?? 0) > (current.achLargeGiftFeeCents ?? 0);
+  if ((raisedRates(current, rates).length || largeGiftRaised) && effectiveAt.getTime() < now.getTime() + days * DAY_MS) {
     throw new PricingError(`A higher fee needs ${days} days' notice. Choose a start date of ${earliestIncreaseDate(now)} or later.`);
   }
   const [, row] = await prisma.$transaction([
@@ -61,7 +68,7 @@ export async function saveMerchantPricing(input: {
     prisma.merchantPricing.create({
       data: {
         churchId: input.churchId,
-        ratesJson: input.rates,
+        ratesJson: rates,
         effectiveAt,
         note: input.note?.trim().slice(0, 500) || null,
         finixBaseFeeProfileId: input.baseFeeProfileId || null,

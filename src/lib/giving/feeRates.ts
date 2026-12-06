@@ -20,7 +20,19 @@ export const RATE_FIELDS = [
 ] as const;
 
 export type RateKey = (typeof RATE_FIELDS)[number]["key"];
-export type FeeRates = Record<RateKey, number>;
+/**
+ * Large-gift bank fee (see achLargeGiftFee.ts). Optional, and all zero/absent for an organization that does not
+ * have it. Set by the server from the organization's approval date (or WGC staff's override), never typed in by a donor.
+ */
+export type AchLargeGiftRates = {
+  /** Flat bank fee when a donor covers a gift of at least the threshold. 0 or absent = off. */
+  achLargeGiftFeeCents?: number;
+  /** The gift size (cents) from which that fee applies. 0 or absent = off. */
+  achLargeGiftThresholdCents?: number;
+  /** 1 = also applies to recurring bank gifts (only once recurring covered fees are being collected). */
+  achLargeGiftRecurring?: number;
+};
+export type FeeRates = Record<RateKey, number> & AchLargeGiftRates;
 
 export const DEFAULT_RATES: FeeRates = {
   orgCardBps: 230,
@@ -41,10 +53,25 @@ export const DEFAULT_RATES: FeeRates = {
 // Upper limits on what can be entered, so a typing slip (24% for 2.4%) is refused.
 export const MAX_BASIS_POINTS = 500;
 export const MAX_FIXED_CENTS = 100;
+export const MAX_LARGE_GIFT_FEE_CENTS = 1000;
+export const MAX_LARGE_GIFT_THRESHOLD_CENTS = 100_000_000;
 
-export const HIGHEST_RATES = Object.fromEntries(
-  RATE_FIELDS.map((f) => [f.key, f.kind === "percent" ? MAX_BASIS_POINTS : MAX_FIXED_CENTS])
-) as FeeRates;
+export const HIGHEST_RATES = {
+  ...(Object.fromEntries(RATE_FIELDS.map((f) => [f.key, f.kind === "percent" ? MAX_BASIS_POINTS : MAX_FIXED_CENTS])) as Record<RateKey, number>),
+  // The most any organization's rates can charge a covering donor on a bank gift of any size.
+  achLargeGiftFeeCents: MAX_LARGE_GIFT_FEE_CENTS,
+  achLargeGiftThresholdCents: 1,
+  achLargeGiftRecurring: 1,
+} as FeeRates;
+
+/** The flat bank fee a donor-covered gift of this size pays under the large-gift rule, or null when the rule does not apply. */
+export function achLargeGiftFeeFor(rates: FeeRates, donationCents: number, isRecurring: boolean): number | null {
+  const fee = rates.achLargeGiftFeeCents ?? 0;
+  const threshold = rates.achLargeGiftThresholdCents ?? 0;
+  if (fee <= 0 || threshold <= 0 || donationCents < threshold) return null;
+  if (isRecurring && rates.achLargeGiftRecurring !== 1) return null;
+  return fee;
+}
 
 export function parseFeeRates(value: unknown): { rates: FeeRates } | { error: string } {
   if (!value || typeof value !== "object") return { error: "Rates are missing" };
@@ -56,6 +83,14 @@ export function parseFeeRates(value: unknown): { rates: FeeRates } | { error: st
       return { error: `${field.group}: ${field.label} must be between 0 and ${field.kind === "percent" ? `${max / 100}%` : `${max}¢`}` };
     }
     rates[field.key] = n;
+  }
+  // Optional per-organization override of the large-gift bank fee; absent keys are not part of the stored rates.
+  const extra = value as Record<string, unknown>;
+  for (const [key, max] of [["achLargeGiftFeeCents", MAX_LARGE_GIFT_FEE_CENTS], ["achLargeGiftThresholdCents", MAX_LARGE_GIFT_THRESHOLD_CENTS]] as const) {
+    const n = extra[key];
+    if (n === undefined || n === null) continue;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > max) return { error: `${key} must be a whole number of cents between 0 and ${max}` };
+    rates[key] = n;
   }
   return { rates };
 }

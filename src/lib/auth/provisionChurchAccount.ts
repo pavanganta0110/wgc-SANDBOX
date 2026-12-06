@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sendWgcEmail, sendWgcAdminEmail } from "@/lib/email";
+import { achLargeGiftFeeFromApproval } from "@/lib/giving/achLargeGiftFee";
 
 /**
  * Runs when an OnboardingApplication is approved. Creates (or updates) the
@@ -42,6 +43,10 @@ options: {
   });
 
   if (!church) {
+    // The large-gift bank fee follows the approval date: set once here, at creation, and never changed after.
+    // An application approved before the cutoff (e.g. provisioned late by a manual retry) keeps 25 cents.
+    const approval = await prisma.onboardingApplication.findUnique({ where: { id: app.id }, select: { approvedAt: true } });
+    const achLargeGiftFeeFrom = achLargeGiftFeeFromApproval(approval?.approvedAt ?? new Date());
     let slug = slugBase;
     let suffix = 1;
     while (await prisma.church.findUnique({ where: { slug } })) {
@@ -59,6 +64,7 @@ options: {
           finixIdentityId: app.finixIdentityId,
           finixApplicationId: app.finixApplicationId,
           status: "ACTIVE",
+          achLargeGiftFeeFrom,
         },
       });
     } catch (err) {

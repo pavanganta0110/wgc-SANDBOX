@@ -1,4 +1,4 @@
-import { DEFAULT_RATES, FeeRates } from "./feeRates";
+import { achLargeGiftFeeFor, DEFAULT_RATES, FeeRates } from "./feeRates";
 
 export const WGC_PRICING = {
   donorCovered: {
@@ -18,7 +18,7 @@ export const WGC_PRICING = {
   },
 } as const;
 
-export const FEE_CALCULATION_VERSION = "wgc_fee_matrix_v5";
+export const FEE_CALCULATION_VERSION = "wgc_fee_matrix_v6";
 
 export function normalizeCardBrand(brand: string | null | undefined): string {
   if (!brand) return "UNKNOWN";
@@ -94,7 +94,10 @@ export function calculateWgcFeeAmounts(input: FeeCalculationInput): FeeCalculati
   });
 
   if (isAch) {
-    const fixed = isRecurring ? rates.recurringAchFixedCents : donorCoversFee ? rates.coveredAchFixedCents : rates.orgAchFixedCents;
+    const standard = isRecurring ? rates.recurringAchFixedCents : donorCoversFee ? rates.coveredAchFixedCents : rates.orgAchFixedCents;
+    // Large-gift rule: only when the donor covers the fee, and it replaces (is not added to) the standard flat fee.
+    // An organization that absorbs the fee never pays it.
+    const fixed = (donorCoversFee ? achLargeGiftFeeFor(rates, donationAmountCents, Boolean(isRecurring)) : null) ?? standard;
     return donorCoversFee ? covered(donationAmountCents + fixed, 0, fixed) : organizationPaid(0, fixed);
   }
 

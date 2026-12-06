@@ -57,6 +57,7 @@ export default function FeesPage() {
                 <h3 className="text-xl font-bold text-wgc-navy-900 mb-2">ACH / eCheck Donations</h3>
                 <p className="text-3xl font-black text-wgc-navy-900 tracking-tight mb-2">$0.25</p>
                 <p className="text-sm text-slate-500">flat per transfer</p>
+                <p className="text-[11px] text-slate-400 mt-3 border-t border-slate-200/50 pt-2 font-medium">For organizations approved on or after December 6, 2026: when the donor chooses to cover the fee on an ACH donation of $100.00 or more, the flat fee is $3.00 instead of $0.25. When the organization pays the fee, or the donation is under $100.00, it is $0.25. Organizations approved earlier keep $0.25.</p>
               </div>
             </div>
 

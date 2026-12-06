@@ -65,10 +65,10 @@ describe("collectDueRecurringCoveredFees", () => {
     expect(createCustomFee).toHaveBeenCalledWith(expect.objectContaining({ merchant: "MU1", amountCents: 290 }));
   });
 
-  it("only looks at succeeded, donor-covered monthly card charges at least a day old and after the start date", async () => {
+  it("only looks at succeeded, donor-covered monthly card and bank charges at least a day old and after the start date", async () => {
     await collectDueRecurringCoveredFees(NOW);
     const { where } = mockPrisma.payment.findMany.mock.calls[0][0];
-    expect(where).toMatchObject({ status: "SUCCEEDED", donorCoversFee: true, paymentMethodType: "PAYMENT_CARD", finixSubscriptionId: { not: null } });
+    expect(where).toMatchObject({ status: "SUCCEEDED", donorCoversFee: true, paymentMethodType: { in: ["PAYMENT_CARD", "BANK_ACCOUNT"] }, finixSubscriptionId: { not: null } });
     expect(where.createdAt).toEqual({ gte: new Date("2026-12-04T01:48:00Z"), lte: new Date("2026-12-11T18:30:00Z") });
   });
 
