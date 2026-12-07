@@ -108,6 +108,8 @@ export default async function GivingLinkPublicPage({
             defaultRecurringAmountCents={
               give === "monthly" && link.recurringEnabled && /^\d{3,9}$/.test(amount ?? "") && Number(amount) >= 100 ? Number(amount) : link.defaultRecurringAmountCents
             }
+            // ?amount=2500 on its own reopens a one-time gift on that amount (payment-failed retry link).
+            oneTimeAmountCents={give !== "monthly" && /^\d{3,9}$/.test(amount ?? "") ? Number(amount) : null}
             allowedPaymentMethods={allowedPaymentMethods}
             feeCoverEnabled={link.feeCoverEnabled}
             feeCoverDefaultOn={link.feeCoverDefaultOn}

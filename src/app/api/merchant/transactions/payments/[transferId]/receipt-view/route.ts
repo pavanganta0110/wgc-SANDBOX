@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { renderDonationReceiptPdfForPayment } from "@/lib/giving/generateReceipt";
+import { canIssueReceipt, NO_RECEIPT_MESSAGE } from "@/lib/giving/receiptEligibility";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { buildOneTransferScope } from "@/lib/auth/scopes";
@@ -31,9 +32,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ transfe
 
   const payment = await prisma.payment.findFirst({
     where: { finixTransferId: transferId, churchId: auth.churchId },
-    select: { id: true },
+    select: { id: true, status: true },
   });
   if (!payment) return NextResponse.json({ error: "Payment not found" }, { status: 404 });
+  if (!canIssueReceipt(payment.status)) return NextResponse.json({ error: NO_RECEIPT_MESSAGE }, { status: 409 });
 
   const { pdf, fileName } = await renderDonationReceiptPdfForPayment(payment.id, auth.churchId);
   return new NextResponse(new Uint8Array(pdf), {

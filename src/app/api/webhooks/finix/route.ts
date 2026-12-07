@@ -414,6 +414,14 @@ export async function syncFinixDataFromWebhookEvent(
           }
         }
 
+        if (newStatus === "FAILED") {
+          // After the response, like the receipt: the email provider must not hold up the webhook.
+          runAfterResponse(async () => {
+            const { sendPaymentFailedEmail } = await import("@/lib/giving/sendPaymentFailedEmail");
+            await sendPaymentFailedEmail(priorPayment.id, churchId, { failureCode: data.failure_code });
+          });
+        }
+
         if (
           priorPayment.status !== "SUCCEEDED" &&
           (data.state || "").toUpperCase() === "SUCCEEDED"

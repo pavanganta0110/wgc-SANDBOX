@@ -18,6 +18,8 @@ export interface SendPaymentUpdateLinkParams {
   };
   donor: { id: string; email: string };
   createdByUserId: string | null;
+  /** True when a charge just failed, so the email says so rather than only asking for a new payment method. */
+  paymentFailed?: boolean;
 }
 
 export interface SendPaymentUpdateLinkResult {
@@ -62,10 +64,10 @@ export async function sendSubscriptionPaymentUpdateLink(params: SendPaymentUpdat
 
   const emailResult = await sendWgcEmail({
     to: donor.email,
-    subject: `Update your payment method for ${churchName}`,
-    title: "Update Your Payment Method",
-    badgeText: "Action Requested",
-    badgeColor: "#C99A2E",
+    subject: params.paymentFailed ? `Your recurring payment to ${churchName} could not be completed` : `Update your payment method for ${churchName}`,
+    title: params.paymentFailed ? "Your payment could not be completed" : "Update Your Payment Method",
+    badgeText: params.paymentFailed ? "Payment Failed" : "Action Requested",
+    badgeColor: params.paymentFailed ? "#DC2626" : "#C99A2E",
     bodyHtml: `
       <p>${churchName} needs an updated payment method for your recurring donation of <strong>${formatCents(subscription.amountCents ?? 0)} — ${frequencyLabel(subscription.billingInterval)}</strong>.</p>
       <p><a href="${setupUrl}" style="display:inline-block;padding:12px 24px;background:#0f172a;color:#fff;border-radius:8px;text-decoration:none;">Update Payment Method</a></p>

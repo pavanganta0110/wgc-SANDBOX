@@ -12,6 +12,7 @@ import { parseReceiptSettings } from "@/lib/givingLinks/types";
 import { resolveReceiptSettings } from "@/lib/settings/receiptDefaults";
 import { resolveAcknowledgmentText } from "@/lib/settings/acknowledgmentDefaults";
 import { generateReceiptNumber } from "@/lib/giving/receiptNumber";
+import { canIssueReceipt, NO_RECEIPT_MESSAGE } from "@/lib/giving/receiptEligibility";
 import { computeRecordedContributionAmountCents } from "@/lib/giving/goodsServices";
 import { describeInstrumentType } from "@/lib/givingLinks/attempts";
 import { logDashboardAction } from "@/lib/dashboardAudit";
@@ -145,6 +146,7 @@ export async function buildDonationReceiptPdfProps(
 export async function renderDonationReceiptPdfForPayment(paymentId: string, churchId: string): Promise<{ pdf: Buffer; fileName: string }> {
   const payment = await prisma.payment.findFirst({ where: { id: paymentId, churchId } });
   if (!payment) throw new Error("Payment not found");
+  if (!canIssueReceipt(payment.status)) throw new Error(NO_RECEIPT_MESSAGE);
   const church = await prisma.church.findUnique({ where: { id: churchId } });
   if (!church) throw new Error("Organization not found");
 

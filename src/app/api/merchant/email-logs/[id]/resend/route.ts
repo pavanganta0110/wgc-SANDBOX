@@ -5,6 +5,7 @@ import { isAuthError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { buildEmailLogScope, resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import { sendDonationReceipt } from "@/lib/giving/generateReceipt";
+import { sendPaymentFailedEmail } from "@/lib/giving/sendPaymentFailedEmail";
 import { sendExternalDonationReceiptEmail } from "@/lib/donations/sendExternalDonationReceiptEmail";
 import { sendYearEndStatementEmail } from "@/lib/donors/generateStatement";
 import { sendInvoiceEmail } from "@/lib/invoices/invoiceEmails";
@@ -61,6 +62,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       case "DONATION_RECEIPT":
         await sendDonationReceipt(log.relatedEntityId, auth.churchId, auth.userId, additionalRecipients);
         break;
+
+      case "PAYMENT_FAILED": {
+        const sent = await sendPaymentFailedEmail(log.relatedEntityId, auth.churchId, { actorUserId: auth.userId, additionalRecipients });
+        if (!sent) return toSafeErrorResponse("This email could not be resent. The payment may no longer be marked failed.", 400);
+        break;
+      }
 
       case "EXTERNAL_DONATION_RECEIPT":
         await sendExternalDonationReceiptEmail(log.relatedEntityId, auth.churchId, auth.userId, additionalRecipients);

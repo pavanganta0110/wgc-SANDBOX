@@ -91,6 +91,7 @@ export default function GivingLinkForm({
   allowedFrequencies,
   defaultDonationType,
   defaultRecurringAmountCents,
+  oneTimeAmountCents,
   allowedPaymentMethods,
   feeCoverEnabled,
   feeCoverDefaultOn,
@@ -131,6 +132,7 @@ export default function GivingLinkForm({
   defaultDonationType?: string | null;
   /** Amount pre-selected when the form opens as Recurring (VARIABLE-amount pages only). The donor can always change it. */
   defaultRecurringAmountCents?: number | null;
+  oneTimeAmountCents?: number | null;
   allowedPaymentMethods: PaymentMethodKey[];
   feeCoverEnabled: boolean;
   feeCoverDefaultOn: boolean;
@@ -200,6 +202,7 @@ export default function GivingLinkForm({
       allowedFrequencies,
       defaultDonationType,
       defaultRecurringAmountCents,
+      oneTimeAmountCents,
       amountType,
       fixedAmountCents,
       minAmountCents,

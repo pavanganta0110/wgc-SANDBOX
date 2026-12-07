@@ -11,6 +11,7 @@ import { validateGoodsServicesInput, computeRecordedContributionAmountCents } fr
 import { DEFAULT_NO_GOODS_SERVICES_TEXT, DEFAULT_GOODS_SERVICES_TEMPLATE } from "@/lib/settings/acknowledgmentDefaults";
 import type { FinixPaymentFormInstance } from "@/lib/finix/fraudSession";
 import PaymentReceiptActions from "@/components/merchant/PaymentReceiptActions";
+import { canIssueReceipt } from "@/lib/giving/receiptEligibility";
 import { classifyTransferState, UNCONFIRMED_PAYMENT_HEADING } from "@/lib/payments/transferOutcome";
 import { modeLabel } from "@/lib/settings/paymentMode";
 import { usePaymentWording } from "@/components/merchant/PaymentModeContext";
@@ -658,7 +659,7 @@ export default function TakePaymentDialog({
                 {result.transferId && (
                   <p className="text-xs text-slate-400 font-mono">{result.transferId}</p>
                 )}
-                {result.transferId && <PaymentReceiptActions transferId={result.transferId} defaultEmail={email.trim()} />}
+                {result.transferId && canIssueReceipt(result.state) && <PaymentReceiptActions transferId={result.transferId} defaultEmail={email.trim()} />}
                 <div className="flex gap-2 justify-center pt-2">
                   <button
                     onClick={onClose}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { validateGoodsServicesInput, computeRecordedContributionAmountCents } from "@/lib/giving/goodsServices";
 import { sendDonationReceipt } from "@/lib/giving/generateReceipt";
+import { canIssueReceipt } from "@/lib/giving/receiptEligibility";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
@@ -95,7 +96,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ transf
   });
 
   let receiptResult: { receiptNumber: string; version: number } | null = null;
-  if (payment.receiptSentAt && resend) {
+  if (payment.receiptSentAt && resend && canIssueReceipt(payment.status)) {
     receiptResult = await sendDonationReceipt(payment.id, auth.churchId, auth.userId);
   }
 

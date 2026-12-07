@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendDonationReceipt } from "@/lib/giving/generateReceipt";
+import { canIssueReceipt, NO_RECEIPT_MESSAGE } from "@/lib/giving/receiptEligibility";
 
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
@@ -43,6 +44,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ transfe
   });
   if (!payment) {
     return NextResponse.json({ error: "Payment not found" }, { status: 404 });
+  }
+
+  if (!canIssueReceipt(payment.status)) {
+    return NextResponse.json({ error: NO_RECEIPT_MESSAGE }, { status: 409 });
   }
 
   // Optional body { email }: send to a typed address — for a payer who has none on file, or a different recipient.

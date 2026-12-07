@@ -88,6 +88,11 @@ export async function reconcilePendingTransfer(finixTransferId: string): Promise
           console.error("Failed to sync event registration with reconciled payment:", err);
         }
 
+        if (remoteState === "FAILED") {
+          const { sendPaymentFailedEmail } = await import("@/lib/giving/sendPaymentFailedEmail");
+          await sendPaymentFailedEmail(priorPayment.id, priorPayment.churchId, { failureCode: remote.failure_code });
+        }
+
         if (remoteState === "SUCCEEDED") {
           try {
             const { sendDonationReceipt } = await import("@/lib/giving/generateReceipt");

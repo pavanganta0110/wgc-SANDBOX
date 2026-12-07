@@ -84,6 +84,7 @@ export async function triggerRecoveryOnPaymentFailure(payment: FailedRecurringPa
     subscription,
     donor: { id: donor.id, email: donor.email },
     createdByUserId: null,
+    paymentFailed: true,
   });
 
   await recordAttempt(result.success ? "UPDATE_LINK_SENT" : "UPDATE_LINK_SEND_FAILED", result.linkId);

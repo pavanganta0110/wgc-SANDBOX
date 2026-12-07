@@ -15,6 +15,7 @@ import ViewAllDetailsLink from "@/components/merchant/ViewAllDetailsLink";
 import IssueRefundButton from "@/components/merchant/IssueRefundButton";
 import CreateReceiptButton from "@/components/merchant/CreateReceiptButton";
 import PaymentReceiptActions from "@/components/merchant/PaymentReceiptActions";
+import { canIssueReceipt, NO_RECEIPT_MESSAGE } from "@/lib/giving/receiptEligibility";
 import TransactionDocuments from "@/components/merchant/TransactionDocuments";
 import GoodsServicesCorrectionPanel from "@/components/merchant/GoodsServicesCorrectionPanel";
 import StateBadge from "@/components/merchant/StateBadge";
@@ -125,6 +126,8 @@ export default async function PaymentDetailPanel({
   const contactName = donor?.name || invoiceClient?.displayName || null;
   const contactEmail = donor?.email || invoiceClient?.email || null;
   const contactPhone = donor?.phone || invoiceClient?.phone || null;
+
+  const receiptAllowed = canIssueReceipt(transfer.state) && (!payment || canIssueReceipt(payment.status));
 
   const feesTotal = fees.reduce((sum, f) => sum + (f.amountCents || 0), 0);
 
@@ -587,7 +590,7 @@ export default async function PaymentDetailPanel({
 
       <Section
         title="Receipt"
-        action={<CreateReceiptButton transferId={transfer.finixTransferId} />}
+        action={receiptAllowed ? <CreateReceiptButton transferId={transfer.finixTransferId} /> : undefined}
       >
         {donationReceipts.length > 0 ? (
           <div className="space-y-2">
@@ -613,10 +616,11 @@ export default async function PaymentDetailPanel({
               </div>
             ))}
           </div>
-        ) : (
+        ) : receiptAllowed ? (
           <p className="text-sm text-slate-500">No past receipt created or sent at this time.</p>
-        )}
-        {payment && (
+        ) : null}
+        {!receiptAllowed && <p className="text-sm text-slate-500">{NO_RECEIPT_MESSAGE}</p>}
+        {payment && receiptAllowed && (
           <div className="mt-3 pt-3 border-t border-slate-100">
             <PaymentReceiptActions transferId={transfer.finixTransferId} />
           </div>

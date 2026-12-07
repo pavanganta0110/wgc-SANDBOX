@@ -8,6 +8,7 @@ import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
 import { triggerPlanningCenterSync } from "@/lib/integrations/planningcenter/syncTrigger";
 import { sendDonationReceipt, notifyMerchantOfNewDonation } from "@/lib/giving/generateReceipt";
+import { sendPaymentFailedEmail } from "@/lib/giving/sendPaymentFailedEmail";
 import { normalizeUSPhone, isValidEmail } from "@/lib/validation";
 import { toSafeErrorResponse, toSafePaymentErrorResponse } from "@/lib/utils/errorNormalizer";
 import { validateGoodsServicesInput, computeRecordedContributionAmountCents } from "@/lib/giving/goodsServices";
@@ -369,6 +370,10 @@ export async function POST(req: Request) {
         fundName,
       },
     });
+
+    if ((transfer.state || "").toUpperCase() === "FAILED") {
+      await sendPaymentFailedEmail(newPayment.id, church.id, { failureCode: transfer.failure_code });
+    }
 
     const succeeded = (transfer.state || "").toUpperCase() === "SUCCEEDED";
     if (succeeded) {

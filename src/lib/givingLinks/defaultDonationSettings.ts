@@ -95,6 +95,8 @@ export interface InitialDonationStateParams {
   maxAmountCents: number | null;
   suggestedAmountsCents: number[];
   allowCustomAmount: boolean;
+  /** Amount to reopen a one-time gift on (the retry link in a payment-failed email). */
+  oneTimeAmountCents?: number | null;
 }
 
 export interface InitialDonationState {
@@ -125,19 +127,19 @@ export function resolveInitialDonationState(params: InitialDonationStateParams):
   const isRecurring =
     params.recurringEnabled && params.allowedFrequencies.length > 0 && parseDefaultDonationType(params.defaultDonationType) === "RECURRING";
 
-  const amount = params.defaultRecurringAmountCents;
+  const amount = isRecurring ? params.defaultRecurringAmountCents : params.oneTimeAmountCents;
   const notApplied: InitialDonationState = { isRecurring, amountCents: baseAmountCents, customAmount: "", appliedDefaultAmountCents: null };
-  if (!isRecurring || params.amountType !== "VARIABLE" || amount == null || !Number.isInteger(amount) || amount < MIN_DEFAULT_AMOUNT_CENTS) {
+  if (params.amountType !== "VARIABLE" || amount == null || !Number.isInteger(amount) || amount < MIN_DEFAULT_AMOUNT_CENTS) {
     return notApplied;
   }
   if (params.minAmountCents != null && amount < params.minAmountCents) return notApplied;
   if (params.maxAmountCents != null && amount > params.maxAmountCents) return notApplied;
 
   if (params.suggestedAmountsCents.includes(amount)) {
-    return { isRecurring, amountCents: amount, customAmount: "", appliedDefaultAmountCents: amount };
+    return { isRecurring, amountCents: amount, customAmount: "", appliedDefaultAmountCents: isRecurring ? amount : null };
   }
   if (params.allowCustomAmount) {
-    return { isRecurring, amountCents: baseAmountCents, customAmount: centsToInputValue(amount), appliedDefaultAmountCents: amount };
+    return { isRecurring, amountCents: baseAmountCents, customAmount: centsToInputValue(amount), appliedDefaultAmountCents: isRecurring ? amount : null };
   }
   return notApplied;
 }

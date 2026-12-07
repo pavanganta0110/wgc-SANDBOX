@@ -60,6 +60,7 @@ interface WgcEmailOptions {
     recipientName?: string | null;
     category:
       | "DONATION_RECEIPT"
+      | "PAYMENT_FAILED"
       | "EXTERNAL_DONATION_RECEIPT"
       | "RECURRING_CONFIRMATION"
       | "ANNUAL_STATEMENT"

@@ -13,6 +13,7 @@ import { getPaymentWording } from "@/lib/settings/paymentWording";
 
 const CATEGORY_LABELS: Record<string, string> = {
   DONATION_RECEIPT: "Donation Receipt",
+  PAYMENT_FAILED: "Payment Failed",
   EXTERNAL_DONATION_RECEIPT: "External Donation Receipt",
   RECURRING_CONFIRMATION: "Recurring Confirmation",
   ANNUAL_STATEMENT: "Annual Statement",

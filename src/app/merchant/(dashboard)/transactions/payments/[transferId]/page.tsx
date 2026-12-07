@@ -13,6 +13,7 @@ import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
 import IssueRefundButton from "@/components/merchant/IssueRefundButton";
 import CreateReceiptButton from "@/components/merchant/CreateReceiptButton";
+import { canIssueReceipt, NO_RECEIPT_MESSAGE } from "@/lib/giving/receiptEligibility";
 import { computeRefundStatus, resolveDisplayStatus } from "@/lib/finix/refundStatus";
 import { formatPersonName } from "@/lib/formatPersonName";
 import { formatDateTimeCDT as formatDateTime } from "@/lib/formatDateTimeCDT";
@@ -116,6 +117,8 @@ export default async function PaymentFullDetailPage({
   }
 
   const donor = instrument?.donorId ? await prisma.donor.findUnique({ where: { id: instrument.donorId } }) : null;
+  const receiptAllowed = canIssueReceipt(transfer.state) && (!payment || canIssueReceipt(payment.status));
+
   const donationReceipts = payment
     ? await prisma.donationReceipt.findMany({ where: { paymentId: payment.id, churchId }, orderBy: { version: "desc" } })
     : [];
@@ -491,7 +494,7 @@ export default async function PaymentFullDetailPage({
           <div className="wgc-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="text-sm font-bold text-slate-900">Receipt</h3>
-              <CreateReceiptButton transferId={transfer.finixTransferId} />
+              {receiptAllowed && <CreateReceiptButton transferId={transfer.finixTransferId} />}
             </div>
             {donationReceipts.length > 0 ? (
               <div className="space-y-2">
@@ -517,9 +520,10 @@ export default async function PaymentFullDetailPage({
                   </div>
                 ))}
               </div>
-            ) : (
+            ) : receiptAllowed ? (
               <p className="text-sm text-slate-500">No past receipt created or sent at this time.</p>
-            )}
+            ) : null}
+            {!receiptAllowed && <p className="text-sm text-slate-500">{NO_RECEIPT_MESSAGE}</p>}
           </div>
 
           <div className="wgc-card p-6">

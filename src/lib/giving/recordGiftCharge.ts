@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { classifyTransferState } from "@/lib/payments/transferOutcome";
 import { sendDonationReceipt, notifyMerchantOfNewDonation } from "@/lib/giving/generateReceipt";
 import { sendReceiptEmail } from "@/lib/giving/sendReceiptEmail";
+import { sendPaymentFailedEmail } from "@/lib/giving/sendPaymentFailedEmail";
 import { syncPaymentToQuickBooks } from "@/lib/integrations/quickbooks/sync";
 import { triggerPlanningCenterSync } from "@/lib/integrations/planningcenter/syncTrigger";
 import { computePledgeFulfillment } from "@/lib/pledges/pledgeFulfillment";
@@ -33,7 +34,7 @@ export type GiftSnapshot = {
   campaignRef: string | null;
 };
 
-export type ChargedTransfer = { id: string; state?: string | null; type?: string | null };
+export type ChargedTransfer = { id: string; state?: string | null; type?: string | null; failure_code?: string | null };
 
 const isDuplicate = (err: unknown) => (err as { code?: string } | null)?.code === "P2002";
 
@@ -51,6 +52,7 @@ export async function recordGiftCharge(transfer: ChargedTransfer, attemptId: str
       finixPaymentInstrumentId: snap.instrumentId,
       type: transfer.type ?? "DEBIT",
       state,
+      failureCode: transfer.failure_code ?? undefined,
       amountCents: totalCents,
       currency: "USD",
       source: snap.source,
@@ -134,9 +136,14 @@ export async function applyGiftEffects(payment: Payment, state: string | null | 
 
 /**
  * Receipt, merchant notice, QuickBooks, Planning Center, the donation.created event and the possible-duplicate-donor
- * check, in this order (the event's ledger row carries the receipt number). Only for a succeeded gift.
+ * check, in this order (the event's ledger row carries the receipt number). Only for a succeeded gift;
+ * a failed one gets the payment-failed email instead.
  */
 export async function sendGiftNotifications(payment: Payment, state: string | null | undefined, snap: GiftSnapshot): Promise<void> {
+  if ((state || "").toUpperCase() === "FAILED") {
+    await sendPaymentFailedEmail(payment.id, snap.payment.churchId);
+    return;
+  }
   if ((state || "").toUpperCase() !== "SUCCEEDED") return;
   const churchId = snap.payment.churchId;
   const step = async (label: string, work: () => unknown) => {
