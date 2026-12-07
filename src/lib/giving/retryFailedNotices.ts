@@ -5,7 +5,7 @@ import { paced, retryableFailureWhere } from "@/lib/emailLimits";
 const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 4;
 const PAGE = 100;
-const SUBJECT_PREFIX = "New donation received";
+const SUBJECT_PREFIXES = ["New donation received", "New registration payment"];
 const CLAIMED = "Sent again automatically";
 
 export interface NoticeRetrySummary {
@@ -26,7 +26,7 @@ export async function retryFailedDonationNotices(now: Date = new Date(), budgetM
   const notice = {
     category: "MERCHANT_NOTIFICATION",
     relatedEntityType: "Payment",
-    subject: { startsWith: SUBJECT_PREFIX },
+    AND: [{ OR: SUBJECT_PREFIXES.map((prefix) => ({ subject: { startsWith: prefix } })) }],
     createdAt: { gte: new Date(now.getTime() - LOOKBACK_MS) },
   };
 

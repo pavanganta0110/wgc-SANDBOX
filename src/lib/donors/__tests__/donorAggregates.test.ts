@@ -5,6 +5,7 @@ function makePrismaMock(overrides: Record<string, any> = {}) {
     finixPaymentInstrumentSnapshot: {
       findMany: vi.fn().mockResolvedValue([{ finixPaymentInstrumentId: "IN1", donorId: "D1" }]),
     },
+    event: { findMany: vi.fn().mockResolvedValue([]) },
     finixTransfer: {
       findMany: vi.fn().mockResolvedValue([
         { finixTransferId: "TR1", finixPaymentInstrumentId: "IN1", paymentId: null, amountCents: 10000, state: "SUCCEEDED", createdAtFinix: new Date("2026-01-01") },

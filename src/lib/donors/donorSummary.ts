@@ -1,3 +1,4 @@
+import { loadEventFeeTransferIds } from "@/lib/eventRegistration/eventFees";
 import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import { queryInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
@@ -76,7 +77,8 @@ export async function loadDonorSummary(
 
   const [wgcProcessedAgg, externalAgg, invoiceContribution] = await Promise.all(
     [
-      instrumentIds.length > SQL_INSTRUMENTS_ABOVE
+      // The database query also leaves out event registration fees.
+      instrumentIds.length > SQL_INSTRUMENTS_ABOVE || (instrumentIds.length > 0 && (await loadEventFeeTransferIds(churchId)).size > 0)
         ? loadSucceededSum({ churchId, donorIds: donorIdIn, dateFilter }).then((s) => ({ _sum: { amountCents: s.amount }, _count: s.count }))
         : instrumentIds.length
         ? sumTransfers(instrumentIds, (chunk) =>

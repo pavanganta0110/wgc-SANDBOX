@@ -5,6 +5,7 @@
  * donor's own profile page and are not reused here for that reason (they'd
  * be an N+1 query per donor at dashboard scale).
  */
+import { notEventFeeWhere } from "@/lib/eventRegistration/eventFees";
 import { calendarDateFilter } from "@/lib/formatDateTimeCDT";
 import { prisma } from "@/lib/prisma";
 import type { DateRangeFilter } from "@/lib/donors/donorAggregates";
@@ -17,12 +18,14 @@ export interface FundGivingRow {
 }
 
 export async function loadGivingByFund(churchId: string, dateFilter?: DateRangeFilter, donorIds?: string[]): Promise<FundGivingRow[]> {
+  const giftsOnly = await notEventFeeWhere([churchId]);
   const grouped = await prisma.payment.groupBy({
     by: ["fundId", "fundName"],
     where: {
       churchId,
       status: "SUCCEEDED",
       fundId: { not: null },
+      ...giftsOnly,
       ...(dateFilter ? { createdAt: dateFilter } : {}),
       ...(donorIds ? { donorId: { in: donorIds } } : {}),
     },
@@ -41,10 +44,11 @@ export interface PaymentMethodMixRow {
 }
 
 export async function loadOrgPaymentMethodMix(churchId: string, dateFilter?: DateRangeFilter, donorIds?: string[]): Promise<PaymentMethodMixRow[]> {
+  const giftsOnly = await notEventFeeWhere([churchId]);
   const [payments, external] = await Promise.all([
     prisma.payment.groupBy({
       by: ["paymentMethodType"],
-      where: { churchId, status: "SUCCEEDED", ...(dateFilter ? { createdAt: dateFilter } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}) },
+      where: { churchId, status: "SUCCEEDED", ...giftsOnly, ...(dateFilter ? { createdAt: dateFilter } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}) },
       _sum: { amountCents: true },
       _count: true,
     }),

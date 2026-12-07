@@ -1,3 +1,4 @@
+import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { resolveYearRange } from "@/lib/dateRangePresets";
 import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { findManyInChunks } from "@/lib/db/inChunks";
@@ -100,10 +101,10 @@ export async function computeYearEndStatement(donorId: string, churchId: string,
     };
   }
 
-  const transfers = await prisma.finixTransfer.findMany({
+  const transfers = await withoutEventFees(churchId, await prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: instrumentIds }, state: "SUCCEEDED", createdAtFinix: { gte, lte } },
     orderBy: { createdAtFinix: "asc" },
-  });
+  }));
   const transferIds = transfers.map((t) => t.finixTransferId);
 
   const [refunds, returns, payments] = await Promise.all([
@@ -343,10 +344,10 @@ export async function findEligibleDonorsForYear(churchId: string, taxYear: numbe
   const instrumentIds = [...instrumentToDonor.keys()];
 
   if (instrumentIds.length > 0) {
-    const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+    const transfers = await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
       where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED", createdAtFinix: { gte, lte } },
       select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true },
-    }));
+    })));
     const transferIds = transfers.map((t) => t.finixTransferId);
 
     const [refunds, returns] = await Promise.all([

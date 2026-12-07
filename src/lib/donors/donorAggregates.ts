@@ -1,3 +1,4 @@
+import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { calendarDateFilter } from "@/lib/formatDateTimeCDT";
 import { findManyInChunks, LONG_LIST } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
@@ -445,7 +446,7 @@ export async function loadDonorAggregatesBatch(
     return result;
   }
 
-  const allTransfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  const allTransfers = await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: {
       churchId,
       finixPaymentInstrumentId: { in: chunk },
@@ -459,7 +460,7 @@ export async function loadDonorAggregatesBatch(
       state: true,
       createdAtFinix: true,
     },
-  }));
+  })));
   // Team-access Checkpoint 4B: scoped-user filter applied in-memory rather
   // than threaded into the query above, so this stays a single, low-risk
   // addition on top of the existing (already complex) aggregation logic

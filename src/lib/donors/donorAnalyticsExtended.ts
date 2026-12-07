@@ -1,3 +1,4 @@
+import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import { loadGiftTotalsByInstrument, loadGrowthBucketTotals, SQL_INSTRUMENTS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { findManyInChunks } from "@/lib/db/inChunks";
@@ -205,8 +206,8 @@ export async function loadDonorAnalyticsExtended(
       : instrumentIds.length
       ? findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
           where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED", ...(dateFilter ? { createdAtFinix: dateFilter } : {}) },
-          select: { finixPaymentInstrumentId: true, amountCents: true, createdVia: true },
-        }))
+          select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true, createdVia: true },
+        })).then((rows) => withoutEventFees(churchId, rows))
       : Promise.resolve([]),
     instrumentIds.length
       ? findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({ where: { churchId, finixPaymentInstrumentId: { in: chunk } }, select: { finixPaymentInstrumentId: true } }))
@@ -298,10 +299,10 @@ export async function loadDonorGrowth(
   // All-time transfers (not date-filtered) — needed to compute each donor's
   // true first-ever donation date, independent of the selected window.
   const large = instrumentIds.length > SQL_INSTRUMENTS_ABOVE;
-  const allTransfers = large ? [] : await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  const allTransfers = large ? [] : await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED" },
-    select: { finixPaymentInstrumentId: true, createdAtFinix: true },
-  }));
+    select: { finixTransferId: true, finixPaymentInstrumentId: true, createdAtFinix: true },
+  })));
 
   const firstDonationByDonor = new Map<string, number>();
   for (const t of allTransfers) {

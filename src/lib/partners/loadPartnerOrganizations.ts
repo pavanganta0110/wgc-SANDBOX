@@ -1,3 +1,4 @@
+import { notEventFeeWhere } from "@/lib/eventRegistration/eventFees";
 import { prisma } from "@/lib/prisma";
 
 export interface PartnerOrganizationRow {
@@ -27,7 +28,7 @@ export async function loadPartnerOrganizations(partnerId: string): Promise<Partn
 
   const totals = await prisma.payment.groupBy({
     by: ["churchId"],
-    where: { churchId: { in: churches.map((c) => c.id) }, status: "SUCCEEDED" },
+    where: { churchId: { in: churches.map((c) => c.id) }, status: "SUCCEEDED", ...(await notEventFeeWhere(churches.map((c) => c.id))) },
     _count: { _all: true },
     _sum: { amountCents: true },
     _max: { createdAt: true },

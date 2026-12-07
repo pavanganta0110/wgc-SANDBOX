@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
   church: { findMany: vi.fn() },
+  event: { findMany: vi.fn().mockResolvedValue([]) },
   payment: { groupBy: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));

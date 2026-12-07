@@ -1,3 +1,4 @@
+import { notEventFeeSql } from "@/lib/eventRegistration/eventFees";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { DateRangeFilter } from "@/lib/donors/donorAggregates";
@@ -36,6 +37,7 @@ function transfers(scope: TransferScope) {
     from "FinixPaymentInstrumentSnapshot" i
     join "FinixTransfer" t on t."finixPaymentInstrumentId" = i."finixPaymentInstrumentId" and t."churchId" = ${churchId}
     where i."churchId" = ${churchId} and i."donorId" is not null
+    ${notEventFeeSql(churchId)}
     ${succeededOnly ? Prisma.sql`and t."state" = 'SUCCEEDED'` : Prisma.empty}
     ${donorIds ? Prisma.sql`and i."donorId" = any(${donorIds}::text[])` : Prisma.empty}
     ${dateFilter?.gte ? Prisma.sql`and t."createdAtFinix" >= ${utc(dateFilter.gte)}` : Prisma.empty}
@@ -161,6 +163,7 @@ export function loadGiftTotalsByInstrument(churchId: string, instrumentIds: stri
            coalesce(sum(t."amountCents"), 0)::float8 as amount, count(*)::int as count
     from "FinixTransfer" t
     where t."churchId" = ${churchId} and t."state" = 'SUCCEEDED' and t."finixPaymentInstrumentId" = any(${instrumentIds}::text[])
+    ${notEventFeeSql(churchId)}
     ${dateFilter?.gte ? Prisma.sql`and t."createdAtFinix" >= ${utc(dateFilter.gte)}` : Prisma.empty}
     ${dateFilter?.lte ? Prisma.sql`and t."createdAtFinix" <= ${utc(dateFilter.lte)}` : Prisma.empty}
     group by 1, 2`;
@@ -267,6 +270,7 @@ export function loadGiftTotalsByInstrumentType(churchId: string, instrumentIds: 
     from "FinixTransfer" t
     left join "FinixPaymentInstrumentSnapshot" i on i."finixPaymentInstrumentId" = t."finixPaymentInstrumentId" and i."churchId" = ${churchId}
     where t."churchId" = ${churchId} and t."state" = 'SUCCEEDED' and t."finixPaymentInstrumentId" = any(${instrumentIds}::text[])
+    ${notEventFeeSql(churchId)}
     group by 1, 2, 3, 4`;
 }
 

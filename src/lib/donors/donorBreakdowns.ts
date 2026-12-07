@@ -1,3 +1,4 @@
+import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { loadGiftTotalsByInstrumentType, SQL_INSTRUMENTS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
@@ -89,10 +90,10 @@ async function loadGiftsByKind(instrumentIds: string[], churchId: string): Promi
     select: { finixPaymentInstrumentId: true, instrumentType: true, paymentMethodType: true, cardBrand: true, bankLast4: true },
   }));
   const kindByInstrument = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, classifyInstrument(i)]));
-  const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  const transfers = await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED" },
-    select: { finixPaymentInstrumentId: true, amountCents: true },
-  }));
+    select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true },
+  })));
   return transfers.map((t) => ({
     kind: (t.finixPaymentInstrumentId ? kindByInstrument.get(t.finixPaymentInstrumentId) : undefined) ?? "OTHER",
     amount: t.amountCents ?? 0,

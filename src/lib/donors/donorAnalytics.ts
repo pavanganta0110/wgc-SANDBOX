@@ -1,3 +1,4 @@
+import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import { findManyInChunks } from "@/lib/db/inChunks";
 import { prisma } from "@/lib/prisma";
@@ -95,7 +96,7 @@ export async function loadDonationTrend(
             amountCents: true,
             createdAtFinix: true,
           },
-        }))
+        })).then((rows) => withoutEventFees(churchId, rows))
       : Promise.resolve([]),
     sourceFilter !== "wgc"
       ? prisma.externalDonation
@@ -354,7 +355,7 @@ export async function loadTopDonors(
 
   const large = instrumentIds.length > SQL_INSTRUMENTS_ABOVE;
   const transfers = !large && instrumentIds.length
-    ? await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+    ? await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
         where: {
           churchId,
           finixPaymentInstrumentId: { in: chunk },
@@ -367,7 +368,7 @@ export async function loadTopDonors(
           amountCents: true,
           createdAtFinix: true,
         },
-      }))
+      })))
     : [];
   const transferIds = transfers.map((t) => t.finixTransferId);
 

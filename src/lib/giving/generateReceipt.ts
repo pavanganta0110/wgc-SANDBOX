@@ -1,3 +1,4 @@
+import { getEventFee } from "@/lib/eventRegistration/eventFees";
 import { describeSendFailure } from "@/lib/emailLimits";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -43,6 +44,12 @@ import { DonationReceiptPdf, type DonationReceiptPdfProps } from "@/lib/giving/p
  */
 export function coveredFeeForReceipt(showSetting: boolean, feeCoveredCents: number | null | undefined): number {
   return showSetting && typeof feeCoveredCents === "number" && feeCoveredCents > 0 ? feeCoveredCents : 0;
+}
+
+const EVENT_PAYMENT_WORDS = { FULL: "registration payment", DEPOSIT: "registration deposit", BALANCE: "balance payment" } as const;
+
+function eventFeeAcknowledgment(eventName: string): string {
+  return `This is a registration payment for ${eventName}. It is not a charitable gift, and no part of it is recorded as a contribution.`;
 }
 
 type ReceiptFinancialSnapshot = {
@@ -104,6 +111,7 @@ export async function buildDonationReceiptPdfProps(
     ? [church.addressLine1, church.addressLine2, [church.city, church.state, church.postalCode].filter(Boolean).join(", ")].filter(Boolean).join(", ")
     : null;
 
+  const eventFee = await getEventFee(payment);
   const props: DonationReceiptPdfProps = {
     organizationName: orgName,
     organizationLogo: await loadPdfImage(church.logoUrl),
@@ -121,17 +129,19 @@ export async function buildDonationReceiptPdfProps(
     amountCents: snapshot.paymentAmountCents,
     donorCoveredFeeCents: coveredFeeForReceipt(settings.showDonorCoveredFee, payment.feeCoveredCents),
     fundName: settings.showFund ? payment.fundName : null,
-    paymentMode: Boolean(church.paymentMode),
+    paymentMode: Boolean(church.paymentMode) || Boolean(eventFee),
     paymentNote: noteOnCustomerReceipt(church.receiptNoteMode) ? payment.note?.trim() || null : null,
     paymentMethodLabel: settings.showPaymentMethodLastFour ? paymentMethodLabel : describeInstrumentType(payment.paymentMethodType),
     isRecurring: false,
     recurringInterval: null,
-    goodsServicesProvided: snapshot.goodsServicesProvided,
+    // A registration fee is not a gift with something given back, so it has no contribution breakdown.
+    goodsServicesProvided: eventFee ? false : snapshot.goodsServicesProvided,
     goodsServicesFairMarketValueCents: snapshot.goodsServicesFairMarketValueCents,
     recordedContributionAmountCents: snapshot.recordedContributionAmountCents,
     acknowledgmentText: snapshot.acknowledgmentText,
-    disclaimer: settings.disclaimer,
-    footer: settings.footer,
+    disclaimer: eventFee ? PAYMENT_MODE_RECEIPT_TEXT.disclaimer : settings.disclaimer,
+    // The organization's receipt footer is written for gifts.
+    footer: eventFee ? "" : settings.footer,
   };
 
   return { props, donorEmail: donor?.email || null, donorName, church };
@@ -152,6 +162,7 @@ export async function renderDonationReceiptPdfForPayment(paymentId: string, chur
 
   const issued = await prisma.donationReceipt.findFirst({ where: { paymentId, churchId, supersededAt: null }, orderBy: { version: "desc" } });
 
+  const eventFee = await getEventFee(payment);
   let snapshot: ReceiptFinancialSnapshot;
   let fileName: string;
   if (issued) {
@@ -180,7 +191,7 @@ export async function renderDonationReceiptPdfForPayment(paymentId: string, chur
       recordedContributionAmountCents:
         payment.recordedContributionAmountCents ??
         (goodsServicesProvided ? computeRecordedContributionAmountCents(paymentAmountCents, goodsServicesFairMarketValueCents ?? 0) : paymentAmountCents),
-      acknowledgmentText: resolveAcknowledgmentText(church, goodsServicesDescription, goodsServicesFairMarketValueCents),
+      acknowledgmentText: eventFee ? eventFeeAcknowledgment(eventFee.eventName) : resolveAcknowledgmentText(church, goodsServicesDescription, goodsServicesFairMarketValueCents),
     };
     fileName = `receipt-${receiptNumber}.pdf`;
   }
@@ -216,7 +227,9 @@ export async function sendDonationReceipt(
   const recordedContributionAmountCents =
     payment.recordedContributionAmountCents ??
     (goodsServicesProvided ? computeRecordedContributionAmountCents(paymentAmountCents, goodsServicesFairMarketValueCents ?? 0) : paymentAmountCents);
-  const acknowledgmentText = resolveAcknowledgmentText(church, goodsServicesDescription, goodsServicesFairMarketValueCents);
+  const eventFee = await getEventFee({ ...payment, recordedContributionAmountCents });
+  const neutral = Boolean(church.paymentMode) || Boolean(eventFee);
+  const acknowledgmentText = eventFee ? eventFeeAcknowledgment(eventFee.eventName) : resolveAcknowledgmentText(church, goodsServicesDescription, goodsServicesFairMarketValueCents);
 
   const { props: pdfProps, donorEmail, donorName } = await buildDonationReceiptPdfProps(payment, churchId, {
     receiptNumber,
@@ -251,17 +264,20 @@ export async function sendDonationReceipt(
   const linkSenderName = (linkSettings.senderName || "").trim();
   const linkReplyTo = (linkSettings.replyTo || "").trim();
   const replyTo = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(linkReplyTo) ? linkReplyTo : settings.replyToEmail;
-  const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   const pdf = await renderToBuffer(DonationReceiptPdf(pdfProps));
 
-  const subject = ((linkSettings.subject || "").trim() || settings.subjectTemplate).replace(/\[Organization Name\]/gi, orgName);
+  const subject = eventFee
+    ? `Payment receipt for ${eventFee.eventName}`
+    : ((linkSettings.subject || "").trim() || settings.subjectTemplate).replace(/\[Organization Name\]/gi, orgName);
 
   const lines: string[] = [];
   lines.push(`<p>Hi ${donorName},</p>`);
-  if (settings.header) lines.push(`<p>${settings.header}</p>`);
+  if (settings.header && !eventFee) lines.push(`<p>${settings.header}</p>`);
   lines.push(
-    church.paymentMode
+    eventFee
+      ? `<p>We received your ${EVENT_PAYMENT_WORDS[eventFee.installment]} of <strong>${formatCents(paymentAmountCents)}</strong> to <strong>${orgName}</strong> for <strong>${escapeHtml(eventFee.eventName)}</strong>.</p>`
+      : church.paymentMode
       ? `<p>${PAYMENT_MODE_RECEIPT_TEXT.emailLine(formatCents(paymentAmountCents), orgName)}</p>`
       : `<p>Thank you for your gift of <strong>${formatCents(paymentAmountCents)}</strong> to <strong>${orgName}</strong>.</p>`
   );
@@ -269,17 +285,17 @@ export async function sendDonationReceipt(
   if (pdfProps.paymentNote) lines.push(`<p>Note: ${escapeHtml(pdfProps.paymentNote)}</p>`);
   const coveredFeeCents = coveredFeeForReceipt(settings.showDonorCoveredFee, payment.feeCoveredCents);
   if (coveredFeeCents > 0) {
-    lines.push(`<p>You ${church.paymentMode ? "covered" : "generously covered"} ${formatCents(coveredFeeCents)} in processing and platform fees.</p>`);
+    lines.push(`<p>You ${neutral ? "covered" : "generously covered"} ${formatCents(coveredFeeCents)} in processing and platform fees.</p>`);
   }
   if (settings.showDonationReference) lines.push(`<p>Receipt Number: ${receiptNumber}</p>`);
-  lines.push(`<p>${linkCustomMessage ? escapeHtml(linkCustomMessage).replace(/\n/g, "<br/>") : settings.thankYouMessage}</p>`);
-  if (linkSettings.includeTaxLanguage !== false) lines.push(`<p>${acknowledgmentText}</p>`);
-  if (goodsServicesProvided) {
+  if (!eventFee) lines.push(`<p>${linkCustomMessage ? escapeHtml(linkCustomMessage).replace(/\n/g, "<br/>") : settings.thankYouMessage}</p>`);
+  if (eventFee || linkSettings.includeTaxLanguage !== false) lines.push(`<p>${escapeHtml(acknowledgmentText)}</p>`);
+  if (goodsServicesProvided && !eventFee) {
     lines.push(`<p>Payment Amount: ${formatCents(paymentAmountCents)}<br/>Fair Market Value: ${formatCents(goodsServicesFairMarketValueCents ?? 0)}<br/>${church.paymentMode ? "Recorded Amount" : "Recorded Contribution Amount"}: ${formatCents(recordedContributionAmountCents)}</p>`);
   }
-  lines.push(donorPortalLinkParagraph(church.slug, Boolean(church.paymentMode)));
-  if (settings.footer) lines.push(`<p style="font-size:12px;color:#64748b;">${settings.footer}</p>`);
-  if (linkSettings.includeTaxLanguage !== false) lines.push(`<p style="font-size:11px;color:#94a3b8;">${settings.disclaimer}</p>`);
+  lines.push(donorPortalLinkParagraph(church.slug, neutral));
+  if (settings.footer && !eventFee) lines.push(`<p style="font-size:12px;color:#64748b;">${settings.footer}</p>`);
+  if (!eventFee && linkSettings.includeTaxLanguage !== false) lines.push(`<p style="font-size:11px;color:#94a3b8;">${settings.disclaimer}</p>`);
 
   // Version this receipt: supersede whatever was the current (non-superseded)
   // version for this payment before creating the new one.
@@ -293,7 +309,7 @@ export async function sendDonationReceipt(
     to: toEmail,
     cc: ccEmails,
     subject,
-    title: church.paymentMode ? PAYMENT_MODE_RECEIPT_TEXT.emailTitle : "Thank You for Your Gift",
+    title: neutral ? PAYMENT_MODE_RECEIPT_TEXT.emailTitle : "Thank You for Your Gift",
     badgeText: "Receipt",
     badgeColor: "#10B981",
     // Church-branded (Settings -> Branding / Receipts), matching the attached PDF.
@@ -396,6 +412,19 @@ export async function notifyMerchantOfNewDonation(paymentId: string, churchId: s
   const church = await prisma.church.findUnique({ where: { id: churchId }, select: { receiptNoteMode: true } });
   const staffNote = noteOnStaffCopy(church?.receiptNoteMode) ? payment.note?.trim() || null : null;
 
+  const eventFee = await getEventFee(payment);
+  const registrationNotice = eventFee
+    ? {
+        subject: `New registration payment: ${formatCents(amountCents)}`,
+        title: "New registration payment",
+        badgeText: "Registration",
+        bodyHtml: `
+      <p>${escapeHtml(donorName)} paid a ${EVENT_PAYMENT_WORDS[eventFee.installment]} of <strong>${formatCents(amountCents)}</strong> for <strong>${escapeHtml(eventFee.eventName)}</strong>.</p>
+      ${staffNote ? `<p><strong>Note:</strong> ${escapeHtml(staffNote)}</p>` : ""}
+    `,
+      }
+    : null;
+
   await notifyEvent({
     churchId,
     eventKey: "DONATION_RECEIVED",
@@ -413,19 +442,21 @@ export async function notifyMerchantOfNewDonation(paymentId: string, churchId: s
     recipientUserId: payment.attributedUserId,
     relatedEntityType: "Payment",
     relatedEntityId: paymentId,
-    subject: `New donation received: ${formatCents(amountCents)}`,
-    title: "New donation received",
-    badgeText: "New Donation",
     badgeColor: "#16A34A",
-    bodyHtml: `
-      <p>${donorName} gave <strong>${formatCents(amountCents)}</strong>${payment.fundName ? ` to <strong>${payment.fundName}</strong>` : ""}.</p>
-      <table style="width:100%;text-align:left;border-collapse:collapse;margin-top:16px;font-size:14px;">
-        <tr><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;"><strong>Amount:</strong></td><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;">${formatCents(amountCents)}</td></tr>
-        <tr><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;"><strong>Donor:</strong></td><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;">${donorName}</td></tr>
-        ${payment.fundName ? `<tr><td style="padding:8px 0;"><strong>Fund:</strong></td><td style="padding:8px 0;">${payment.fundName}</td></tr>` : ""}
-        ${staffNote ? `<tr><td style="padding:8px 0;"><strong>Note:</strong></td><td style="padding:8px 0;">${escapeHtml(staffNote)}</td></tr>` : ""}
-      </table>
-    `,
+    ...(registrationNotice ?? {
+      subject: `New donation received: ${formatCents(amountCents)}`,
+      title: "New donation received",
+      badgeText: "New Donation",
+      bodyHtml: `
+        <p>${donorName} gave <strong>${formatCents(amountCents)}</strong>${payment.fundName ? ` to <strong>${payment.fundName}</strong>` : ""}.</p>
+        <table style="width:100%;text-align:left;border-collapse:collapse;margin-top:16px;font-size:14px;">
+          <tr><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;"><strong>Amount:</strong></td><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;">${formatCents(amountCents)}</td></tr>
+          <tr><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;"><strong>Donor:</strong></td><td style="padding:8px 0;border-bottom:1px solid #E2E8F0;">${donorName}</td></tr>
+          ${payment.fundName ? `<tr><td style="padding:8px 0;"><strong>Fund:</strong></td><td style="padding:8px 0;">${payment.fundName}</td></tr>` : ""}
+          ${staffNote ? `<tr><td style="padding:8px 0;"><strong>Note:</strong></td><td style="padding:8px 0;">${escapeHtml(staffNote)}</td></tr>` : ""}
+        </table>
+      `,
+    }),
   });
 
   await logDashboardAction({ churchId, action: "donation.merchant_notified", entityType: "payment", entityId: paymentId });

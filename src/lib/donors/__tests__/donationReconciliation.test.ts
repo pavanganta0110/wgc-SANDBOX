@@ -26,6 +26,7 @@ function makePrismaMock() {
 
   return {
     finixPaymentInstrumentSnapshot: { findMany: vi.fn().mockResolvedValue(instruments) },
+    event: { findMany: vi.fn().mockResolvedValue([]) },
     finixTransfer: {
       findMany: vi.fn().mockResolvedValue(transfers),
       aggregate: vi.fn().mockResolvedValue({ _sum: { amountCents: 30000 }, _count: 2 }),
