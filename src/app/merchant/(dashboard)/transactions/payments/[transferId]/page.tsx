@@ -13,6 +13,8 @@ import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
 import IssueRefundButton from "@/components/merchant/IssueRefundButton";
 import CreateReceiptButton from "@/components/merchant/CreateReceiptButton";
+import RetryHistory from "@/components/merchant/RetryHistory";
+import { loadRetryHistory } from "@/lib/giving/paymentRetry";
 import { canIssueReceipt, NO_RECEIPT_MESSAGE } from "@/lib/giving/receiptEligibility";
 import { computeRefundStatus, resolveDisplayStatus } from "@/lib/finix/refundStatus";
 import { formatPersonName } from "@/lib/formatPersonName";
@@ -118,6 +120,8 @@ export default async function PaymentFullDetailPage({
 
   const donor = instrument?.donorId ? await prisma.donor.findUnique({ where: { id: instrument.donorId } }) : null;
   const receiptAllowed = canIssueReceipt(transfer.state) && (!payment || canIssueReceipt(payment.status));
+
+  const retryHistory = await loadRetryHistory(churchId, payment, transfer.tagsJson);
 
   const donationReceipts = payment
     ? await prisma.donationReceipt.findMany({ where: { paymentId: payment.id, churchId }, orderBy: { version: "desc" } })
@@ -401,6 +405,7 @@ export default async function PaymentFullDetailPage({
               <Row label="Statement Descriptor" value={transfer.statementDescriptor || "—"} />
               {transfer.failureCode && <Row label="Failure Code" value={transfer.failureCode} />}
               {transfer.failureMessage && <Row label="Failure Reason" value={transfer.failureMessage} />}
+              <RetryHistory {...retryHistory} />
             </div>
           </div>
 

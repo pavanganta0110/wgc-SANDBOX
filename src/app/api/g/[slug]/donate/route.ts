@@ -33,6 +33,7 @@ import { attemptBlocksNewCharge } from "@/lib/payments/transferOutcome";
 import { classifyTransferState } from "@/lib/payments/transferOutcome";
 import { chargeFailureResponse, confirmingPaymentResponse, isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
 import { ATTEMPT_KEY_TAG, saveChargeSnapshot } from "@/lib/payments/chargeSnapshot";
+import { RETRY_TAG, resolveRetryOf } from "@/lib/giving/paymentRetry";
 import { maybeRecoverStuckAttempts, replyForEarlierAttempt } from "@/lib/payments/recoverAttempts";
 import { applyGiftEffects, recordGiftCharge, recordSubscription, sendGiftNotifications, sendSubscriptionNotifications, type GiftSnapshot, type SubscriptionSnapshot } from "@/lib/giving/recordGiftCharge";
 import { getFeeRates } from "@/lib/giving/merchantRates";
@@ -129,6 +130,7 @@ async function handleDonate(req: Request, slug: string) {
       mailingAddress,
       preview = false,
       expectedTotalCents,
+      retryOfPaymentId,
       clientAttemptId,
       fundId: submittedFundId,
       studentId: submittedStudentId,
@@ -912,6 +914,8 @@ async function handleDonate(req: Request, slug: string) {
     }
 
     // 7. Handle Transfer flow
+    const retryOf = await resolveRetryOf(retryOfPaymentId, { churchId: church.id, givingLinkId: link.id, donorId: donorRecord.id });
+
     const transferPayload: any = {
       merchant: church.finixMerchantId,
       amount: totalCents,
@@ -936,6 +940,7 @@ async function handleDonate(req: Request, slug: string) {
         fee_calculation_version: FEE_CALCULATION_VERSION,
         ...(eventCtx ? { event_registration_id: eventCtx.registrationId } : {}),
         [ATTEMPT_KEY_TAG]: idempotencyId,
+        ...(retryOf ? { [RETRY_TAG]: retryOf } : {}),
       },
     };
 

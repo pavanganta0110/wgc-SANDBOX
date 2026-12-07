@@ -15,6 +15,8 @@ import ViewAllDetailsLink from "@/components/merchant/ViewAllDetailsLink";
 import IssueRefundButton from "@/components/merchant/IssueRefundButton";
 import CreateReceiptButton from "@/components/merchant/CreateReceiptButton";
 import PaymentReceiptActions from "@/components/merchant/PaymentReceiptActions";
+import RetryHistory from "@/components/merchant/RetryHistory";
+import { loadRetryHistory } from "@/lib/giving/paymentRetry";
 import { canIssueReceipt, NO_RECEIPT_MESSAGE } from "@/lib/giving/receiptEligibility";
 import TransactionDocuments from "@/components/merchant/TransactionDocuments";
 import GoodsServicesCorrectionPanel from "@/components/merchant/GoodsServicesCorrectionPanel";
@@ -128,6 +130,8 @@ export default async function PaymentDetailPanel({
   const contactPhone = donor?.phone || invoiceClient?.phone || null;
 
   const receiptAllowed = canIssueReceipt(transfer.state) && (!payment || canIssueReceipt(payment.status));
+
+  const retryHistory = await loadRetryHistory(churchId, payment, transfer.tagsJson);
 
   const feesTotal = fees.reduce((sum, f) => sum + (f.amountCents || 0), 0);
 
@@ -451,6 +455,7 @@ export default async function PaymentDetailPanel({
         <Row label="Statement Descriptor" value={transfer.statementDescriptor || "—"} />
         {transfer.failureCode && <Row label="Failure Code" value={transfer.failureCode} />}
         {transfer.failureMessage && <Row label="Failure Reason" value={transfer.failureMessage} />}
+        <RetryHistory {...retryHistory} />
       </Section>
 
       <Section title={pw("Donor")}>

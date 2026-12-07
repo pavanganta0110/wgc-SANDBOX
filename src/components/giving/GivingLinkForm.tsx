@@ -110,6 +110,7 @@ export default function GivingLinkForm({
   studentGiving = null,
   previewStudents,
   pledgeId,
+  retryOfPaymentId,
   eventMode,
   paymentMode = false,
   onFormError,
@@ -159,6 +160,8 @@ export default function GivingLinkForm({
   previewStudents?: { id: string; name: string }[];
   /** Optional campaign pledge this donation should be tagged against — passed straight through to /donate as pledgeId, server-validated there. */
   pledgeId?: string;
+  /** Set by the retry link in a payment-failed email — passed to /donate, which checks it before recording it. */
+  retryOfPaymentId?: string;
   /**
    * Event registration checkout (src/components/events/EventRegistrationForm.tsx).
    * When set, the amount is dictated by the parent (the server-computed
@@ -534,6 +537,7 @@ export default function GivingLinkForm({
           fundId: selectedFundId || undefined,
           ...studentPayload,
           pledgeId: pledgeId || undefined,
+          retryOfPaymentId: retryOfPaymentId || undefined,
           eventRegistrationId,
           // Donor Information is now required and collected before any
           // wallet button is reachable (see donorInfoValid gating below),
@@ -1052,6 +1056,7 @@ export default function GivingLinkForm({
               fundId: selectedFundId || undefined,
           ...studentPayload,
               pledgeId: pledgeId || undefined,
+              retryOfPaymentId: retryOfPaymentId || undefined,
               eventRegistrationId,
               donor: {
                 salutation: salutation.trim() || undefined,

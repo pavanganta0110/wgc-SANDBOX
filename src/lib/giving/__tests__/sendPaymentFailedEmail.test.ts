@@ -42,7 +42,7 @@ describe("sendPaymentFailedEmail", () => {
     const mail = sendEmail.mock.calls[0][0];
     expect(mail.to).toBe("jane@example.com");
     expect(mail.subject).toBe("Your gift to Example Org could not be completed");
-    for (const text of ["Failed", "$154.50", "Annual Fund", "1103", "not accepted", "/g/give-now?amount=15000", "This is not a receipt"]) {
+    for (const text of ["Failed", "$154.50", "Annual Fund", "1103", "not accepted", "/g/give-now?amount=15000&retry=p1", "This is not a receipt"]) {
       expect(mail.bodyHtml).toContain(text);
     }
     expect(mail.bodyHtml).not.toContain("<b>Donor</b>");

@@ -59,7 +59,7 @@ export async function sendPaymentFailedEmail(paymentId: string, churchId: string
     const last4 = instrument?.cardLast4 || instrument?.bankLast4;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://www.wgcpayments.com";
     const donationCents = payment.donationAmountCents ?? payment.amountCents;
-    const retryUrl = link && link.status === "ACTIVE" ? `${appUrl}/g/${link.publicSlug}?amount=${donationCents}` : null;
+    const retryUrl = link && link.status === "ACTIVE" ? `${appUrl}/g/${link.publicSlug}?amount=${donationCents}&retry=${payment.id}` : null;
     const contactEmail = church.supportEmail || church.primaryContactEmail || null;
 
     const rows: [string, string | null | undefined][] = [

@@ -12,10 +12,10 @@ export default async function GivingLinkPublicPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ pledgeId?: string; share?: string; give?: string; amount?: string }>;
+  searchParams: Promise<{ pledgeId?: string; share?: string; give?: string; amount?: string; retry?: string }>;
 }) {
   const { slug } = await params;
-  const { pledgeId, share, give, amount } = await searchParams;
+  const { pledgeId, share, give, amount, retry } = await searchParams;
 
   const data = await loadPublicGivingPageDataCached(slug);
 
@@ -126,6 +126,7 @@ export default async function GivingLinkPublicPage({
             assignedFunds={assignedFunds}
             studentGiving={studentGiving}
             pledgeId={pledgeId}
+            retryOfPaymentId={retry}
             paymentMode={church.paymentMode}
           />
         )}
