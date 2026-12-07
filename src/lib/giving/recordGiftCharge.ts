@@ -8,6 +8,8 @@ import { syncPaymentToQuickBooks } from "@/lib/integrations/quickbooks/sync";
 import { triggerPlanningCenterSync } from "@/lib/integrations/planningcenter/syncTrigger";
 import { computePledgeFulfillment } from "@/lib/pledges/pledgeFulfillment";
 import { finalizeEventRegistration } from "@/lib/eventRegistration/registrationService";
+import { recordBalancePayment } from "@/lib/eventRegistration/balance";
+import { emitEventRegistrationPaid } from "@/lib/eventRegistration/registrationPaidEvent";
 import { emitEvent } from "@/lib/events/emitEvent";
 import { withLedgerRow } from "@/lib/ledger/loadLedger";
 import { raisePossibleMatchForNewDonor } from "@/lib/donors/resolveOrCreateDonorWithMatchReview";
@@ -29,6 +31,8 @@ export type GiftSnapshot = {
   givingLinkId: string | null;
   claimedOneTimeLinkId: string | null;
   eventRegistrationId: string | null;
+  /** Absent on snapshots saved before deposits existed. */
+  eventInstallment?: "FULL" | "DEPOSIT" | "BALANCE" | null;
   sendReceipt: boolean;
   newDonor: { name: string; email: string; phone: string | null } | null;
   campaignRef: string | null;
@@ -113,11 +117,12 @@ export async function applyGiftEffects(payment: Payment, state: string | null | 
   // the registrant can retry with another card.
   if (snap.eventRegistrationId && (value === "SUCCEEDED" || value === "PENDING")) {
     try {
-      await finalizeEventRegistration(snap.eventRegistrationId, {
-        donorId: payment.donorId!,
-        paymentId: payment.id,
-        paidAt: value === "SUCCEEDED" ? new Date() : null,
-      });
+      const paidAt = value === "SUCCEEDED" ? new Date() : null;
+      if (snap.eventInstallment === "BALANCE") {
+        await recordBalancePayment(snap.eventRegistrationId, { paymentId: payment.id, paidAt });
+      } else {
+        await finalizeEventRegistration(snap.eventRegistrationId, { donorId: payment.donorId!, paymentId: payment.id, paidAt });
+      }
     } catch (err) {
       console.error("Failed to finalize event registration:", err);
     }
@@ -171,6 +176,7 @@ export async function sendGiftNotifications(payment: Payment, state: string | nu
       }),
     })
   );
+  if (snap.eventRegistrationId) await step("emit event.registration.paid event", () => emitEventRegistrationPaid(churchId, payment.id));
   const donor = snap.newDonor;
   if (donor) {
     await step("check new donor for possible duplicates", () =>

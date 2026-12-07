@@ -1,5 +1,6 @@
 import { runAfterResponse } from "@/lib/runAfterResponse";
 import { syncEventRegistrationWithPayment } from "@/lib/eventRegistration/paymentOutcome";
+import { emitEventRegistrationPaid } from "@/lib/eventRegistration/registrationPaidEvent";
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import crypto from "crypto";
@@ -454,6 +455,7 @@ export async function syncFinixDataFromWebhookEvent(
           } catch (err) {
             console.error("Failed to emit donation.created event (async):", err);
           }
+          await emitEventRegistrationPaid(churchId, priorPayment.id);
         }
       }
     };

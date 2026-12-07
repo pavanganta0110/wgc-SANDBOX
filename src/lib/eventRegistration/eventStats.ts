@@ -25,7 +25,7 @@ export async function loadEventStats(churchId: string, eventIds: string[]): Prom
   const [registrations, pending, checkedIn] = await Promise.all([
     prisma.eventRegistration.findMany({
       where: { churchId, eventId: { in: eventIds }, status: "CONFIRMED" },
-      select: { eventId: true, attendeeCount: true, totalCents: true, paymentId: true, paymentMethod: true, soldAtDoor: true },
+      select: { eventId: true, attendeeCount: true, totalCents: true, paymentId: true, paymentMethod: true, soldAtDoor: true, balanceCents: true, balancePaymentId: true },
     }),
     prisma.eventRegistration.groupBy({
       by: ["eventId"],
@@ -51,7 +51,7 @@ export async function loadEventStats(churchId: string, eventIds: string[]): Prom
     s.registrations += 1;
     s.attendees += r.attendeeCount;
     const failed = r.paymentId ? FAILED_PAYMENT_STATUSES.has(paymentStatus.get(r.paymentId) ?? "") : false;
-    if (r.paymentId && !failed) s.revenueCents += r.totalCents;
+    if (r.paymentId && !failed) s.revenueCents += r.totalCents - (r.balancePaymentId ? 0 : r.balanceCents ?? 0);
     if (r.soldAtDoor) s.doorSales += 1;
     if (!r.paymentId && (r.paymentMethod === "CASH" || r.paymentMethod === "CHECK")) s.doorCashCents += r.totalCents;
   }

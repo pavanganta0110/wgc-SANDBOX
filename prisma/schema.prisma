@@ -6855,6 +6855,11 @@ model Event {
   priceCents Int    @default(0)
   priceMode  String @default("PER_ATTENDEE") // PER_ATTENDEE | PER_REGISTRATION
 
+  // Deposit option: charged at sign-up (per attendee or per registration, like
+  // priceCents); the rest is paid later from the registrant's own link.
+  depositCents Int?
+  balanceDueAt DateTime?
+
   // Tax compliance: the value of what a registrant receives in exchange
   // for the registration charge (a dinner, green fees), so only the
   // remainder is recorded as a charitable contribution on the Payment's
@@ -7005,6 +7010,18 @@ model EventRegistration {
   // null for a free registration.
   paymentId String?
   paidAt    DateTime?
+
+  // What is still owed after the first charge (0 = paid in full up front).
+  balanceCents           Int       @default(0)
+  balanceDueAt           DateTime?
+  balanceToken           String?   @unique
+  balancePaymentId       String?
+  balancePaidAt          DateTime?
+  balanceFailedPaymentId String?
+  // The one balance charge allowed to be in flight (see paymentGate).
+  balanceAttemptId       String?
+  balanceAttemptAt       DateTime?
+  balanceReminderSentAt  DateTime?
 
   // How the registration was paid: null = the ordinary online (Finix) flow.
   // CASH | CHECK are recorded by staff at the door and never touch Finix —

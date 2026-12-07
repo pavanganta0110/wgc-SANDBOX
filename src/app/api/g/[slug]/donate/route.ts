@@ -1006,7 +1006,7 @@ async function handleDonate(req: Request, slug: string) {
         ...(eventCtx && eventCtx.benefitValueCents > 0
           ? {
               goodsServicesProvided: true,
-              goodsServicesDescription: `Event registration: ${eventCtx.eventName}`.slice(0, 200),
+              goodsServicesDescription: `Event registration: ${eventCtx.eventName}${eventCtx.installment === "FULL" ? "" : ` (${eventCtx.installment.toLowerCase()})`}`.slice(0, 200),
               goodsServicesFairMarketValueCents: Math.min(eventCtx.benefitValueCents, donationAmountCents),
               recordedContributionAmountCents: Math.max(0, donationAmountCents - eventCtx.benefitValueCents),
             }
@@ -1019,6 +1019,7 @@ async function handleDonate(req: Request, slug: string) {
       givingLinkId: link.id,
       claimedOneTimeLinkId,
       eventRegistrationId: eventCtx?.registrationId ?? null,
+      eventInstallment: eventCtx?.installment ?? null,
       sendReceipt: receiptSettings?.sendAutomatically ?? true,
       newDonor: donorRecord.created ? { name: fullName, email: donor.email, phone: donor.phone || null } : null,
       campaignRef,

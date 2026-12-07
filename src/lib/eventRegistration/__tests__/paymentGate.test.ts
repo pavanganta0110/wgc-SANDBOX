@@ -33,7 +33,7 @@ describe("gateEventPayment", () => {
   it("accepts a pending registration paid on its own event link for exactly its total, and computes the benefit value", async () => {
     const g = await gateEventPayment(params);
     expect(g.ok).toBe(true);
-    if (g.ok) expect(g.ctx).toEqual({ registrationId: "reg1", eventName: "Spring Event", benefitValueCents: 2 * 3000 + 2 * 400 });
+    if (g.ok) expect(g.ctx).toEqual({ registrationId: "reg1", eventName: "Spring Event", benefitValueCents: 2 * 3000 + 2 * 400, installment: "FULL" });
   });
 
   it("always looks the registration and event up scoped to the church", async () => {

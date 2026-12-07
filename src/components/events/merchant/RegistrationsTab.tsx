@@ -14,6 +14,7 @@ interface Row {
   attendeeCount: number;
   totalCents: number;
   paymentStatus: string;
+  balanceOwedCents?: number;
   internalNote: string | null;
   createdAt: string;
 }
@@ -96,6 +97,7 @@ export default function RegistrationsTab({ eventId, canExport }: { eventId: stri
                   <td className="px-4 py-3 text-sm text-slate-500">{r.totalCents > 0 ? formatCents(r.totalCents) : "Free"}</td>
                   <td className="px-4 py-3 text-sm">
                     <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${PAYMENT_STYLES[r.paymentStatus.toUpperCase()] ?? "bg-slate-100 text-slate-700"}`}>{r.paymentStatus}</span>
+                    {(r.balanceOwedCents ?? 0) > 0 && <p className="text-xs text-amber-700 mt-0.5 whitespace-nowrap">Balance due {formatCents(r.balanceOwedCents!)}</p>}
                   </td>
                   <td className="px-4 py-3 text-sm text-slate-500 whitespace-nowrap">{new Date(r.createdAt).toLocaleDateString()}</td>
                 </tr>

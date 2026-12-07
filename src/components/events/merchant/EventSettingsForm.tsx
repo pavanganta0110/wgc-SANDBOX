@@ -25,6 +25,8 @@ export interface EventFormValues {
   locationAddress: string;
   priceCents: number;
   priceMode: string;
+  depositCents: number | null;
+  balanceDueAtLocal: string;
   registrationFmvCents: number | null;
   allowOptionalDonation: boolean;
   donationPrompt: string;
@@ -73,6 +75,8 @@ export const EMPTY_EVENT: EventFormValues = {
   locationAddress: "",
   priceCents: 0,
   priceMode: "PER_ATTENDEE",
+  depositCents: null,
+  balanceDueAtLocal: "",
   registrationFmvCents: null,
   allowOptionalDonation: false,
   donationPrompt: "",
@@ -147,6 +151,7 @@ export default function EventSettingsForm({
   const [addOns, setAddOns] = useState<AddOnFormValue[]>(initialAddOns);
   const [price, setPrice] = useState(centsToDollars(initialValues.priceCents));
   const [fmv, setFmv] = useState(centsToDollars(initialValues.registrationFmvCents));
+  const [deposit, setDeposit] = useState(centsToDollars(initialValues.depositCents));
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -245,7 +250,7 @@ export default function EventSettingsForm({
     setAddOns((p) => p.map((a, idx) => (idx === i ? { ...a, ...patch } : a)));
   }
 
-  const previewEvent = useMemo(() => buildPreviewEvent(v, dollarsToCents(price) ?? 0), [v, price]);
+  const previewEvent = useMemo(() => buildPreviewEvent({ ...v, depositCents: dollarsToCents(deposit) }, dollarsToCents(price) ?? 0), [v, price, deposit]);
   const previewAddOns = useMemo(() => buildPreviewAddOns(addOns), [addOns]);
 
   /** Saves the event. `status` lets the Publish / Unpublish buttons save and change visibility in one step. */
@@ -258,6 +263,7 @@ export default function EventSettingsForm({
         ...(status ? { status } : {}),
         priceCents: dollarsToCents(price) ?? 0,
         registrationFmvCents: dollarsToCents(fmv),
+        depositCents: dollarsToCents(deposit),
         addOns,
       };
       const res = await fetch(eventId ? `/api/merchant/events/${eventId}` : "/api/merchant/events", {
@@ -417,6 +423,22 @@ export default function EventSettingsForm({
             </div>
             <p className="text-xs text-slate-500 mt-1">Used on tax receipts: only the amount above this value is recorded as a charitable contribution. Leave blank if registrants receive the full value (e.g. a meal).</p>
           </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="ev-deposit" className={labelClass}>Deposit at sign-up (optional)</label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500" aria-hidden="true">$</span>
+              <input id="ev-deposit" inputMode="decimal" className={`${inputClass} pl-7`} value={deposit} onChange={(e) => setDeposit(e.target.value)} placeholder="Pay in full" />
+            </div>
+            <p className="text-xs text-slate-500 mt-1">The rest of the price is paid later from a link we email. Follows &ldquo;Price applies&rdquo;.</p>
+          </div>
+          {deposit.trim() !== "" && (
+            <div>
+              <label htmlFor="ev-balance-due" className={labelClass}>Balance due</label>
+              <input id="ev-balance-due" type="datetime-local" className={inputClass} value={v.balanceDueAtLocal} onChange={(e) => set("balanceDueAtLocal", e.target.value)} />
+            </div>
+          )}
         </div>
         <Check id="ev-donation" label="Offer an optional additional donation" checked={v.allowOptionalDonation} onChange={(x) => set("allowOptionalDonation", x)} />
         {v.allowOptionalDonation && (

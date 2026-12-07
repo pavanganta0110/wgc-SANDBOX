@@ -43,4 +43,28 @@ export async function syncEventRegistrationWithPayment(churchId: string, payment
       },
     });
   }
+  await syncBalancePayment(churchId, paymentId, paymentStatus);
+}
+
+/**
+ * The same rule for a balance charge. A failed or returned balance leaves the
+ * registration confirmed (the deposit stands) but owing again.
+ */
+async function syncBalancePayment(churchId: string, paymentId: string, paymentStatus: string): Promise<void> {
+  const status = paymentStatus.toUpperCase();
+  const found = await prisma.eventRegistration.findMany({
+    where: { churchId, OR: [{ balancePaymentId: paymentId }, { balanceFailedPaymentId: paymentId }] },
+    select: { id: true, balancePaymentId: true, balanceFailedPaymentId: true, balancePaidAt: true },
+  });
+  for (const r of found) {
+    let data = null;
+    if (UNPAID_PAYMENT_STATUSES.has(status) && r.balancePaymentId === paymentId) {
+      data = { balancePaymentId: null, balancePaidAt: null, balanceAttemptId: null, balanceFailedPaymentId: paymentId };
+    } else if (status === "SUCCEEDED" && !r.balancePaymentId && r.balanceFailedPaymentId === paymentId) {
+      data = { balancePaymentId: paymentId, balancePaidAt: new Date(), balanceFailedPaymentId: null };
+    } else if (status === "SUCCEEDED" && r.balancePaymentId === paymentId && !r.balancePaidAt) {
+      data = { balancePaidAt: new Date() };
+    }
+    if (data) await prisma.eventRegistration.updateMany({ where: { id: r.id, churchId, balancePaymentId: r.balancePaymentId }, data });
+  }
 }

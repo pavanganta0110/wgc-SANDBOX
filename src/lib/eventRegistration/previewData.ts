@@ -20,6 +20,8 @@ export interface PreviewFormValues {
   locationName: string;
   locationAddress: string;
   priceMode: string;
+  depositCents?: number | null;
+  balanceDueAtLocal?: string;
   allowOptionalDonation: boolean;
   donationPrompt: string;
   allowMultipleAttendees: boolean;
@@ -66,6 +68,8 @@ export function buildPreviewEvent(v: PreviewFormValues, priceCents: number): Pub
     locationAddress: v.locationAddress.trim() || null,
     priceCents: Math.max(0, priceCents),
     priceMode: v.priceMode === "PER_REGISTRATION" ? "PER_REGISTRATION" : "PER_ATTENDEE",
+    depositCents: v.depositCents ?? null,
+    balanceDueLabel: v.balanceDueAtLocal ? formatEventDate(zonedLocalToUtc(v.balanceDueAtLocal, v.timezone) ?? new Date(), v.timezone) : null,
     allowOptionalDonation: v.allowOptionalDonation,
     donationPrompt: v.donationPrompt.trim() || null,
     allowMultipleAttendees: v.allowMultipleAttendees,

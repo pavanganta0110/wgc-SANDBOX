@@ -59,6 +59,7 @@ export async function GET(req: Request, { params }: Ctx) {
       totalCents: r.totalCents,
       donationAmountCents: r.donationAmountCents,
       paymentId: r.paymentId,
+      balanceOwedCents: r.balancePaymentId ? 0 : r.balanceCents,
       paymentStatus: r.paymentId ? (paymentStatus.get(r.paymentId) ?? "UNKNOWN") : r.totalCents > 0 ? "UNPAID" : "FREE",
       createdAt: r.createdAt.toISOString(),
     })),

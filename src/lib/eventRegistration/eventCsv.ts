@@ -27,6 +27,8 @@ export interface ExportRegistration {
   donationAmountCents: number;
   totalCents: number;
   paymentId: string | null;
+  balanceCents?: number;
+  balancePaymentId?: string | null;
   createdAt: Date;
   paidAt: Date | null;
 }
@@ -138,6 +140,7 @@ export function buildEventCsv(params: {
         return (paymentStatusById.get(r.registration.paymentId) ?? "UNKNOWN").toUpperCase();
       },
     },
+    { header: "Balance Due", value: (r) => (r.isFirst ? dollars(r.registration.balancePaymentId ? 0 : r.registration.balanceCents ?? 0) : "") },
     { header: "Registered At", value: (r) => (r.isFirst ? stamp(r.registration.createdAt) : "") },
     { header: "Checked In", value: (r) => (r.attendee.checkedIn ? "Yes" : "No") },
     { header: "Checked In At", value: (r) => stamp(r.attendee.checkedInAt) },

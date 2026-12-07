@@ -42,6 +42,7 @@ const EVENTS: [string, string][] = [
   ["recurring.payment_failed / payment_recovered / retry_scheduled / cancelled_after_failure", "The life of a failing recurring gift."],
   ["settlement.created", "A payout was recorded."],
   ["invoice.created / invoice.paid", "An organization's invoice."],
+  ["event.registration.paid", "An event registration payment: who, which event, how much, and deposit, balance or full."],
   ["campaign.*, fundraiser.*, team.*", "Fundraising campaigns, fundraisers and teams."],
   ["onboarding.submitted", "An application was submitted."],
   ["onboarding.under_review", "It is being reviewed."],

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { alertCronMisconfiguration } from "@/lib/cron/alertCronMisconfiguration";
 import { withJobRunTracking } from "@/lib/monitoring/jobRunTracking";
+import { sendDueBalanceReminders } from "@/lib/eventRegistration/eventEmails";
 import { BROADCAST_BUDGET_MS, claimAndSendBroadcast, findDueBroadcasts } from "@/lib/eventRegistration/eventBroadcast";
 
 /**
@@ -42,9 +43,14 @@ export async function GET(req: Request) {
       take: 500,
     });
 
+    const balances = await sendDueBalanceReminders(now).catch((err) => {
+      console.error("[event-emails] balance reminders failed", err);
+      return { sent: 0, failed: 1 };
+    });
+
     const due = findDueBroadcasts(events, now);
-    let sent = 0;
-    let failed = 0;
+    let sent = balances.sent;
+    let failed = balances.failed;
     let processed = 0;
     const deadline = Date.now() + BROADCAST_BUDGET_MS;
     for (const d of due) {

@@ -110,6 +110,8 @@ export interface EventSettingsData {
   registrationOpensAt: Date | null;
   registrationClosesAt: Date | null;
   priceCents: number;
+  depositCents: number | null;
+  balanceDueAt: Date | null;
   priceMode: string;
   registrationFmvCents: number | null;
   allowOptionalDonation: boolean;
@@ -201,6 +203,18 @@ export function validateEventSettings(input: Record<string, unknown>): EventSett
   if (fmv === "invalid") return { ok: false, error: "The value of benefits received must be a valid amount." };
   if (fmv !== null && fmv > priceCentsRaw) return { ok: false, error: "The value of benefits received can't be more than the registration price." };
 
+  const deposit = cents(input.depositCents);
+  if (deposit === "invalid") return { ok: false, error: "The deposit must be a valid amount." };
+  const depositCents = deposit && deposit > 0 ? deposit : null;
+  const balanceDue = optionalDate("balanceDueAtLocal");
+  if (balanceDue === "invalid") return { ok: false, error: "The balance due date is not valid." };
+  if (depositCents !== null) {
+    if (depositCents < 100 || priceCentsRaw - depositCents < 100) {
+      return { ok: false, error: "The deposit and the remaining balance must each be at least $1.00." };
+    }
+    if (!balanceDue) return { ok: false, error: "Choose the date the balance is due." };
+  }
+
   const allowMultipleAttendees = input.allowMultipleAttendees !== false;
   const maxRaw = Number(input.maxAttendeesPerRegistration ?? 10);
   if (!Number.isInteger(maxRaw) || maxRaw < 1 || maxRaw > MAX_ATTENDEES_CEILING) {
@@ -246,6 +260,8 @@ export function validateEventSettings(input: Record<string, unknown>): EventSett
       registrationClosesAt: closesAt,
       priceCents: priceCentsRaw,
       priceMode,
+      depositCents,
+      balanceDueAt: depositCents !== null ? balanceDue : null,
       registrationFmvCents: fmv,
       allowOptionalDonation: Boolean(input.allowOptionalDonation),
       donationPrompt: str(input.donationPrompt, 200),

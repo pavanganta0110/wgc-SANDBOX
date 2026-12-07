@@ -27,6 +27,8 @@ export interface PublicEventData {
     locationAddress: string | null;
     priceCents: number;
     priceMode: "PER_ATTENDEE" | "PER_REGISTRATION";
+    depositCents: number | null;
+    balanceDueLabel: string | null;
     allowOptionalDonation: boolean;
     donationPrompt: string | null;
     allowMultipleAttendees: boolean;
@@ -141,6 +143,8 @@ export async function loadPublicEvent(slug: string, now: Date = new Date(), opts
       locationAddress: event.locationAddress,
       priceCents: event.priceCents,
       priceMode: event.priceMode === "PER_REGISTRATION" ? "PER_REGISTRATION" : "PER_ATTENDEE",
+      depositCents: isDoorSale || (event.balanceDueAt && event.balanceDueAt <= now) ? null : event.depositCents,
+      balanceDueLabel: event.balanceDueAt ? formatEventDate(event.balanceDueAt, event.timezone) : null,
       allowOptionalDonation: event.allowOptionalDonation,
       donationPrompt: event.donationPrompt,
       allowMultipleAttendees: event.allowMultipleAttendees,

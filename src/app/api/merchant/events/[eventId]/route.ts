@@ -48,6 +48,8 @@ export async function GET(_req: Request, { params }: Ctx) {
       priceCents: event.priceCents,
       priceMode: event.priceMode,
       registrationFmvCents: event.registrationFmvCents,
+      depositCents: event.depositCents,
+      balanceDueAtLocal: local(event.balanceDueAt),
       allowOptionalDonation: event.allowOptionalDonation,
       donationPrompt: event.donationPrompt ?? "",
       allowMultipleAttendees: event.allowMultipleAttendees,

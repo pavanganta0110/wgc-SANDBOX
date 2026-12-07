@@ -9,6 +9,8 @@ import { parseCustomFields, validateCustomResponses, type CustomFieldResponses }
 import { computeRegistrationTotals, type RegistrationTotals } from "@/lib/eventRegistration/pricing";
 import { generateConfirmationCode, getDoorSaleState, getRegistrationState, REGISTRATION_CLOSED_MESSAGES } from "@/lib/eventRegistration/eventConfig";
 import { sendRegistrationConfirmationEmail } from "@/lib/eventRegistration/eventEmails";
+import { splitDeposit } from "@/lib/eventRegistration/deposit";
+import { generateBalanceToken } from "@/lib/eventRegistration/balance";
 import { generateTicketToken } from "@/lib/eventRegistration/tickets";
 
 /**
@@ -217,6 +219,17 @@ export async function submitEventRegistration(slug: string, input: RegistrationI
     return fail(409, "This registration already has a payment in progress.");
   }
 
+  // Door sales are collected in full on the spot, and so is a sign-up after the balance was due.
+  const { balanceCents } = door || (event.balanceDueAt && event.balanceDueAt <= now)
+    ? { balanceCents: 0 }
+    : splitDeposit({
+        depositCents: event.depositCents,
+        priceMode: event.priceMode,
+        attendeeCount: attendees.length,
+        registrationAmountCents: totals.registrationAmountCents,
+        totalCents: totals.totalCents,
+      });
+
   const registrationData = {
     registrantFirstName,
     registrantLastName,
@@ -229,6 +242,9 @@ export async function submitEventRegistration(slug: string, input: RegistrationI
     addOnsAmountCents: totals.addOnsAmountCents,
     donationAmountCents: totals.donationAmountCents,
     totalCents: totals.totalCents,
+    balanceCents,
+    balanceDueAt: balanceCents > 0 ? event.balanceDueAt : null,
+    balanceToken: balanceCents > 0 ? existing?.balanceToken ?? generateBalanceToken() : null,
     ...(door ? { soldAtDoor: true, soldByUserId: door.userId, paymentMethod: offlineMethod } : {}),
   };
 

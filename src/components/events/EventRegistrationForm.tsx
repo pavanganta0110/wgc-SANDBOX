@@ -7,6 +7,7 @@ import GivingLinkForm from "@/components/giving/GivingLinkForm";
 import { formatCents } from "@/lib/format";
 import { resolveThankYouVideoEmbed } from "@/lib/givingLinks/types";
 import { computeRegistrationTotals } from "@/lib/eventRegistration/pricing";
+import { splitDeposit } from "@/lib/eventRegistration/deposit";
 import type { PublicEventData } from "@/lib/eventRegistration/loadPublicEvent";
 import type { CustomFieldDefinition, CustomFieldResponses } from "@/lib/eventRegistration/customFields";
 
@@ -215,6 +216,9 @@ export default function EventRegistrationForm({ event, addOns, organization, che
   );
   const totalCents = pricing.ok ? pricing.totals.totalCents : 0;
   const needsPayment = totalCents > 0;
+  const { dueNowCents, balanceCents } = pricing.ok
+    ? splitDeposit({ depositCents: event.depositCents, priceMode: event.priceMode, attendeeCount: Math.max(attendeeCount, 1), registrationAmountCents: pricing.totals.registrationAmountCents, totalCents })
+    : { dueNowCents: 0, balanceCents: 0 };
   const borderColor = light.borderColor;
 
   function addAttendee() {
@@ -649,6 +653,19 @@ export default function EventRegistrationForm({ event, addOns, organization, che
               <span>Total</span>
               <span>{totalCents > 0 ? formatCents(totalCents) : "Free"}</span>
             </div>
+            {balanceCents > 0 && (
+              <>
+                <div className="flex justify-between font-bold" style={{ color: light.headingColor }}>
+                  <span>Deposit due today</span>
+                  <span>{formatCents(dueNowCents)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Balance{event.balanceDueLabel ? ` due ${event.balanceDueLabel}` : " due later"}</span>
+                  <span>{formatCents(balanceCents)}</span>
+                </div>
+                <p className="text-xs">We&apos;ll email you a link to pay the balance.</p>
+              </>
+            )}
           </>
         ) : (
           <p className="text-red-600">{pricing.error}</p>
@@ -682,7 +699,7 @@ export default function EventRegistrationForm({ event, addOns, organization, che
             className="w-full py-3 rounded-lg font-semibold text-sm opacity-60 cursor-not-allowed"
             style={{ backgroundColor: light.buttonBackground, color: light.buttonText }}
           >
-            {needsPayment ? `Pay ${formatCents(totalCents)} & Register` : "Complete registration"}
+            {needsPayment ? `Pay ${formatCents(dueNowCents)} & Register` : "Complete registration"}
           </button>
         </>
       ) : needsPayment ? (
@@ -712,7 +729,7 @@ export default function EventRegistrationForm({ event, addOns, organization, che
             googlePayEnvironment={checkout.googlePayEnvironment}
             serverAvailability={checkout.serverAvailability}
             eventMode={{
-              totalCents,
+              totalCents: dueNowCents,
               phoneRequired: event.registrantPhoneRequired,
               validate: () => {
                 const problem = validateLocal();

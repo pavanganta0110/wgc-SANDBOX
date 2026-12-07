@@ -12,6 +12,7 @@ import {
 } from "@/lib/eventRegistration/emailTemplates";
 import { loadEventAudience } from "@/lib/eventRegistration/audience";
 import { findManyInChunks } from "@/lib/db/inChunks";
+import { balancePageUrl } from "@/lib/eventRegistration/balance";
 import { ensureTicketTokens, ticketPageUrl, ticketQrImageUrl } from "@/lib/eventRegistration/tickets";
 
 /**
@@ -79,6 +80,26 @@ async function loadChurchBranding(churchId: string) {
   };
 }
 
+interface BalanceNotice {
+  cents: number;
+  dueLabel: string | null;
+  url: string;
+}
+
+/** What a registration still owes, or null when nothing is owed. */
+function balanceNotice(
+  r: { balanceCents: number; balancePaymentId: string | null; balanceToken: string | null; balanceDueAt: Date | null },
+  timezone: string
+): BalanceNotice | null {
+  if (!(r.balanceCents > 0) || r.balancePaymentId || !r.balanceToken) return null;
+  return { cents: r.balanceCents, dueLabel: r.balanceDueAt ? formatEventDate(r.balanceDueAt, timezone) : null, url: balancePageUrl(r.balanceToken) };
+}
+
+function payBalanceHtml(balance: BalanceNotice | null, color: string): string {
+  if (!balance) return "";
+  return `<p style="margin:20px 0 0;"><a href="${escapeHtml(balance.url)}" style="display:inline-block;background:${escapeHtml(color)};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 18px;border-radius:8px;">Pay the ${escapeHtml(formatCents(balance.cents))} balance</a></p>`;
+}
+
 /** The non-editable block appended to every confirmation: code, when/where, who, what they bought. */
 function confirmationSummaryHtml(args: {
   ctx: EventEmailContext;
@@ -86,6 +107,7 @@ function confirmationSummaryHtml(args: {
   addOnLines: { nameSnapshot: string; quantity: number; lineTotalCents: number }[];
   totalCents: number;
   paid: boolean;
+  balance?: BalanceNotice | null;
 }): string {
   const { ctx, attendees, addOnLines, totalCents, paid } = args;
   const row = (label: string, value: string) =>
@@ -100,7 +122,10 @@ function confirmationSummaryHtml(args: {
     ...(addOnLines.length > 0
       ? [row("Add-ons", addOnLines.map((l) => escapeHtml(`${l.nameSnapshot}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`)).join("<br/>"))]
       : []),
-    ...(totalCents > 0 ? [row(paid ? "Total paid" : "Total", escapeHtml(formatCents(totalCents)))] : []),
+    ...(totalCents > 0 ? [row(paid && !args.balance ? "Total paid" : "Total", escapeHtml(formatCents(totalCents)))] : []),
+    ...(args.balance
+      ? [row("Deposit", escapeHtml(formatCents(totalCents - args.balance.cents))), row("Balance due", escapeHtml(`${formatCents(args.balance.cents)}${args.balance.dueLabel ? ` by ${args.balance.dueLabel}` : ""}`))]
+      : []),
   ].join("");
   return `<table style="margin-top:24px;border-top:1px solid #e2e8f0;padding-top:12px;width:100%;" cellpadding="0" cellspacing="0"><tbody>${rows}</tbody></table>`;
 }
@@ -151,6 +176,7 @@ export async function sendRegistrationConfirmationEmail(
     confirmationCode: registration.confirmationCode,
   });
 
+  const balance = balanceNotice(registration, event.timezone);
   const subject = renderEventTemplate(templates.confirmation.subject, ctx, { html: false });
   const bodyHtml =
     bodyToHtml(templates.confirmation.body, ctx) +
@@ -160,7 +186,9 @@ export async function sendRegistrationConfirmationEmail(
       addOnLines,
       totalCents: registration.totalCents,
       paid: Boolean(registration.paymentId) || registration.paymentMethod === "CASH" || registration.paymentMethod === "CHECK",
+      balance,
     }) +
+    payBalanceHtml(balance, branding.primaryColor) +
     ticketsHtml(attendees);
 
   const result = await sendWgcEmail({
@@ -361,4 +389,61 @@ export async function sendEventBroadcast(
     else failed++;
   }
   return { recipients: audience.length, sent, failed, ...(remaining > 0 ? { remaining } : {}) };
+}
+
+const REMINDER_LEAD_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * One reminder per registration, from three days before the balance is due.
+ * Claimed in the database before sending, so overlapping runs never double-email.
+ */
+export async function sendDueBalanceReminders(now: Date = new Date()): Promise<{ sent: number; failed: number }> {
+  const due = await prisma.eventRegistration.findMany({
+    where: {
+      status: "CONFIRMED",
+      balanceCents: { gt: 0 },
+      balancePaymentId: null,
+      balanceReminderSentAt: null,
+      balanceDueAt: { lte: new Date(now.getTime() + REMINDER_LEAD_MS) },
+    },
+    orderBy: { balanceDueAt: "asc" },
+    take: 100,
+  });
+  let sent = 0;
+  let failed = 0;
+  for (const registration of due) {
+    const event = await prisma.event.findFirst({ where: { id: registration.eventId, churchId: registration.churchId, status: "ACTIVE", archivedAt: null } });
+    if (!event) continue;
+    const balance = balanceNotice(registration, event.timezone);
+    if (!balance) continue;
+    const claim = await prisma.eventRegistration.updateMany({ where: { id: registration.id, balanceReminderSentAt: null }, data: { balanceReminderSentAt: now } });
+    if (claim.count === 0) continue;
+
+    const branding = await loadChurchBranding(registration.churchId);
+    const subject = `Balance due for ${event.name}`;
+    const result = await sendWgcEmail({
+      to: registration.registrantEmail,
+      subject,
+      title: subject,
+      badgeText: "Balance reminder",
+      badgeColor: branding.primaryColor,
+      bodyHtml:
+        `<p>Hi ${escapeHtml(registration.registrantFirstName)}, your remaining balance of ${escapeHtml(formatCents(balance.cents))} for ${escapeHtml(event.name)} is due${balance.dueLabel ? ` ${escapeHtml(balance.dueLabel)}` : ""}.</p>` +
+        payBalanceHtml(balance, branding.primaryColor),
+      logoUrl: branding.logoUrl,
+      logoAlt: branding.name,
+      senderName: branding.senderName,
+      log: {
+        churchId: registration.churchId,
+        donorId: registration.donorId,
+        recipientName: `${registration.registrantFirstName} ${registration.registrantLastName}`.trim(),
+        category: "EVENT_REMINDER",
+        relatedEntityType: "EventRegistration",
+        relatedEntityId: registration.id,
+      },
+    });
+    if (result.success) sent++;
+    else failed++;
+  }
+  return { sent, failed };
 }
