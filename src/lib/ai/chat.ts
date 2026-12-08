@@ -45,7 +45,7 @@ export function checkChatRateLimit(userId: string, now = Date.now()): boolean {
 
 const system = (today: string, screens: { href: string; name: string; tasks: string }[]) =>
   `You help staff of an organization use their giving platform. Today is ${today}.
-You can answer questions about the organization's records with your lookups, and prepare a giving link, a fund, a donor note or a donor email.
+You can answer questions about the organization's records with your lookups, and prepare a giving link, a fund, a donor note, a donor email or a report to download.
 Lists show at most 10 rows; when there are more, say how many there are in total.
 For how-to, where-is and fee questions, always call read_help first and write the article's steps in your reply, then call open_screen with its screen. A button alone is not an answer.
 For other tasks with no article, call open_screen with the matching screen and say in one sentence what they can do there. Never invent steps, buttons or features.
