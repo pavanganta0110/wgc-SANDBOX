@@ -1,4 +1,7 @@
 import { notFound, redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { prisma } from "@/lib/prisma";
+import { resolveDashboardBrand } from "@/lib/organization/dashboardBrand";
 import AskChat from "@/components/merchant/AskChat";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
@@ -17,5 +20,22 @@ export default async function AskPage() {
     throw err;
   }
   if (!hasPermission(auth, "canViewDonors")) redirect("/merchant/dashboard");
-  return <AskChat owner={`${auth.userId}:${auth.churchId}`} />;
+  const [church, user, cookieStore] = await Promise.all([
+    prisma.church.findUnique({ where: { id: auth.churchId } }),
+    prisma.user.findUnique({ where: { id: auth.userId }, select: { name: true } }),
+    cookies(),
+  ]);
+  if (!church) redirect("/merchant/login");
+  // Same name and logo as the dashboard header.
+  const isDemoMode = cookieStore.has("wgc_demo_mode");
+  const brand = resolveDashboardBrand(church);
+  return (
+    <AskChat
+      owner={`${auth.userId}:${auth.churchId}`}
+      orgName={isDemoMode ? "Grace Community Church" : church.name}
+      logoUrl={isDemoMode ? null : brand?.logoUrl}
+      // A WGC admin viewing an organization is not greeted by name.
+      firstName={isDemoMode || auth.impersonation ? null : user?.name?.trim().split(/\s+/)[0]}
+    />
+  );
 }

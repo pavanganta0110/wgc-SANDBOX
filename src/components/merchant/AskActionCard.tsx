@@ -27,10 +27,10 @@ export default function AskActionCard({ action, turn, index }: { action: StoredA
     router.push(action.href);
   }
 
-  const buttonClass = "rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+  const buttonClass = "rounded-xl bg-[color:var(--brand-primary,#4f46e5)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
 
   return (
-    <div className="w-full max-w-[85%] self-start rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
+    <div className="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <p className="text-sm font-semibold text-slate-900">{action.title}</p>
       {action.details.length > 0 && (
         <dl className="mt-2 space-y-1 text-sm">
