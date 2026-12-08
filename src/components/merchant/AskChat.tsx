@@ -12,7 +12,7 @@ interface Turn {
 
 const SUGGESTIONS = ["How much came in this month?", "Who hasn't given in 90 days?", "Create a giving link", "Write an email to our donors"];
 
-const INTRO = "Sandbox test. The AI provider sees what you type and the donor names, amounts and dates needed to answer. Nothing is saved until you press the button.";
+const INTRO = "Sandbox test. The AI provider sees what you type and the names, amounts, dates and statuses needed to answer. Nothing is saved until you press the button.";
 
 export default function AskChat({
   endpoint = "/api/merchant/ask",
