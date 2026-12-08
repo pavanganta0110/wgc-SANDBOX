@@ -64,7 +64,8 @@ Share Link lets you copy the link, email or text it, and download or print the Q
     about: "record a cash, check or outside gift, or import many of them",
     screen: "/merchant/donations/external",
     permission: "canCreateExternalDonation",
-    text: `1. Open External Donations and press Add External Donation.
+    text: `Ask me to record one, such as "add a $50 cash gift from Ann", or do it yourself:
+1. Open External Donations and press Add External Donation.
 2. Choose the donor, amount, date and payment method, then add details such as the check number and the fund, and save.
 These record money you already received; nothing is charged.
 To bring in many at once, use Import Donations. Never enter full card or bank account numbers.`,

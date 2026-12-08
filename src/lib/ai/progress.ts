@@ -3,6 +3,8 @@ const STEPS: Record<string, string> = {
   find_donor: "Finding the donor",
   lapsed_donors: "Checking who hasn't given lately",
   giving_totals: "Adding up your giving",
+  prepare_cash_or_check_gift: "Filling in the gift",
+  check_year_end_statements: "Checking your year-end statements",
   list_payments: "Looking at your payments",
   list_recurring: "Looking at recurring gifts",
   list_deposits: "Checking your deposits",

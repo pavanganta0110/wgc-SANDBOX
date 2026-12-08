@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const donorReport = vi.fn();
 const lapsedReport = vi.fn();
 vi.mock("@/lib/reporting/donorReport", () => ({ queryDonorReport: (...a: unknown[]) => donorReport(...a) }));
-vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+const donorCount = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/prisma", () => ({ prisma: { donor: { count: donorCount } } }));
+vi.mock("@/lib/auth/viewScope", () => ({ resolveViewScope: vi.fn().mockResolvedValue({}) }));
+vi.mock("@/lib/auth/scopes", () => ({ resolveScopedDonorIds: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/reporting/lapsedReport", () => ({ queryLapsedDonorReport: (...a: unknown[]) => lapsedReport(...a) }));
 
 import { runChatTool, safeName } from "../chatTools";
@@ -25,6 +28,7 @@ const row = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  donorCount.mockResolvedValue(4);
   donorReport.mockResolvedValue({ rows: [row], totalCount: 1, truncated: false });
   lapsedReport.mockResolvedValue({ rows: [row], totalCount: 1, truncated: false });
 });
@@ -47,7 +51,8 @@ describe("chat tools", () => {
   });
 
   it("adds up totals from the report", async () => {
-    expect(await runChatTool(auth, "giving_totals", { period: "this_month" })).toMatchObject({ total: "$125.00", gifts: 3, donors: 1 });
+    expect(await runChatTool(auth, "giving_totals", { period: "this_month" })).toMatchObject({ total: "$125.00", gifts: 3, donorsWhoGave: 1, donorsOnFile: 4 });
+    expect(donorCount).toHaveBeenCalledWith({ where: { churchId: "church-A", archivedAt: null } });
   });
 
   it("rejects an unknown tool, period or empty name", async () => {

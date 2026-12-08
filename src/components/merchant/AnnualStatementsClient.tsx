@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { formatCents } from "@/lib/format";
@@ -61,7 +62,9 @@ interface BulkJob {
 
 export default function AnnualStatementsClient() {
   const pw = usePaymentWording();
-  const [year, setYear] = useState(currentYear - 1);
+  // The assistant's button opens a particular year with ?year=.
+  const asked = Number(useSearchParams().get("year"));
+  const [year, setYear] = useState(asked >= currentYear - 5 && asked <= currentYear ? asked : currentYear - 1);
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());

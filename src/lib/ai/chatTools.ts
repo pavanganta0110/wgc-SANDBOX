@@ -7,6 +7,9 @@
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
+import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveViewScope } from "@/lib/auth/viewScope";
+import { prisma } from "@/lib/prisma";
 import { formatCents } from "@/lib/format";
 import { queryDonorReport } from "@/lib/reporting/donorReport";
 import { queryLapsedDonorReport } from "@/lib/reporting/lapsedReport";
@@ -44,7 +47,7 @@ export const CHAT_TOOLS: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: "giving_totals",
-    description: "Total given, number of gifts, number of donors and the 5 largest donors for a period.",
+    description: "Total given, number of gifts, how many donors gave and the 5 largest donors for a period, plus how many donors are on file. For \"how many donors\", use period all_time and give both numbers.",
     input_schema: { type: "object", properties: { period: periodSchema }, required: ["period"] },
   },
 ];
@@ -135,11 +138,14 @@ export async function runChatTool(auth: MerchantAuthContext, name: string, input
       definition({ dateRange: { key: PERIODS[period] }, sortBy: "AMOUNT", pageSize: MAX_AGGREGATED_DONORS }),
     );
     const givers = result.rows.filter((r) => r.periodGivingCents > 0);
+    const scoped = await resolveScopedDonorIds(auth, await resolveViewScope(auth));
     return {
       period,
       total: formatCents(givers.reduce((sum, r) => sum + r.periodGivingCents, 0)),
       gifts: givers.reduce((sum, r) => sum + r.donationCount, 0),
-      donors: givers.length,
+      donorsWhoGave: givers.length,
+      // The same count as "Total Donors" on the Donors screen, which includes people with no gift yet.
+      donorsOnFile: await prisma.donor.count({ where: { churchId: auth.churchId, archivedAt: null, ...(scoped ? { id: { in: scoped } } : {}) } }),
       partial: result.truncated,
       note: TOTALS_NOTE,
       topDonors: givers.slice(0, 5).map((r) => ({ name: safeName(r.donorName), given: formatCents(r.periodGivingCents) })),

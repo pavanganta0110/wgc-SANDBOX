@@ -16,17 +16,21 @@ import { DEFAULT_SOURCE_TOGGLES } from "@/lib/reporting/types";
 import { safeName } from "./chatTools";
 import { REPORT_TOOL, ReportRequestError, prepareReport, type DownloadFormat } from "./reportAction";
 import { screensFor } from "./screens";
+import { GIFT_TOOL, prepareGift } from "./giftAction";
+import { STATEMENTS_TOOL, checkStatements } from "./statementsAction";
+import { ToolInputError } from "./toolError";
+
+export { ToolInputError };
 
 export type ChatAction =
   | { kind: "create"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown>; button: string; doneHref: string }
   | { kind: "download"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown>; formats?: DownloadFormat[] }
   | { kind: "open"; title: string; details: [string, string][]; href: string; button: string; draft?: { name: string; subject: string; body: string; lapsedDays?: number } };
 
-/** An input problem whose message is safe to hand back to the model. */
-export class ToolInputError extends Error {}
-
 export const ACTION_TOOLS: Anthropic.Beta.BetaTool[] = [
   REPORT_TOOL,
+  GIFT_TOOL,
+  STATEMENTS_TOOL,
   {
     name: "open_screen",
     description: "Offer a button that opens a screen, for a task you cannot prepare yourself. For a how-to question, call read_help first and give the steps in your reply; this button does not answer the question.",
@@ -121,6 +125,9 @@ export async function runActionTool(
       throw err;
     }
   }
+
+  if (name === GIFT_TOOL.name) return prepareGift(auth, input, embeddedMenu);
+  if (name === STATEMENTS_TOOL.name) return checkStatements(auth, input, embeddedMenu);
 
   if (name === "list_funds") {
     const funds = await prisma.fund.findMany({ where: { churchId: auth.churchId, isActive: true }, select: { name: true }, orderBy: { displayOrder: "asc" }, take: 100 });
