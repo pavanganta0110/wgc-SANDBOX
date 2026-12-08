@@ -26,7 +26,7 @@ export class ToolInputError extends Error {}
 export const ACTION_TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "open_screen",
-    description: "Offer a button that opens a screen. Use it for any task you cannot prepare yourself.",
+    description: "Offer a button that opens a screen, for a task you cannot prepare yourself. For a how-to question, call read_help first and give the steps in your reply; this button does not answer the question.",
     input_schema: { type: "object", properties: { href: { type: "string", description: "One of the screen paths listed in your instructions." } }, required: ["href"] },
   },
   {
