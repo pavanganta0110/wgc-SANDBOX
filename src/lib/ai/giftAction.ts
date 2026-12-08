@@ -20,7 +20,7 @@ import { screensFor } from "./screens";
 export const GIFT_TOOL: Anthropic.Beta.BetaTool = {
   name: "prepare_cash_or_check_gift",
   description:
-    "Prepare the record of a cash or check gift the organization has already received. It charges nothing. Needs the amount, cash or check, and the donor's name (or that it was anonymous). Never guess any of these; ask. Leave date out for today.",
+    "Prepare the record of a cash or check gift the organization has already received. It charges nothing. Call it as soon as you know the amount, cash or check, and the donor's name (or that it was anonymous); this tool finds out whether that donor exists. Do not ask first about the fund, date, check number, receipt or whether the donor is new: leave those out unless the user said them, and the date means today. The card lets the user check everything before saving.",
   input_schema: {
     type: "object",
     properties: {

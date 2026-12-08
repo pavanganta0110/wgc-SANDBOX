@@ -55,6 +55,7 @@ export async function checkStatements(auth: MerchantAuthContext, input: unknown,
 
   return {
     result: {
+      howToReply: "In your reply give the number of donors with gifts, how many are missing an email and a mailing address, and the note if there is one. A button to the statements screen is already shown, so do not call open_screen or read_help.",
       year,
       donorsWithGifts: donors.length,
       haveEmail: donors.length - noEmail.length,
