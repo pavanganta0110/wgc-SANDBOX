@@ -17,5 +17,5 @@ export default async function AskPage() {
     throw err;
   }
   if (!hasPermission(auth, "canViewDonors")) redirect("/merchant/dashboard");
-  return <AskChat />;
+  return <AskChat owner={`${auth.userId}:${auth.churchId}`} />;
 }

@@ -1,0 +1,110 @@
+import type { ChatAction } from "@/lib/ai/actionTools";
+
+/**
+ * The Ask WGC conversation, kept outside the page so it is still there after opening a screen and coming back.
+ * It lives in memory and in this browser tab only (sessionStorage): nothing is saved on our servers, and it is gone
+ * when the tab closes, on sign out, or on "New chat". Requests run here, so a reply or a save that finishes while
+ * the user is on another screen is not lost.
+ */
+export type StoredAction = ChatAction & { status?: "saving" | "done" };
+export type StoredTurn = { role: "user" | "assistant"; text: string; actions?: StoredAction[] };
+export type ChatState = { turns: StoredTurn[]; busy: boolean; error: string | null; unsent: string };
+
+const KEY = "wgc_ask_chat";
+const MAX_SAVED = 60;
+export const EMPTY_CHAT: ChatState = { turns: [], busy: false, error: null, unsent: "" };
+
+let owner: string | null = null;
+let state: ChatState = EMPTY_CHAT;
+let generation = 0;
+const listeners = new Set<() => void>();
+
+function load(forOwner: string): ChatState {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as { owner?: string; turns?: StoredTurn[] } | null;
+    if (!saved || saved.owner !== forOwner || !Array.isArray(saved.turns)) return EMPTY_CHAT;
+    // A question still waiting when the page was reloaded will never be answered: hand it back to the box.
+    const last = saved.turns.at(-1);
+    return last?.role === "user" ? { ...EMPTY_CHAT, turns: saved.turns.slice(0, -1), unsent: last.text } : { ...EMPTY_CHAT, turns: saved.turns };
+  } catch {
+    return EMPTY_CHAT;
+  }
+}
+
+function set(next: Partial<ChatState>) {
+  state = { ...state, ...next };
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify({ owner, turns: state.turns.slice(-MAX_SAVED) }));
+  } catch {
+    // Storage full or blocked: the chat still works, it just won't survive a reload.
+  }
+  listeners.forEach((listener) => listener());
+}
+
+export function subscribeChat(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** `forOwner` is the signed-in user and organization, so one account never sees another's chat in the same tab. */
+export function readChat(forOwner: string): ChatState {
+  if (owner !== forOwner) {
+    owner = forOwner;
+    generation++;
+    state = load(forOwner);
+  }
+  return state;
+}
+
+export function clearChat() {
+  generation++;
+  state = EMPTY_CHAT;
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {}
+  listeners.forEach((listener) => listener());
+}
+
+export async function askQuestion(endpoint: string, text: string, model: string) {
+  const question = text.trim();
+  if (!question || state.busy) return;
+  const mine = generation;
+  const before = state.turns;
+  const turns: StoredTurn[] = [...before, { role: "user", text: question }];
+  set({ turns, busy: true, error: null, unsent: "" });
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: turns.map(({ role, text }) => ({ role, text })), model }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Something went wrong. Try again.");
+    if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions }], busy: false });
+  } catch (err) {
+    // Drop the unanswered question from the history and put it back in the box.
+    if (mine === generation) set({ turns: before, busy: false, unsent: question, error: err instanceof Error ? err.message : "Something went wrong. Try again." });
+  }
+}
+
+/** Saves a prepared item once. The card remembers it was pressed, so coming back cannot create it twice. */
+export async function confirmAction(turn: number, index: number) {
+  const action = state.turns[turn]?.actions?.[index];
+  if (!action || action.kind !== "create" || action.status) return;
+  const mine = generation;
+  const mark = (status?: "saving" | "done") =>
+    set({ turns: state.turns.map((t, i) => (i === turn ? { ...t, actions: t.actions?.map((a, j) => (j === index ? { ...a, status } : a)) } : t)) });
+  mark("saving");
+  try {
+    const res = await fetch(action.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action.body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Couldn't save. Try again.");
+    if (mine !== generation) return;
+    mark("done");
+    set({ turns: [...state.turns, { role: "assistant", text: `Done: ${action.title.toLowerCase()} saved.` }] });
+  } catch (err) {
+    if (mine !== generation) return;
+    mark(undefined);
+    throw err;
+  }
+}

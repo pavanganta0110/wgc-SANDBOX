@@ -2,12 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
+import { clearChat } from "@/lib/ai/chatStore";
 
 export default function AdminLogoutButton() {
   const router = useRouter();
 
   const handleLogout = async () => {
     await fetch("/api/merchant/logout", { method: "POST" });
+    clearChat();
     router.push("/admin/login");
     router.refresh();
   };

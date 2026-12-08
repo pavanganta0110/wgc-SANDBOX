@@ -3,32 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ChatAction } from "@/lib/ai/actionTools";
+import { confirmAction, type StoredAction } from "@/lib/ai/chatStore";
 
 /** Read by GivingCampaignComposer. */
 const CAMPAIGN_DRAFT_KEY = "wgc_ai_campaign_draft";
 
-export default function AskActionCard({ action, onDone }: { action: ChatAction; onDone: (message: string) => void }) {
+export default function AskActionCard({ action, turn, index }: { action: StoredAction; turn: number; index: number }) {
   const router = useRouter();
-  const [state, setState] = useState<"idle" | "saving" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
 
   async function confirm() {
-    if (action.kind !== "create" || state !== "idle") return;
-    setState("saving");
     setError(null);
     try {
-      const res = await fetch(action.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action.body),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Couldn't save. Try again.");
-      setState("done");
-      onDone(`Done: ${action.title.toLowerCase()} saved.`);
+      await confirmAction(turn, index);
     } catch (err) {
-      setState("idle");
       setError(err instanceof Error ? err.message : "Couldn't save. Try again.");
     }
   }
@@ -59,14 +47,21 @@ export default function AskActionCard({ action, onDone }: { action: ChatAction; 
           <button type="button" onClick={open} className={buttonClass}>
             {action.button}
           </button>
-        ) : state === "done" ? (
+        ) : action.status === "done" ? (
           <Link href={action.doneHref} className="text-sm font-semibold text-indigo-700 underline">
             Saved. View it
           </Link>
         ) : (
-          <button type="button" onClick={confirm} disabled={state === "saving"} className={buttonClass}>
-            {state === "saving" ? "Saving..." : action.button}
-          </button>
+          <>
+            <button type="button" onClick={confirm} disabled={action.status === "saving"} className={buttonClass}>
+              {action.status === "saving" ? "Saving..." : action.button}
+            </button>
+            {action.status === "saving" && (
+              <Link href={action.doneHref} className="text-sm text-indigo-700 underline">
+                Check if it saved
+              </Link>
+            )}
+          </>
         )}
       </div>
       {error && (

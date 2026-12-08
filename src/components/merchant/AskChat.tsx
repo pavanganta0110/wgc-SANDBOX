@@ -1,61 +1,36 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useState, useSyncExternalStore } from "react";
 import AskActionCard from "@/components/merchant/AskActionCard";
-import type { ChatAction } from "@/lib/ai/actionTools";
-
-interface Turn {
-  role: "user" | "assistant";
-  text: string;
-  actions?: ChatAction[];
-}
+import { EMPTY_CHAT, askQuestion, clearChat, readChat, subscribeChat } from "@/lib/ai/chatStore";
 
 const SUGGESTIONS = ["How much came in this month?", "Who hasn't given in 90 days?", "Create a giving link", "Write an email to our donors"];
 
 const INTRO = "Sandbox test. The AI provider sees what you type and the names, amounts, dates and statuses needed to answer. Nothing is saved until you press the button.";
 
 export default function AskChat({
+  owner,
   endpoint = "/api/merchant/ask",
   suggestions = SUGGESTIONS,
   intro = INTRO,
   checkIn = "Reporting",
 }: {
+  owner: string;
   endpoint?: string;
   suggestions?: string[];
   intro?: string;
   checkIn?: string;
-} = {}) {
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [question, setQuestion] = useState("");
+}) {
+  const { turns, busy, error, unsent } = useSyncExternalStore(subscribeChat, () => readChat(owner), () => EMPTY_CHAT);
+  const [typed, setTyped] = useState<string | null>(null);
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Until the user types, the box shows a question that could not be sent.
+  const question = typed ?? unsent;
 
-  async function ask(text: string) {
-    const q = text.trim();
-    if (!q || busy) return;
-    const next: Turn[] = [...turns, { role: "user", text: q }];
-    setTurns(next);
-    setQuestion("");
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next.map(({ role, text }) => ({ role, text })), model }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Something went wrong. Try again.");
-      setTurns([...next, { role: "assistant", text: data.answer, actions: data.actions }]);
-    } catch (err) {
-      // Drop the unanswered question from the history and put it back in the box.
-      setTurns(turns);
-      setQuestion(q);
-      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
-    } finally {
-      setBusy(false);
-    }
+  function ask(text: string) {
+    if (!text.trim() || busy) return;
+    setTyped(null);
+    void askQuestion(endpoint, text, model);
   }
 
   return (
@@ -67,6 +42,19 @@ export default function AskChat({
             {intro}
           </p>
         </div>
+        <div className="flex items-center gap-3">
+          {turns.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                clearChat();
+                setTyped(null);
+              }}
+              className="text-sm font-semibold text-indigo-700"
+            >
+              New chat
+            </button>
+          )}
         <label className="text-xs text-slate-500">
           Model{" "}
           <select
@@ -78,6 +66,7 @@ export default function AskChat({
             <option value="sonnet">Sonnet (deeper)</option>
           </select>
         </label>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3" aria-live="polite">
@@ -107,7 +96,7 @@ export default function AskChat({
             {t.text}
           </div>
           {t.actions?.map((action, j) => (
-            <AskActionCard key={j} action={action} onDone={(message) => setTurns((all) => [...all, { role: "assistant", text: message }])} />
+            <AskActionCard key={j} action={action} turn={i} index={j} />
           ))}
           </Fragment>
         ))}
@@ -129,7 +118,7 @@ export default function AskChat({
       >
         <input
           value={question}
-          onChange={(e) => setQuestion(e.target.value)}
+          onChange={(e) => setTyped(e.target.value)}
           maxLength={2000}
           placeholder="Ask a question or tell me what to do"
           aria-label="Your question"
