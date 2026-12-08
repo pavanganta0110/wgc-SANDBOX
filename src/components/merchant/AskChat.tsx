@@ -94,7 +94,7 @@ export default function AskChat({
         {turns.length === 0 && (
           <div className="my-auto flex flex-col items-center gap-6 py-6 text-center">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">Hi{firstName ? ` ${firstName}` : ""}, how can I help?</h2>
+              <h2 className="text-2xl font-bold text-slate-900">Hi{firstName ? ` ${firstName.charAt(0).toUpperCase()}${firstName.slice(1)}` : ""}, how can I help?</h2>
               <p className="mt-1 text-sm text-slate-500">I can look things up in {orgName}&apos;s records and get things ready for you.</p>
             </div>
             <div className="grid w-full gap-3 sm:grid-cols-2">
