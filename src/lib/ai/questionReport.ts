@@ -1,6 +1,9 @@
 /** The WGC admin view of what organizations ask the assistant. Read-only. */
 import { prisma } from "@/lib/prisma";
+import { AREA_TOOLS } from "./areaTools";
+import { CHAT_TOOLS } from "./chatTools";
 import { HELP_ARTICLES } from "./helpArticles";
+import { RECORD_TOOLS } from "./recordTools";
 
 const LOOKUPS: Record<string, string> = {
   giving_totals: "Giving totals",
@@ -31,6 +34,14 @@ const LOOKUPS: Record<string, string> = {
   prepare_donor_note: "Add a donor note",
   prepare_email_campaign: "Write a donor email",
 };
+
+/** What the assistant can check right now, built from the lookups and articles themselves. */
+export function assistantCatalog() {
+  return {
+    lookups: [...CHAT_TOOLS, ...RECORD_TOOLS, ...AREA_TOOLS].map((t) => ({ name: LOOKUPS[t.name] ?? t.name, answers: t.description ?? "" })),
+    articles: Object.values(HELP_ARTICLES).map((a) => a.about),
+  };
+}
 
 export interface QuestionReport {
   questions: number;

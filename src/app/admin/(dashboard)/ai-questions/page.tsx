@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { isAiChatEnabled } from "@/lib/ai/chat";
-import { REPORT_ROW_LIMIT, loadQuestionReport } from "@/lib/ai/questionReport";
+import { REPORT_ROW_LIMIT, assistantCatalog, loadQuestionReport } from "@/lib/ai/questionReport";
 import { getAdminSession } from "@/lib/auth/session";
 
 function Table({ head, rows, empty }: { head: string[]; rows: (string | number)[][]; empty: string }) {
@@ -33,6 +33,7 @@ export default async function AiQuestionsPage() {
   if (!(await getAdminSession())) redirect("/admin/login");
   if (!isAiChatEnabled()) notFound();
   const report = await loadQuestionReport(30);
+  const catalog = assistantCatalog();
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -53,6 +54,16 @@ export default async function AiQuestionsPage() {
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-slate-900">Most asked</h2>
         <Table head={["Topic", "Times"]} rows={report.topics.map((t) => [t.topic, t.count])} empty="No questions yet." />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold text-slate-900">Lookups it has now ({catalog.lookups.length})</h2>
+        <Table head={["Lookup", "What it answers"]} rows={catalog.lookups.map((l) => [l.name, l.answers])} empty="None." />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold text-slate-900">Help articles it has now ({catalog.articles.length})</h2>
+        <Table head={["How to"]} rows={catalog.articles.map((a) => [a])} empty="None." />
       </section>
     </div>
   );

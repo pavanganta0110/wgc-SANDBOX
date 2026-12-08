@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { toUnanswered } from "../questionLog";
-import { summarizeQuestions } from "../questionReport";
+import { assistantCatalog, summarizeQuestions } from "../questionReport";
 
 describe("question log", () => {
   it("strips emails, amounts and dates from an unanswered summary", () => {
@@ -25,5 +25,14 @@ describe("question log", () => {
     expect(report.unanswered).toEqual([{ area: "events", summary: "close registration", count: 2 }]);
     expect(report.topics.map((t) => t.topic)).toEqual(["Giving totals", "How to: refund a payment, fully or partly", "Other (a short reply or a screen link)"]);
     expect(report.topics.every((t) => t.count === 1)).toBe(true);
+  });
+});
+
+describe("assistant catalog", () => {
+  it("lists every lookup with a readable name", () => {
+    const { lookups, articles } = assistantCatalog();
+    expect(lookups).toHaveLength(23);
+    for (const l of lookups) expect(l.name, l.name).not.toContain("_");
+    expect(articles.length).toBeGreaterThan(0);
   });
 });
