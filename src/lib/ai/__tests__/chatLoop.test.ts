@@ -70,3 +70,14 @@ describe("POST /api/merchant/ask", () => {
     expect(create).not.toHaveBeenCalled();
   });
 });
+
+describe("assistant rules", () => {
+  it("tells the model to stay on the platform and hand unanswered questions to Support", async () => {
+    create.mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "ok" }] });
+    await answerQuestion(auth as never, [{ role: "user", text: "What is the weather?" }], "haiku", "2026-12-07");
+    const instructions = create.mock.calls[0][0].system as string;
+    expect(instructions).toContain("Only help with this giving platform");
+    expect(instructions).toContain("call open_screen with /merchant/support");
+    expect(instructions).toContain("/merchant/support - Support");
+  });
+});
