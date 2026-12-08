@@ -61,7 +61,9 @@ export function prepareReport(auth: MerchantAuthContext, input: unknown, embedde
   if (kind === "giving_links") {
     const name = typeof args.giving_link === "string" ? args.giving_link.trim().slice(0, 120) : "";
     return {
-      result,
+      result: name
+        ? "Buttons under your reply download this link and its donors as PDF, Excel or CSV. You have not seen the contents."
+        : "Buttons under your reply download every link with its donors: 'Separate PDFs (ZIP)' is one PDF file for each link, and there is also one combined PDF, Excel and CSV. You have not seen the contents.",
       action: {
         kind: "download" as const,
         title: "Giving link report with donors",
