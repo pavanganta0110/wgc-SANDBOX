@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
 import { ACTION_TOOLS, ToolInputError, isActionTool, runActionTool, type ChatAction } from "./actionTools";
 import { CHAT_TOOLS, runChatTool } from "./chatTools";
+import { HELP_TOOLS, isHelpTool, readHelp } from "./helpArticles";
 import { screensFor } from "./screens";
 
 export const CHAT_MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5" } as const;
@@ -40,7 +41,8 @@ export function checkChatRateLimit(userId: string, now = Date.now()): boolean {
 const system = (today: string, screens: { href: string; name: string; tasks: string }[]) =>
   `You help staff of an organization use their giving platform. Today is ${today}.
 You can answer questions about donors and giving, and prepare a giving link, a fund, a donor note or a donor email.
-For every other task, call open_screen with the matching screen and say in one sentence what they can do there. Never invent steps, buttons or features.
+For how-to, where-is and fee questions, call read_help and answer only from the article, then call open_screen with its screen.
+For other tasks with no article, call open_screen with the matching screen and say in one sentence what they can do there. Never invent steps, buttons or features.
 You never save, send, charge, refund or change anything yourself. A prepared item is saved only when the user presses its button, so never say it is done.
 Money, bank accounts, team access and billing are always done by the user on their own screen.
 When preparing something, ask for what is missing, a couple of questions at a time. Do not ask about things the user already said.
@@ -71,7 +73,7 @@ export async function answerQuestion(
       model: CHAT_MODELS[model],
       max_tokens: 8000,
       system: instructions,
-      tools: [...CHAT_TOOLS, ...ACTION_TOOLS],
+      tools: [...CHAT_TOOLS, ...ACTION_TOOLS, ...HELP_TOOLS],
       output_config: { effort: "low" },
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -101,6 +103,8 @@ export async function answerQuestion(
           const prepared = await runActionTool(auth, block.name, block.input, embeddedMenu);
           if (prepared.action) actions.push(prepared.action);
           out = prepared.result;
+        } else if (isHelpTool(block.name)) {
+          out = readHelp(auth, block.input);
         } else {
           out = await runChatTool(auth, block.name, block.input);
         }
