@@ -40,9 +40,9 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
       {action.details.length > 0 && (
         <dl className="mt-2 space-y-1 text-sm">
           {action.details.map(([k, v]) => (
-            <div key={k} className="flex gap-2">
+            <div key={k} className="flex flex-wrap gap-x-2">
               <dt className="w-32 shrink-0 text-slate-500">{k}</dt>
-              <dd className="min-w-0 whitespace-pre-wrap break-words text-slate-800">{v}</dd>
+              <dd className="min-w-0 flex-[1_1_14rem] whitespace-pre-wrap break-words text-slate-800">{v}</dd>
             </div>
           ))}
         </dl>
