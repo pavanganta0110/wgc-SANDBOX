@@ -185,3 +185,13 @@ textarea:not(:placeholder-shown):invalid:focus {
   .wgc-fit { overflow-wrap: break-word; }
   .wgc-fit .grid > * { min-width: 0; }
 }
+
+/* Ask WGC: messages arriving, and the dots while it works. */
+@keyframes ask-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ask-dot {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-4px); }
+}

@@ -19,6 +19,10 @@ async function loadEmbeddedMenu(auth: MerchantAuthContext): Promise<string[] | n
   return limitEmbeddedMenuForRole(allowedEmbeddedHrefs(partner?.embeddedMenuJson), auth.role);
 }
 
+/**
+ * POST {messages, model}. Asked with "Accept: application/x-ndjson", the reply is one JSON object per line:
+ * {step} while it works, then {answer, actions, suggestions} or {error}. Refusals before any work are plain JSON.
+ */
 export async function POST(req: Request) {
   if (!isAiChatEnabled()) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -40,11 +44,11 @@ export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "The assistant isn't set up yet." }, { status: 503 });
   if (!checkChatRateLimit(auth.userId)) return NextResponse.json({ error: "Too many questions this hour. Try again later." }, { status: 429 });
 
-  try {
+  const model = body?.model === "sonnet" ? "sonnet" : "haiku";
+  const answer = async (onStep?: (label: string) => void) => {
     const timeZone = await getOrgTimeZone(auth.churchId);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
-    const model = body?.model === "sonnet" ? "sonnet" : "haiku";
-    const { answer, toolsUsed, usage, actions, helpTopics, unanswered } = await answerQuestion(auth, turns, model, today, await loadEmbeddedMenu(auth));
+    const { answer, toolsUsed, usage, actions, helpTopics, unanswered, suggestions } = await answerQuestion(auth, turns, model, today, await loadEmbeddedMenu(auth), onStep);
     // The question and answer are deliberately not stored; only what kind of help was needed (see questionLog.ts).
     await logDashboardAction({
       churchId: auth.churchId,
@@ -56,9 +60,40 @@ export async function POST(req: Request) {
       metadata: { model, toolsUsed, helpTopics, unanswered, ...usage },
       req,
     }).catch((err) => console.error("ai chat audit log failed:", err));
-    return NextResponse.json({ answer, actions });
-  } catch (err) {
+    return { answer, actions, suggestions };
+  };
+  const failed = (err: unknown) => {
     console.error("ai chat failed:", err);
-    return NextResponse.json({ error: "The assistant couldn't answer. Try again." }, { status: 502 });
+    return { error: "The assistant couldn't answer. Try again." };
+  };
+
+  if (!req.headers.get("accept")?.includes("application/x-ndjson")) {
+    try {
+      return NextResponse.json(await answer());
+    } catch (err) {
+      return NextResponse.json(failed(err), { status: 502 });
+    }
   }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (line: unknown) => {
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+        } catch {
+          // The browser went away; the work still finishes and is logged.
+        }
+      };
+      try {
+        send(await answer((step) => send({ step })));
+      } catch (err) {
+        send(failed(err));
+      }
+      try {
+        controller.close();
+      } catch {}
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
 }

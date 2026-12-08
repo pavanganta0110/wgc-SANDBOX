@@ -39,7 +39,7 @@ describe("answerQuestion", () => {
 
     const out = await answerQuestion(auth as never, [{ role: "user", text: "How much?" }], "haiku", "2026-12-07");
 
-    expect(out).toEqual({ answer: "$125.00 this month.", toolsUsed: ["giving_totals"], actions: [], helpTopics: [], unanswered: [], usage: { inputTokens: 0, outputTokens: 0 } });
+    expect(out).toEqual({ answer: "$125.00 this month.", toolsUsed: ["giving_totals"], actions: [], helpTopics: [], unanswered: [], usage: { inputTokens: 0, outputTokens: 0 }, suggestions: ["How much came in last month?", "Which giving link has collected the most?", "Download this year's donor report"] });
     expect(runChatTool).toHaveBeenCalledWith(auth, "giving_totals", { period: "this_month" });
     expect(create.mock.calls[1][0].messages.at(-1).content[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1" });
   });
@@ -80,5 +80,19 @@ describe("assistant rules", () => {
     expect(instructions).toContain("never apologize for, correct, re-check or return to an earlier reply");
     expect(instructions).toContain("call open_screen with /merchant/support");
     expect(instructions).toContain("/merchant/support - Support");
+  });
+});
+
+describe("POST /api/merchant/ask with progress", () => {
+  it("sends each step as it happens, then the answer", async () => {
+    create
+      .mockResolvedValueOnce({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "giving_totals", input: {} }] })
+      .mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "Done." }] });
+    runChatTool.mockResolvedValue({});
+    const res = await POST(new Request("http://localhost/api/merchant/ask", { method: "POST", headers: { Accept: "application/x-ndjson" }, body: JSON.stringify({ messages: [{ role: "user", text: "How much?" }] }) }));
+
+    const lines = (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
+    expect(lines.slice(0, 2)).toEqual([{ step: "Adding up your giving" }, { step: "Writing your answer" }]);
+    expect(lines[2]).toMatchObject({ answer: "Done.", actions: [] });
   });
 });

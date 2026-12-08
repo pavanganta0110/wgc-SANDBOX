@@ -1,8 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUp, HandCoins, Link2, Mail, SquarePen, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, CornerDownRight, HandCoins, Link2, Mail, SquarePen, Users, X, type LucideIcon } from "lucide-react";
 import AskActionCard from "@/components/merchant/AskActionCard";
+import AskAnswer from "@/components/merchant/AskAnswer";
+import AskThinking from "@/components/merchant/AskThinking";
 import { EMPTY_CHAT, askQuestion, clearChat, readChat, subscribeChat } from "@/lib/ai/chatStore";
 
 export type Starter = { icon: "giving" | "donors" | "link" | "email"; title: string; question: string };
@@ -18,6 +20,7 @@ const STARTERS: Starter[] = [
 
 /** The organization's own brand color when it has one (set by the dashboard layout), WGC indigo otherwise. */
 const BRAND = "var(--brand-primary, #4f46e5)";
+const TINT = "color-mix(in srgb, var(--brand-primary, #4f46e5) 10%, white)";
 
 export default function AskChat({
   owner,
@@ -44,7 +47,7 @@ export default function AskChat({
   onNavigate?: () => void;
 }) {
   const panel = Boolean(onClose);
-  const { turns, busy, error, unsent } = useSyncExternalStore(subscribeChat, () => readChat(owner), () => EMPTY_CHAT);
+  const { turns, busy, steps, error, unsent } = useSyncExternalStore(subscribeChat, () => readChat(owner), () => EMPTY_CHAT);
   const [typed, setTyped] = useState<string | null>(null);
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
   // Until the user types, the box shows a question that could not be sent.
@@ -57,7 +60,7 @@ export default function AskChat({
     // The panel scrolls its own message list, leaving the page behind it where it is.
     if (panel && messages.current) messages.current.scrollTop = messages.current.scrollHeight;
     else end.current?.scrollIntoView({ block: "end" });
-  }, [turns.length, busy, panel]);
+  }, [turns.length, busy, steps.length, panel]);
 
   function ask(text: string) {
     if (!text.trim() || busy) return;
@@ -124,9 +127,11 @@ export default function AskChat({
                     key={s.question}
                     type="button"
                     onClick={() => ask(s.question)}
-                    className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-[color:var(--brand-primary,#818cf8)] hover:shadow-sm"
+                    className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[color:var(--brand-primary,#818cf8)] hover:shadow-md motion-safe:hover:-translate-y-0.5"
                   >
-                    <Icon className="mt-0.5 h-5 w-5 shrink-0" style={{ color: BRAND }} />
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: TINT }}>
+                      <Icon className="h-5 w-5" style={{ color: BRAND }} />
+                    </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-slate-900">{s.title}</span>
                       <span className="block text-sm text-slate-500">{s.question}</span>
@@ -140,26 +145,46 @@ export default function AskChat({
         {turns.map((t, i) => (
           <Fragment key={i}>
             {t.role === "user" ? (
-              <div className="max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-br-md px-4 py-2.5 text-sm text-white" style={{ backgroundColor: BRAND }}>
+              <div className="max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-br-md px-4 py-2.5 text-sm text-white shadow-sm motion-safe:animate-[ask-in_0.25s_ease-out]" style={{ backgroundColor: BRAND }}>
                 {t.text}
               </div>
             ) : (
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-3 motion-safe:animate-[ask-in_0.3s_ease-out]">
                 {avatar("h-8 w-8 text-sm")}
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
-                  <div className="whitespace-pre-wrap pt-1.5 text-sm leading-relaxed text-slate-800">{t.text}</div>
+                  <div className="min-w-0 pt-1.5">
+                    <AskAnswer text={t.text} />
+                  </div>
                   {t.actions?.map((action, j) => (
                     <AskActionCard key={j} action={action} turn={i} index={j} onNavigate={onNavigate} />
                   ))}
+                  {i === turns.length - 1 && !busy && Boolean(t.suggestions?.length) && (
+                    <div className="mt-1 flex flex-col items-start gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ask next</p>
+                      <div className="flex flex-wrap gap-2">
+                        {t.suggestions!.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => ask(s)}
+                            className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-left text-sm text-slate-700 shadow-sm transition hover:border-[color:var(--brand-primary,#818cf8)] hover:text-slate-900 hover:shadow"
+                          >
+                            <CornerDownRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" style={{ color: BRAND }} />
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
           </Fragment>
         ))}
         {busy && (
-          <div className="flex items-center gap-3 text-sm text-slate-500">
+          <div className="flex items-start gap-3">
             {avatar("h-8 w-8 text-sm")}
-            <span className="animate-pulse">Checking your records...</span>
+            <AskThinking steps={steps} />
           </div>
         )}
         <div ref={end} />

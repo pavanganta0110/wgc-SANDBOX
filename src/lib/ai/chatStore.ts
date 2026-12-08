@@ -7,12 +7,12 @@ import type { ChatAction } from "@/lib/ai/actionTools";
  * the user is on another screen is not lost.
  */
 export type StoredAction = ChatAction & { status?: "saving" | "done" };
-export type StoredTurn = { role: "user" | "assistant"; text: string; actions?: StoredAction[] };
-export type ChatState = { turns: StoredTurn[]; busy: boolean; error: string | null; unsent: string };
+export type StoredTurn = { role: "user" | "assistant"; text: string; actions?: StoredAction[]; suggestions?: string[] };
+export type ChatState = { turns: StoredTurn[]; busy: boolean; steps: string[]; error: string | null; unsent: string };
 
 const KEY = "wgc_ask_chat";
 const MAX_SAVED = 60;
-export const EMPTY_CHAT: ChatState = { turns: [], busy: false, error: null, unsent: "" };
+export const EMPTY_CHAT: ChatState = { turns: [], busy: false, steps: [], error: null, unsent: "" };
 
 let owner: string | null = null;
 let state: ChatState = EMPTY_CHAT;
@@ -65,25 +65,49 @@ export function clearChat() {
   listeners.forEach((listener) => listener());
 }
 
+/** The reply, either one JSON object or lines of {step} ending in the answer. */
+async function readReply(res: Response, onStep: (label: string) => void): Promise<{ answer?: string; actions?: StoredAction[]; suggestions?: string[]; error?: string }> {
+  if (!res.body || !res.headers?.get("Content-Type")?.includes("ndjson")) return res.json().catch(() => ({}));
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let last = {};
+  for (;;) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const data = JSON.parse(line);
+      if (data.step) onStep(data.step);
+      else last = data;
+    }
+    if (done) return last;
+  }
+}
+
 export async function askQuestion(endpoint: string, text: string, model: string) {
   const question = text.trim();
   if (!question || state.busy) return;
   const mine = generation;
   const before = state.turns;
   const turns: StoredTurn[] = [...before, { role: "user", text: question }];
-  set({ turns, busy: true, error: null, unsent: "" });
+  set({ turns, busy: true, steps: [], error: null, unsent: "" });
   try {
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
       body: JSON.stringify({ messages: turns.map(({ role, text }) => ({ role, text })), model }),
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "Something went wrong. Try again.");
-    if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions }], busy: false });
+    const data = await readReply(res, (step) => {
+      if (mine === generation && state.steps.at(-1) !== step) set({ steps: [...state.steps, step] });
+    });
+    // A stream that failed, or was cut off, arrives without an answer.
+    if (!res.ok || !data.answer) throw new Error(data.error || "Something went wrong. Try again.");
+    if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions, suggestions: data.suggestions }], busy: false, steps: [] });
   } catch (err) {
     // Drop the unanswered question from the history and put it back in the box.
-    if (mine === generation) set({ turns: before, busy: false, unsent: question, error: err instanceof Error ? err.message : "Something went wrong. Try again." });
+    if (mine === generation) set({ turns: before, busy: false, steps: [], unsent: question, error: err instanceof Error ? err.message : "Something went wrong. Try again." });
   }
 }
 
