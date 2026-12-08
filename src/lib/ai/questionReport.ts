@@ -1,0 +1,68 @@
+/** The WGC admin view of what organizations ask the assistant. Read-only. */
+import { prisma } from "@/lib/prisma";
+import { HELP_ARTICLES } from "./helpArticles";
+
+const LOOKUPS: Record<string, string> = {
+  giving_totals: "Giving totals",
+  find_donor: "A donor's giving",
+  lapsed_donors: "Who stopped giving",
+  prepare_giving_link: "Create a giving link",
+  prepare_fund: "Create a fund",
+  prepare_donor_note: "Add a donor note",
+  prepare_email_campaign: "Write a donor email",
+};
+
+export interface QuestionReport {
+  questions: number;
+  organizations: number;
+  topics: { topic: string; count: number }[];
+  unanswered: { area: string; summary: string; count: number }[];
+}
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+export function summarizeQuestions(rows: { churchId: string; metadata: unknown }[]): QuestionReport {
+  const topics = new Map<string, number>();
+  const unanswered = new Map<string, { area: string; summary: string; count: number }>();
+  const count = (topic: string) => topics.set(topic, (topics.get(topic) ?? 0) + 1);
+
+  for (const row of rows) {
+    const meta = (row.metadata ?? {}) as Record<string, unknown>;
+    const asked = new Set<string>();
+    for (const tool of strings(meta.toolsUsed)) if (Object.hasOwn(LOOKUPS, tool)) asked.add(LOOKUPS[tool]);
+    for (const id of strings(meta.helpTopics)) if (Object.hasOwn(HELP_ARTICLES, id)) asked.add(`How to: ${HELP_ARTICLES[id].about}`);
+
+    const missed = Array.isArray(meta.unanswered) ? (meta.unanswered as { area?: unknown; summary?: unknown }[]) : [];
+    for (const m of missed) {
+      const area = String(m?.area ?? "other");
+      const summary = String(m?.summary ?? "");
+      const key = `${area}|${summary.toLowerCase()}`;
+      const entry = unanswered.get(key) ?? { area, summary, count: 0 };
+      entry.count++;
+      unanswered.set(key, entry);
+    }
+
+    if (asked.size === 0 && missed.length === 0) count("Other (a short reply or a screen link)");
+    asked.forEach(count);
+  }
+
+  return {
+    questions: rows.length,
+    organizations: new Set(rows.map((r) => r.churchId)).size,
+    topics: [...topics].map(([topic, n]) => ({ topic, count: n })).sort((a, b) => b.count - a.count),
+    unanswered: [...unanswered.values()].sort((a, b) => b.count - a.count).slice(0, 100),
+  };
+}
+
+export const REPORT_ROW_LIMIT = 5000;
+
+export async function loadQuestionReport(days: number, now = Date.now()): Promise<QuestionReport> {
+  const since = new Date(now - days * 86_400_000);
+  const rows = await prisma.dashboardAuditLog.findMany({
+    where: { action: "AI_CHAT_ASKED", createdAt: { gte: since } },
+    select: { churchId: true, metadata: true },
+    orderBy: { createdAt: "desc" },
+    take: REPORT_ROW_LIMIT,
+  });
+  return summarizeQuestions(rows);
+}

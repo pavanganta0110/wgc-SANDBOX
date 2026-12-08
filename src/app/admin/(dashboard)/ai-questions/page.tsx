@@ -1,0 +1,59 @@
+import { notFound, redirect } from "next/navigation";
+import { isAiChatEnabled } from "@/lib/ai/chat";
+import { REPORT_ROW_LIMIT, loadQuestionReport } from "@/lib/ai/questionReport";
+import { getAdminSession } from "@/lib/auth/session";
+
+function Table({ head, rows, empty }: { head: string[]; rows: (string | number)[][]; empty: string }) {
+  if (rows.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white px-4">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+            {head.map((h) => (
+              <th key={h} className="py-2 pr-3 font-semibold">{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className="border-b border-slate-100 last:border-0">
+              {row.map((cell, j) => (
+                <td key={j} className="py-2 pr-3 text-slate-700">{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default async function AiQuestionsPage() {
+  if (!(await getAdminSession())) redirect("/admin/login");
+  if (!isAiChatEnabled()) notFound();
+  const report = await loadQuestionReport(30);
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <header>
+        <h1 className="text-xl font-bold text-slate-900">AI Questions</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Last 30 days: {report.questions.toLocaleString("en-US")} questions from {report.organizations.toLocaleString("en-US")} organizations. Questions and answers
+          themselves are not saved.
+          {report.questions === REPORT_ROW_LIMIT && ` Only the latest ${REPORT_ROW_LIMIT.toLocaleString("en-US")} are counted.`}
+        </p>
+      </header>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold text-slate-900">Could not answer (write help for these)</h2>
+        <Table head={["Area", "What was asked", "Times"]} rows={report.unanswered.map((u) => [u.area.replace(/_/g, " "), u.summary || "-", u.count])} empty="Nothing yet." />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold text-slate-900">Most asked</h2>
+        <Table head={["Topic", "Times"]} rows={report.topics.map((t) => [t.topic, t.count])} empty="No questions yet." />
+      </section>
+    </div>
+  );
+}
