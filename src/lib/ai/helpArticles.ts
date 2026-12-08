@@ -112,7 +112,7 @@ The card or bank network decides the result.`,
   reports: {
     about: "reports, exports to CSV or Excel, who stopped giving",
     screen: "/merchant/reporting",
-    text: `Open Reporting to build, save and export donor, annual, recurring and lapsed reports. I can also answer quick questions here, such as totals for a period, one donor's giving, or who has not given lately.`,
+    text: `Ask me for a donor, annual, recurring or lapsed donor report and I will give you a button to download it as Excel or CSV (if your role can export reports). To choose columns and filters or to save a report, open Reporting. I can also answer quick questions here, such as totals for a period, one donor's giving, or who has not given lately.`,
   },
   fees: {
     about: "what card, bank, monthly, dispute and return fees cost",

@@ -1,0 +1,106 @@
+/**
+ * "Give me last year's donor report": prepares the same definition the Reporting screen sends to its export.
+ * No report data passes through the AI. The button downloads the file straight from our export route, which checks
+ * the user's permission and row scope itself.
+ */
+import type Anthropic from "@anthropic-ai/sdk";
+import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
+import { hasPermission } from "@/lib/auth/permissions";
+import { DEFAULT_DONOR_COLUMNS, DEFAULT_SOURCE_TOGGLES, type ReportDefinition } from "@/lib/reporting/types";
+import { parseReportDefinition } from "@/lib/reporting/validation";
+import { screensFor } from "./screens";
+
+const TYPES = { donors: ["DONORS", "Donor report"], annual: ["ANNUAL", "Annual giving report"], lapsed: ["LAPSED", "Lapsed donor report"], recurring: ["RECURRING", "Recurring giving report"] } as const;
+
+const PERIODS = {
+  this_month: ["mtd", "This month"],
+  last_month: ["prev_month", "Last month"],
+  this_quarter: ["qtd", "This quarter"],
+  year_to_date: ["ytd", "Year to date"],
+  last_year: ["last_year", "Last year"],
+  last_30_days: ["30d", "Last 30 days"],
+  last_90_days: ["90d", "Last 90 days"],
+  last_12_months: ["12m", "Last 12 months"],
+  all_time: ["all", "All time"],
+} as const;
+
+export const REPORT_TOOL: Anthropic.Beta.BetaTool = {
+  name: "prepare_report",
+  description:
+    "Prepare a report file (Excel or CSV) with a download button. Use whenever the user asks for a report, an export, a spreadsheet or a list to download. 'donors' is each donor's giving in a period; 'annual' is one calendar year; 'lapsed' is donors who stopped giving; 'recurring' is recurring donors. If they don't say which period, use year_to_date.",
+  input_schema: {
+    type: "object",
+    properties: {
+      report: { type: "string", enum: Object.keys(TYPES) },
+      period: { type: "string", enum: [...Object.keys(PERIODS), "custom"], description: "For the donors report." },
+      from: { type: "string", description: "YYYY-MM-DD, when period is custom." },
+      to: { type: "string", description: "YYYY-MM-DD, when period is custom." },
+      year: { type: "integer", description: "For the annual report." },
+      days_without_giving: { type: "integer", description: "For the lapsed report. Default 90." },
+    },
+    required: ["report"],
+  },
+};
+
+export class ReportRequestError extends Error {}
+
+export function prepareReport(auth: MerchantAuthContext, input: unknown, embeddedMenu: string[] | null, now: Date = new Date()) {
+  if (!hasPermission(auth, "canExportReports") || !screensFor(auth, embeddedMenu).some((s) => s.href === "/merchant/reporting")) {
+    throw new ReportRequestError("This user isn't allowed to export reports.");
+  }
+  const args = (input ?? {}) as Record<string, unknown>;
+  const kind = String(args.report);
+  if (!Object.hasOwn(TYPES, kind)) throw new ReportRequestError("Ask which report: donors, annual, lapsed or recurring.");
+  const [reportType, title] = TYPES[kind as keyof typeof TYPES];
+
+  let dateRange: ReportDefinition["dateRange"] = { key: "all" };
+  let detail: [string, string] = ["Period", "All time"];
+  let lapsedDays: number | undefined;
+
+  if (reportType === "ANNUAL") {
+    const year = Number.isInteger(args.year) ? (args.year as number) : now.getFullYear();
+    dateRange = { key: "year", year };
+    detail = ["Year", String(year)];
+  } else if (reportType === "LAPSED") {
+    lapsedDays = Number.isInteger(args.days_without_giving) ? (args.days_without_giving as number) : 90;
+    detail = ["No gift in", `${lapsedDays} days`];
+  } else if (reportType === "DONORS") {
+    const period = String(args.period ?? "year_to_date");
+    if (period === "custom") {
+      const day = /^\d{4}-\d{2}-\d{2}$/;
+      const from = String(args.from);
+      const to = String(args.to);
+      if (!day.test(from) || !day.test(to) || from > to) throw new ReportRequestError("Ask for the start and end dates.");
+      dateRange = { key: "custom", from, to };
+      detail = ["Period", `${from} to ${to}`];
+    } else {
+      if (!Object.hasOwn(PERIODS, period)) throw new ReportRequestError("Ask which period the report should cover.");
+      const [key, label] = PERIODS[period as keyof typeof PERIODS];
+      dateRange = { key };
+      detail = ["Period", label];
+    }
+  }
+
+  let definition: ReportDefinition;
+  try {
+    definition = parseReportDefinition({
+      reportType,
+      dateRange,
+      sources: DEFAULT_SOURCE_TOGGLES,
+      amountCalculation: "NET",
+      columns: DEFAULT_DONOR_COLUMNS,
+      filters: lapsedDays ? { segmentParams: { lapsedDays } } : {},
+      sortBy: "DATE",
+      sortDirection: "desc",
+      page: 1,
+      pageSize: 50,
+    });
+  } catch {
+    throw new ReportRequestError("Those report settings aren't valid. Ask the user again.");
+  }
+
+  return {
+    result: "A download button is shown under your reply. You have not seen the report's contents.",
+    action: { kind: "download" as const, title, details: [detail], endpoint: "/api/merchant/reporting/export", body: { definition } },
+  };
+}

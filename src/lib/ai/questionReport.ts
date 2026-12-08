@@ -30,6 +30,7 @@ const LOOKUPS: Record<string, string> = {
   billing_plan: "Billing plan",
   student_balances: "Student balances",
   prepare_giving_link: "Create a giving link",
+  prepare_report: "Download a report",
   prepare_fund: "Create a fund",
   prepare_donor_note: "Add a donor note",
   prepare_email_campaign: "Write a donor email",

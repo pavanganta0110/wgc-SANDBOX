@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
+import { prepareReport } from "@/lib/ai/reportAction";
+
+const owner = { userId: "u", churchId: "c", role: "owner", rawRole: "owner", permissions: {} } as unknown as MerchantAuthContext;
+const viewer = { ...owner, role: "viewer", rawRole: "viewer" } as unknown as MerchantAuthContext;
+const definition = (input: unknown) => prepareReport(owner, input, null).action.body.definition;
+
+describe("prepare_report", () => {
+  it("builds the definition the export route accepts", () => {
+    expect(definition({ report: "donors", period: "last_year" })).toMatchObject({ reportType: "DONORS", dateRange: { key: "last_year" } });
+    expect(definition({ report: "annual", year: 2025 })).toMatchObject({ reportType: "ANNUAL", dateRange: { key: "year", year: 2025 } });
+    expect(definition({ report: "lapsed", days_without_giving: 180 })).toMatchObject({ filters: { segmentParams: { lapsedDays: 180 } } });
+    expect(definition({ report: "donors", period: "custom", from: "2026-01-01", to: "2026-03-31" })).toMatchObject({ dateRange: { key: "custom" } });
+  });
+
+  it("refuses someone who can't export, a hidden Reporting screen and bad input", () => {
+    expect(() => prepareReport(viewer, { report: "donors" }, null)).toThrow(/export/);
+    expect(() => prepareReport(owner, { report: "donors" }, ["/merchant/dashboard"])).toThrow(/export/);
+    expect(() => prepareReport(owner, { report: "everything" }, null)).toThrow(/which report/);
+    expect(() => prepareReport(owner, { report: "donors", period: "custom" }, null)).toThrow(/dates/);
+  });
+});

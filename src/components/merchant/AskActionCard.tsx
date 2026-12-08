@@ -23,6 +23,30 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
     }
   }
 
+  const [downloading, setDownloading] = useState<"xlsx" | "csv" | null>(null);
+
+  async function download(format: "xlsx" | "csv") {
+    if (action.kind !== "download" || downloading) return;
+    setDownloading(format);
+    setError(null);
+    try {
+      const res = await fetch(action.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ format, ...action.body }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Couldn't make the report. Try again.");
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = res.headers.get("Content-Disposition")?.match(/filename="(.+)"/)?.[1] ?? `report.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't make the report. Try again.");
+    } finally {
+      setDownloading(null);
+    }
+  }
+
   function open() {
     if (action.kind !== "open") return;
     if (action.draft) sessionStorage.setItem(CAMPAIGN_DRAFT_KEY, JSON.stringify(action.draft));
@@ -47,8 +71,14 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
           ))}
         </dl>
       )}
-      <div className="mt-3 flex items-center gap-3">
-        {action.kind === "open" ? (
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {action.kind === "download" ? (
+          (["xlsx", "csv"] as const).map((format) => (
+            <button key={format} type="button" onClick={() => download(format)} disabled={Boolean(downloading)} className={buttonClass}>
+              {downloading === format ? "Preparing..." : format === "xlsx" ? "Download Excel" : "Download CSV"}
+            </button>
+          ))
+        ) : action.kind === "open" ? (
           <button type="button" onClick={open} className={buttonClass}>
             {action.button}
           </button>

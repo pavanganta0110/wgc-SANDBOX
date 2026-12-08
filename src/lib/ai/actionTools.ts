@@ -14,16 +14,19 @@ import { prisma } from "@/lib/prisma";
 import { queryDonorReport } from "@/lib/reporting/donorReport";
 import { DEFAULT_SOURCE_TOGGLES } from "@/lib/reporting/types";
 import { safeName } from "./chatTools";
+import { REPORT_TOOL, ReportRequestError, prepareReport } from "./reportAction";
 import { screensFor } from "./screens";
 
 export type ChatAction =
   | { kind: "create"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown>; button: string; doneHref: string }
+  | { kind: "download"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown> }
   | { kind: "open"; title: string; details: [string, string][]; href: string; button: string; draft?: { name: string; subject: string; body: string } };
 
 /** An input problem whose message is safe to hand back to the model. */
 export class ToolInputError extends Error {}
 
 export const ACTION_TOOLS: Anthropic.Beta.BetaTool[] = [
+  REPORT_TOOL,
   {
     name: "open_screen",
     description: "Offer a button that opens a screen, for a task you cannot prepare yourself. For a how-to question, call read_help first and give the steps in your reply; this button does not answer the question.",
@@ -108,6 +111,15 @@ export async function runActionTool(
     const screen = screens.find((s) => s.href === args.href);
     if (!screen) throw new ToolInputError("That screen isn't available to this user.");
     return { result: "A button to open the screen is shown.", action: { kind: "open", title: screen.name, details: [], href: screen.href, button: `Open ${screen.name}` } };
+  }
+
+  if (name === "prepare_report") {
+    try {
+      return prepareReport(auth, input, embeddedMenu);
+    } catch (err) {
+      if (err instanceof ReportRequestError) throw new ToolInputError(err.message);
+      throw err;
+    }
   }
 
   if (name === "list_funds") {
