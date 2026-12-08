@@ -1,6 +1,9 @@
 /**
  * Each giving link with its collected totals and the donors who gave through it: the same links and all-time
  * counters the Giving Links screen shows, and the successful payments this user is allowed to see.
+ *
+ * For a period there are no stored counters, so the totals are the successful gifts made in that period, less the
+ * refunds and bank returns of those same gifts (the donor pages' net rule).
  */
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
@@ -30,8 +33,8 @@ export interface LinkReportRow {
   donors: LinkDonor[];
 }
 
-/** `name` narrows the report to the links whose name or page title contains it. */
-export async function loadLinkReport(auth: MerchantAuthContext, name?: string): Promise<LinkReportRow[]> {
+/** `name` narrows the report to the links whose name or page title contains it; `period` to gifts made in it. */
+export async function loadLinkReport(auth: MerchantAuthContext, { name, period }: { name?: string; period?: { gte: Date; lte?: Date } } = {}): Promise<LinkReportRow[]> {
   const viewScope = await resolveViewScope(auth);
   const links = await prisma.givingLink.findMany({
     where: {
@@ -40,29 +43,32 @@ export async function loadLinkReport(auth: MerchantAuthContext, name?: string): 
     },
   });
 
-  const donors = await loadLinkDonors(auth, viewScope, links.map((l) => l.id));
+  const given = await loadLinkGifts(auth, viewScope, links.map((l) => l.id), period);
 
   return (
     links
-      .map((l) => ({
-        name: l.internalName,
-        title: l.publicTitle,
-        status: resolveGivingLinkStatus(l),
-        gifts: l.successfulDonations,
-        collectedCents: l.totalCollectedCents,
-        refundedCents: l.refundedCents,
-        returnedCents: l.returnedCents,
-        netCents: l.totalCollectedCents - l.refundedCents - l.returnedCents,
-        donors: donors.get(l.id) ?? [],
-      }))
+      .map((l) => {
+        const gifts = given.get(l.id);
+        const figures = period
+          ? { gifts: gifts?.gifts ?? 0, collectedCents: gifts?.collectedCents ?? 0, refundedCents: gifts?.refundedCents ?? 0, returnedCents: gifts?.returnedCents ?? 0 }
+          : { gifts: l.successfulDonations, collectedCents: l.totalCollectedCents, refundedCents: l.refundedCents, returnedCents: l.returnedCents };
+        return {
+          name: l.internalName,
+          title: l.publicTitle,
+          status: resolveGivingLinkStatus(l),
+          ...figures,
+          netCents: figures.collectedCents - figures.refundedCents - figures.returnedCents,
+          donors: gifts?.donors ?? [],
+        };
+      })
       // An archived link that took money stays in, so the totals don't lose it.
       .filter((r) => r.status !== "ARCHIVED" || r.gifts > 0 || r.collectedCents > 0)
       .sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name))
   );
 }
 
-/** Successful gifts per donor for each link, largest first. */
-async function loadLinkDonors(auth: MerchantAuthContext, viewScope: Awaited<ReturnType<typeof resolveViewScope>>, linkIds: string[]) {
+/** Successful gifts for each link: its totals and its donors, largest first. */
+async function loadLinkGifts(auth: MerchantAuthContext, viewScope: Awaited<ReturnType<typeof resolveViewScope>>, linkIds: string[], period?: { gte: Date; lte?: Date }) {
   const payments = await prisma.payment.findMany({
     where: { churchId: auth.churchId, givingLinkId: { in: linkIds }, finixTransferId: { not: null } },
     select: { finixTransferId: true, givingLinkId: true, donorId: true, isAnonymous: true },
@@ -74,10 +80,18 @@ async function loadLinkDonors(auth: MerchantAuthContext, viewScope: Awaited<Retu
         await buildFinixTransferScope(auth, viewScope),
         { state: { equals: "SUCCEEDED", mode: "insensitive" as const } },
         { finixTransferId: { in: payments.map((p) => p.finixTransferId!) } },
+        ...(period ? [{ createdAtFinix: period }] : []),
       ],
     },
     select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true, createdAtFinix: true },
   });
+  const transferIds = transfers.map((t) => t.finixTransferId);
+  const [refunds, returns] = period
+    ? await Promise.all([
+        prisma.finixRefundOrReversal.findMany({ where: { churchId: auth.churchId, state: "SUCCEEDED", finixOriginalTransferId: { in: transferIds } }, select: { finixOriginalTransferId: true, amountCents: true } }),
+        prisma.bankReturn.findMany({ where: { churchId: auth.churchId, originalTransferId: { in: transferIds } }, select: { originalTransferId: true, amountCents: true } }),
+      ])
+    : [[], []];
 
   // Like the Payments screen, a charge with no donor of its own (some recurring ones) is named from its card or bank account.
   const instruments = await prisma.finixPaymentInstrumentSnapshot.findMany({
@@ -91,23 +105,33 @@ async function loadLinkDonors(auth: MerchantAuthContext, viewScope: Awaited<Retu
   );
 
   const byTransfer = new Map(payments.map((p) => [p.finixTransferId!, p]));
-  const links = new Map<string, Map<string, LinkDonor>>();
+  const links = new Map<string, { gifts: number; collectedCents: number; refundedCents: number; returnedCents: number; donors: Map<string, LinkDonor> }>();
   for (const t of transfers) {
     const payment = byTransfer.get(t.finixTransferId);
     if (!payment?.givingLinkId) continue;
     const id = payment.donorId ?? (t.finixPaymentInstrumentId ? instrumentDonor.get(t.finixPaymentInstrumentId) : null) ?? null;
     const person = payment.isAnonymous || !id ? null : people.get(id);
-    // Grouped by the donor record, so two donors who share a name stay apart.
-    const key = payment.isAnonymous ? "anonymous" : (id ?? "unknown");
-    const donors = links.get(payment.givingLinkId) ?? new Map<string, LinkDonor>();
-    const donor = donors.get(key) ?? { name: payment.isAnonymous ? "Anonymous" : person?.name || "Unnamed donor", email: person?.email ?? "", gifts: 0, cents: 0, lastGiftAt: null };
+    // One line per email address, so a donor saved twice is listed once. Without an email, per donor record.
+    const email = person?.email?.trim().toLowerCase() ?? "";
+    const key = payment.isAnonymous ? "anonymous" : email || (id ?? "unknown");
+
+    const link = links.get(payment.givingLinkId) ?? { gifts: 0, collectedCents: 0, refundedCents: 0, returnedCents: 0, donors: new Map<string, LinkDonor>() };
+    link.gifts++;
+    link.collectedCents += t.amountCents ?? 0;
+    for (const r of refunds) if (r.finixOriginalTransferId === t.finixTransferId) link.refundedCents += r.amountCents ?? 0;
+    for (const r of returns) if (r.originalTransferId === t.finixTransferId) link.returnedCents += r.amountCents ?? 0;
+
+    const donor = link.donors.get(key) ?? { name: "", email, gifts: 0, cents: 0, lastGiftAt: null };
     donor.gifts++;
     donor.cents += t.amountCents ?? 0;
-    if (t.createdAtFinix && (!donor.lastGiftAt || t.createdAtFinix > donor.lastGiftAt)) donor.lastGiftAt = t.createdAtFinix;
-    donors.set(key, donor);
-    links.set(payment.givingLinkId, donors);
+    // The name on the newest gift wins when the records spell it differently.
+    const newest = !donor.lastGiftAt || (t.createdAtFinix !== null && t.createdAtFinix > donor.lastGiftAt);
+    if (newest) donor.lastGiftAt = t.createdAtFinix;
+    if (newest || !donor.name) donor.name = payment.isAnonymous ? "Anonymous" : person?.name || "Unnamed donor";
+    link.donors.set(key, donor);
+    links.set(payment.givingLinkId, link);
   }
-  return new Map([...links].map(([linkId, donors]) => [linkId, [...donors.values()].sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name))]));
+  return new Map([...links].map(([linkId, link]) => [linkId, { ...link, donors: [...link.donors.values()].sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name)) }]));
 }
 
 export function linkReportTotals(rows: LinkReportRow[]) {

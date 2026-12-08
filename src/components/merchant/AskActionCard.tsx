@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { confirmAction, type StoredAction } from "@/lib/ai/chatStore";
 import type { DownloadFormat } from "@/lib/ai/reportAction";
+import { parseCsv } from "@/lib/ai/parseCsv";
+import AskReportPreview from "./AskReportPreview";
 
 /** Read by GivingCampaignComposer. */
 const CAMPAIGN_DRAFT_KEY = "wgc_ai_campaign_draft";
@@ -28,13 +30,35 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
 
   const [downloading, setDownloading] = useState<DownloadFormat | null>(null);
 
+  const [preview, setPreview] = useState<string[][] | null>(null);
+  const [viewing, setViewing] = useState(false);
+
+  /** The file's contents, asked for with this user's own session. */
+  async function fetchReport(format: DownloadFormat) {
+    if (action.kind !== "download") throw new Error("Nothing to download.");
+    const res = await fetch(action.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ format, ...action.body }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Couldn't make the report. Try again.");
+    return res;
+  }
+
+  async function view() {
+    setViewing(true);
+    setError(null);
+    try {
+      setPreview(parseCsv(await (await fetchReport("csv")).text()));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't make the report. Try again.");
+    } finally {
+      setViewing(false);
+    }
+  }
+
   async function download(format: DownloadFormat) {
     if (action.kind !== "download" || downloading) return;
     setDownloading(format);
     setError(null);
     try {
-      const res = await fetch(action.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ format, ...action.body }) });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Couldn't make the report. Try again.");
+      const res = await fetchReport(format);
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");
       link.href = url;
@@ -75,6 +99,11 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
         </dl>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
+        {action.kind === "download" && (
+          <button type="button" onClick={view} disabled={viewing} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50">
+            {viewing ? "Opening..." : "View"}
+          </button>
+        )}
         {action.kind === "download" ? (
           (action.formats ?? (["xlsx", "csv"] as DownloadFormat[])).map((format) => (
             <button key={format} type="button" onClick={() => download(format)} disabled={Boolean(downloading)} className={buttonClass}>
@@ -102,6 +131,7 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
           </>
         )}
       </div>
+      {preview && <AskReportPreview title={action.title} rows={preview} onClose={() => setPreview(null)} />}
       {error && (
         <p role="alert" className="mt-2 text-sm text-rose-600">
           {error}

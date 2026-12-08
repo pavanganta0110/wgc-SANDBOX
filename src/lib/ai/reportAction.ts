@@ -27,16 +27,16 @@ const PERIODS = {
 export const REPORT_TOOL: Anthropic.Beta.BetaTool = {
   name: "prepare_report",
   description:
-    "Prepare a report file with a download button: Excel or CSV, and PDF for giving_links. Use whenever the user asks for a report, an export, a spreadsheet, a PDF or a list to download. 'giving_links' is each giving link's all-time totals and the donors who gave through it, including a separate PDF per link (set giving_link for just one; it has no period). 'donors' is each donor's giving in a period; 'annual' is one calendar year; 'lapsed' is donors who stopped giving; 'recurring' is recurring donors. If they don't say which period, use year_to_date.",
+    "Prepare a report file with a download button: Excel or CSV, and PDF for giving_links. Use whenever the user asks for a report, an export, a spreadsheet, a PDF or a list to download. 'giving_links' is each giving link's totals and the donors who gave through it, including a separate PDF per link (set giving_link for just one; use period, or year, to limit the dates; all time if they don't say). 'donors' is each donor's giving in a period; 'annual' is one calendar year; 'lapsed' is donors who stopped giving; 'recurring' is recurring donors. If they don't say which period, use year_to_date.",
   input_schema: {
     type: "object",
     properties: {
       report: { type: "string", enum: [...Object.keys(TYPES), "giving_links"] },
       giving_link: { type: "string", description: "For giving_links: the name of one link. Leave out for every link." },
-      period: { type: "string", enum: [...Object.keys(PERIODS), "custom"], description: "For the donors report." },
+      period: { type: "string", enum: [...Object.keys(PERIODS), "custom"], description: "For the donors and giving_links reports." },
       from: { type: "string", description: "YYYY-MM-DD, when period is custom." },
       to: { type: "string", description: "YYYY-MM-DD, when period is custom." },
-      year: { type: "integer", description: "For the annual report." },
+      year: { type: "integer", description: "For the annual report, or one calendar year of giving_links." },
       days_without_giving: { type: "integer", description: "For the lapsed report. Default 90." },
     },
     required: ["report"],
@@ -46,6 +46,21 @@ export const REPORT_TOOL: Anthropic.Beta.BetaTool = {
 export class ReportRequestError extends Error {}
 
 export type DownloadFormat = "zip" | "pdf" | "xlsx" | "csv";
+
+/** The date range for a named period, with the words shown on the card. */
+function periodRange(args: Record<string, unknown>, fallback: string): { dateRange: ReportDefinition["dateRange"]; label: string } {
+  const period = String(args.period ?? fallback);
+  if (period === "custom") {
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const from = String(args.from);
+    const to = String(args.to);
+    if (!day.test(from) || !day.test(to) || from > to) throw new ReportRequestError("Ask for the start and end dates.");
+    return { dateRange: { key: "custom", from, to }, label: `${from} to ${to}` };
+  }
+  if (!Object.hasOwn(PERIODS, period)) throw new ReportRequestError("Ask which period the report should cover.");
+  const [key, label] = PERIODS[period as keyof typeof PERIODS];
+  return { dateRange: { key }, label };
+}
 
 export function prepareReport(auth: MerchantAuthContext, input: unknown, embeddedMenu: string[] | null, now: Date = new Date()) {
   const args = (input ?? {}) as Record<string, unknown>;
@@ -60,6 +75,9 @@ export function prepareReport(auth: MerchantAuthContext, input: unknown, embedde
   const result = "A download button is shown under your reply. You have not seen the report's contents.";
   if (kind === "giving_links") {
     const name = typeof args.giving_link === "string" ? args.giving_link.trim().slice(0, 120) : "";
+    const year = Number.isInteger(args.year) ? (args.year as number) : null;
+    if (year !== null && (year < 2000 || year > 2100)) throw new ReportRequestError("Ask which year.");
+    const { dateRange, label } = year !== null ? { dateRange: { key: "year" as const, year }, label: String(year) } : periodRange(args, "all_time");
     return {
       result: name
         ? "Buttons under your reply download this link and its donors as PDF, Excel or CSV. You have not seen the contents."
@@ -67,10 +85,10 @@ export function prepareReport(auth: MerchantAuthContext, input: unknown, embedde
       action: {
         kind: "download" as const,
         title: "Giving link report with donors",
-        details: [["Links", name || "All giving links"], ["Period", "All time"]] as [string, string][],
+        details: [["Links", name || "All giving links"], ["Period", label]] as [string, string][],
         formats: (name ? ["pdf", "xlsx", "csv"] : ["zip", "pdf", "xlsx", "csv"]) as DownloadFormat[],
         endpoint: "/api/merchant/giving-links/report",
-        body: name ? { name } : {},
+        body: { ...(name ? { name } : {}), ...(dateRange.key === "all" ? {} : { dateRange }) } as Record<string, unknown>,
       },
     };
   }
@@ -89,20 +107,9 @@ export function prepareReport(auth: MerchantAuthContext, input: unknown, embedde
     lapsedDays = Number.isInteger(args.days_without_giving) ? (args.days_without_giving as number) : 90;
     detail = ["No gift in", `${lapsedDays} days`];
   } else if (reportType === "DONORS") {
-    const period = String(args.period ?? "year_to_date");
-    if (period === "custom") {
-      const day = /^\d{4}-\d{2}-\d{2}$/;
-      const from = String(args.from);
-      const to = String(args.to);
-      if (!day.test(from) || !day.test(to) || from > to) throw new ReportRequestError("Ask for the start and end dates.");
-      dateRange = { key: "custom", from, to };
-      detail = ["Period", `${from} to ${to}`];
-    } else {
-      if (!Object.hasOwn(PERIODS, period)) throw new ReportRequestError("Ask which period the report should cover.");
-      const [key, label] = PERIODS[period as keyof typeof PERIODS];
-      dateRange = { key };
-      detail = ["Period", label];
-    }
+    const chosen = periodRange(args, "year_to_date");
+    dateRange = chosen.dateRange;
+    detail = ["Period", chosen.label];
   }
 
   let definition: ReportDefinition;

@@ -111,8 +111,8 @@ function Sheet({ branding, subtitle, children }: { branding: OrganizationBrandin
 }
 
 /** With several links: a summary page, then each link's donors on its own page. With one: just that link. */
-export default function LinkReportPdf({ rows, branding, generatedAt, timeZone }: { rows: LinkReportRow[]; branding: OrganizationBranding | null; generatedAt: string; timeZone: string }) {
-  const subtitle = `All time. Generated ${generatedAt}.`;
+export default function LinkReportPdf({ rows, branding, generatedAt, timeZone, periodLabel }: { rows: LinkReportRow[]; branding: OrganizationBranding | null; generatedAt: string; timeZone: string; periodLabel: string }) {
+  const subtitle = `${periodLabel}. Generated ${generatedAt}.`;
   return (
     <Document>
       {rows.length > 1 && (
