@@ -105,16 +105,39 @@ export default function GivingCampaignComposer() {
   const [smsAddonActive, setSmsAddonActive] = useState<boolean | null>(null);
   const [smsConfigured, setSmsConfigured] = useState(true);
 
-  // A draft handed over by the Ask WGC screen. It only fills the text; recipients, link and sending stay manual.
+  /** What the Ask WGC draft ticked, said above the list so the user checks it before sending. */
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+
+  async function tickLapsed(days: number) {
+    setDraftNotice(`Finding donors with no gift in ${days} days...`);
+    try {
+      const res = await fetch(`/api/merchant/giving-campaigns/lapsed?days=${days}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setSelectedDonors(data.donors);
+      const count = data.donors.length;
+      setDraftNotice(
+        `${count} ${count === 1 ? "donor" : "donors"} with no gift in ${days} days ${count === 1 ? "is" : "are"} ticked.` +
+          (data.withoutEmail ? ` ${data.withoutEmail} more ${data.withoutEmail === 1 ? "has" : "have"} no email address.` : "") +
+          (data.partial ? " Your donor list is very large, so this may not be everyone." : "") +
+          " Check the list before you send.",
+      );
+    } catch {
+      setDraftNotice("Couldn't tick the lapsed donors. Choose them below before you send.");
+    }
+  }
+
+  // A draft handed over by the Ask WGC screen. It fills the text and, for lapsed donors, ticks them; the giving link and sending stay manual.
   useEffect(() => {
     const raw = sessionStorage.getItem("wgc_ai_campaign_draft");
     if (!raw) return;
     sessionStorage.removeItem("wgc_ai_campaign_draft");
     try {
-      const draft = JSON.parse(raw) as { name?: string; subject?: string; body?: string };
+      const draft = JSON.parse(raw) as { name?: string; subject?: string; body?: string; lapsedDays?: number };
       if (draft.name) setName(draft.name);
       if (draft.subject) setEmailSubject(draft.subject);
       if (draft.body) setEmailBodyTemplate(draft.body);
+      if (draft.lapsedDays) void tickLapsed(draft.lapsedDays);
     } catch {
       // A broken draft is ignored; the composer opens empty.
     }
@@ -636,6 +659,11 @@ export default function GivingCampaignComposer() {
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
           <h3 className="text-sm font-bold text-slate-900 mb-1">Recipients</h3>
           <label htmlFor="audience-source" className="block text-xs font-semibold text-slate-500 mb-1">Send to</label>
+          {draftNotice && audienceSource === "SELECTED" && (
+            <p role="status" className="mb-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+              {pw(draftNotice)}
+            </p>
+          )}
           <select
             id="audience-source"
             value={audienceSource}

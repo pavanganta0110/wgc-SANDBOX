@@ -20,7 +20,7 @@ import { screensFor } from "./screens";
 export type ChatAction =
   | { kind: "create"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown>; button: string; doneHref: string }
   | { kind: "download"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown>; formats?: DownloadFormat[] }
-  | { kind: "open"; title: string; details: [string, string][]; href: string; button: string; draft?: { name: string; subject: string; body: string } };
+  | { kind: "open"; title: string; details: [string, string][]; href: string; button: string; draft?: { name: string; subject: string; body: string; lapsedDays?: number } };
 
 /** An input problem whose message is safe to hand back to the model. */
 export class ToolInputError extends Error {}
@@ -69,10 +69,10 @@ export const ACTION_TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "prepare_email_campaign",
     description:
-      "Draft a donor email. The user then picks recipients and the giving link and sends it themselves. In the text use {{firstName}}, {{orgName}} and {{link}}, never a real donor's details.",
+      "Draft a donor email. The user then picks recipients and the giving link and sends it themselves. If the email is for donors who haven't given lately, set lapsed_days (the same number of days as the list you showed, otherwise 90) so they are already ticked. In the text use {{firstName}}, {{orgName}} and {{link}}, never a real donor's details.",
     input_schema: {
       type: "object",
-      properties: { campaign_name: { type: "string" }, subject: { type: "string" }, body: { type: "string" } },
+      properties: { campaign_name: { type: "string" }, subject: { type: "string" }, body: { type: "string" }, lapsed_days: { type: "integer", minimum: 30, maximum: 1095 } },
       required: ["campaign_name", "subject", "body"],
     },
   },
@@ -248,13 +248,15 @@ export async function runActionTool(
 
   if (name === "prepare_email_campaign") {
     if (!screens.some((s) => s.href === "/merchant/giving-campaigns")) throw new ToolInputError("This user isn't allowed to send campaigns.");
-    const draft = { name: text(args.campaign_name, 120, "A campaign name"), subject: text(args.subject, 200, "A subject"), body: text(args.body, 5000, "The message") };
+    const lapsedDays = Number.isInteger(args.lapsed_days) ? Math.min(1095, Math.max(30, args.lapsed_days as number)) : undefined;
+    const draft = { name: text(args.campaign_name, 120, "A campaign name"), subject: text(args.subject, 200, "A subject"), body: text(args.body, 5000, "The message"), ...(lapsedDays ? { lapsedDays } : {}) };
+    const to: [string, string][] = lapsedDays ? [["To", `Donors with no gift in ${lapsedDays} days (ticked on the next screen)`]] : [];
     return {
-      result: "Draft prepared. The user chooses recipients and the giving link on the next screen and sends it themselves.",
+      result: `Draft prepared. ${lapsedDays ? "The next screen opens with those donors already ticked; the user checks the list, picks" : "On the next screen the user picks the recipients and"} the giving link and sends it themselves. To send it they press "Review and send" under this reply.`,
       action: {
         kind: "open",
         title: "Email draft",
-        details: [["Subject", draft.subject], ["Message", draft.body]],
+        details: [...to, ["Subject", draft.subject], ["Message", draft.body]],
         href: "/merchant/giving-campaigns/create",
         button: "Review and send",
         draft,
