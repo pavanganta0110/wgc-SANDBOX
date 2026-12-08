@@ -4,9 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { confirmAction, type StoredAction } from "@/lib/ai/chatStore";
+import type { DownloadFormat } from "@/lib/ai/reportAction";
 
 /** Read by GivingCampaignComposer. */
 const CAMPAIGN_DRAFT_KEY = "wgc_ai_campaign_draft";
+
+const DOWNLOAD_LABELS: Record<DownloadFormat, string> = { pdf: "Download PDF", xlsx: "Download Excel", csv: "Download CSV" };
 
 export default function AskActionCard({ action, turn, index, onNavigate }: { action: StoredAction; turn: number; index: number; onNavigate?: () => void }) {
   const router = useRouter();
@@ -23,9 +26,9 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
     }
   }
 
-  const [downloading, setDownloading] = useState<"xlsx" | "csv" | null>(null);
+  const [downloading, setDownloading] = useState<DownloadFormat | null>(null);
 
-  async function download(format: "xlsx" | "csv") {
+  async function download(format: DownloadFormat) {
     if (action.kind !== "download" || downloading) return;
     setDownloading(format);
     setError(null);
@@ -73,9 +76,9 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
       )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {action.kind === "download" ? (
-          (["xlsx", "csv"] as const).map((format) => (
+          (action.formats ?? (["xlsx", "csv"] as DownloadFormat[])).map((format) => (
             <button key={format} type="button" onClick={() => download(format)} disabled={Boolean(downloading)} className={buttonClass}>
-              {downloading === format ? "Preparing..." : format === "xlsx" ? "Download Excel" : "Download CSV"}
+              {downloading === format ? "Preparing..." : DOWNLOAD_LABELS[format]}
             </button>
           ))
         ) : action.kind === "open" ? (

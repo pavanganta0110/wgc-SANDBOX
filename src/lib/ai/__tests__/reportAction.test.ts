@@ -4,7 +4,7 @@ import { prepareReport } from "@/lib/ai/reportAction";
 
 const owner = { userId: "u", churchId: "c", role: "owner", rawRole: "owner", permissions: {} } as unknown as MerchantAuthContext;
 const viewer = { ...owner, role: "viewer", rawRole: "viewer" } as unknown as MerchantAuthContext;
-const definition = (input: unknown) => prepareReport(owner, input, null).action.body.definition;
+const definition = (input: unknown) => (prepareReport(owner, input, null).action.body as Record<string, unknown>).definition;
 
 describe("prepare_report", () => {
   it("builds the definition the export route accepts", () => {
@@ -19,5 +19,12 @@ describe("prepare_report", () => {
     expect(() => prepareReport(owner, { report: "donors" }, ["/merchant/dashboard"])).toThrow(/export/);
     expect(() => prepareReport(owner, { report: "everything" }, null)).toThrow(/which report/);
     expect(() => prepareReport(owner, { report: "donors", period: "custom" }, null)).toThrow(/dates/);
+  });
+
+  it("offers a PDF of every giving link, or of one", () => {
+    expect(prepareReport(owner, { report: "giving_links" }, null).action).toMatchObject({ formats: ["pdf", "xlsx", "csv"], endpoint: "/api/merchant/giving-links/report", body: {} });
+    expect(prepareReport(owner, { report: "giving_links", giving_link: " Building " }, null).action.body).toEqual({ name: "Building" });
+    expect(() => prepareReport(viewer, { report: "giving_links" }, null)).toThrow(/export/);
+    expect(() => prepareReport(owner, { report: "giving_links" }, ["/merchant/reporting"])).toThrow(/export/);
   });
 });

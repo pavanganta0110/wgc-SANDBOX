@@ -14,12 +14,12 @@ import { prisma } from "@/lib/prisma";
 import { queryDonorReport } from "@/lib/reporting/donorReport";
 import { DEFAULT_SOURCE_TOGGLES } from "@/lib/reporting/types";
 import { safeName } from "./chatTools";
-import { REPORT_TOOL, ReportRequestError, prepareReport } from "./reportAction";
+import { REPORT_TOOL, ReportRequestError, prepareReport, type DownloadFormat } from "./reportAction";
 import { screensFor } from "./screens";
 
 export type ChatAction =
   | { kind: "create"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown>; button: string; doneHref: string }
-  | { kind: "download"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown> }
+  | { kind: "download"; title: string; details: [string, string][]; endpoint: string; body: Record<string, unknown>; formats?: DownloadFormat[] }
   | { kind: "open"; title: string; details: [string, string][]; href: string; button: string; draft?: { name: string; subject: string; body: string } };
 
 /** An input problem whose message is safe to hand back to the model. */

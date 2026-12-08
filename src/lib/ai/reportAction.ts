@@ -27,11 +27,12 @@ const PERIODS = {
 export const REPORT_TOOL: Anthropic.Beta.BetaTool = {
   name: "prepare_report",
   description:
-    "Prepare a report file (Excel or CSV) with a download button. Use whenever the user asks for a report, an export, a spreadsheet or a list to download. 'donors' is each donor's giving in a period; 'annual' is one calendar year; 'lapsed' is donors who stopped giving; 'recurring' is recurring donors. If they don't say which period, use year_to_date.",
+    "Prepare a report file with a download button: Excel or CSV, and PDF for giving_links. Use whenever the user asks for a report, an export, a spreadsheet, a PDF or a list to download. 'giving_links' is the all-time amount collected by each giving link (set giving_link for just one; it has no period). 'donors' is each donor's giving in a period; 'annual' is one calendar year; 'lapsed' is donors who stopped giving; 'recurring' is recurring donors. If they don't say which period, use year_to_date.",
   input_schema: {
     type: "object",
     properties: {
-      report: { type: "string", enum: Object.keys(TYPES) },
+      report: { type: "string", enum: [...Object.keys(TYPES), "giving_links"] },
+      giving_link: { type: "string", description: "For giving_links: the name of one link. Leave out for every link." },
       period: { type: "string", enum: [...Object.keys(PERIODS), "custom"], description: "For the donors report." },
       from: { type: "string", description: "YYYY-MM-DD, when period is custom." },
       to: { type: "string", description: "YYYY-MM-DD, when period is custom." },
@@ -44,13 +45,32 @@ export const REPORT_TOOL: Anthropic.Beta.BetaTool = {
 
 export class ReportRequestError extends Error {}
 
+export type DownloadFormat = "pdf" | "xlsx" | "csv";
+
 export function prepareReport(auth: MerchantAuthContext, input: unknown, embeddedMenu: string[] | null, now: Date = new Date()) {
-  if (!hasPermission(auth, "canExportReports") || !screensFor(auth, embeddedMenu).some((s) => s.href === "/merchant/reporting")) {
-    throw new ReportRequestError("This user isn't allowed to export reports.");
-  }
   const args = (input ?? {}) as Record<string, unknown>;
   const kind = String(args.report);
-  if (!Object.hasOwn(TYPES, kind)) throw new ReportRequestError("Ask which report: donors, annual, lapsed or recurring.");
+  const screen = kind === "giving_links" ? "/merchant/giving-links" : "/merchant/reporting";
+  if (!hasPermission(auth, "canExportReports") || !screensFor(auth, embeddedMenu).some((s) => s.href === screen)) {
+    throw new ReportRequestError("This user isn't allowed to export reports.");
+  }
+
+  const result = "A download button is shown under your reply. You have not seen the report's contents.";
+  if (kind === "giving_links") {
+    const name = typeof args.giving_link === "string" ? args.giving_link.trim().slice(0, 120) : "";
+    return {
+      result,
+      action: {
+        kind: "download" as const,
+        title: "Giving link report",
+        details: [["Links", name || "All giving links"], ["Period", "All time"]] as [string, string][],
+        formats: ["pdf", "xlsx", "csv"] as DownloadFormat[],
+        endpoint: "/api/merchant/giving-links/report",
+        body: name ? { name } : {},
+      },
+    };
+  }
+  if (!Object.hasOwn(TYPES, kind)) throw new ReportRequestError("Ask which report: donors, annual, lapsed, recurring or giving links.");
   const [reportType, title] = TYPES[kind as keyof typeof TYPES];
 
   let dateRange: ReportDefinition["dateRange"] = { key: "all" };
@@ -100,7 +120,7 @@ export function prepareReport(auth: MerchantAuthContext, input: unknown, embedde
   }
 
   return {
-    result: "A download button is shown under your reply. You have not seen the report's contents.",
-    action: { kind: "download" as const, title, details: [detail], endpoint: "/api/merchant/reporting/export", body: { definition } },
+    result,
+    action: { kind: "download" as const, title, details: [detail], endpoint: "/api/merchant/reporting/export", body: { definition } as Record<string, unknown> },
   };
 }
