@@ -4,13 +4,14 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { loadEmbeddedMenu } from "@/lib/ai/embeddedMenuForChat";
+import { describePage } from "@/lib/ai/pageContext";
 import { answerQuestion, containsSensitiveNumber, isAiChatEnabled, parseTurns } from "@/lib/ai/chat";
 import { finishQuestion, reserveQuestion } from "@/lib/ai/usageLimit";
 
 export const maxDuration = 60;
 
 /**
- * POST {messages, model}. Asked with "Accept: application/x-ndjson", the reply is one JSON object per line:
+ * POST {messages, model, page?}. Asked with "Accept: application/x-ndjson", the reply is one JSON object per line:
  * {step} while it works, then {answer, actions, suggestions, notice?} or {error}. Refusals before any work are plain JSON.
  */
 export async function POST(req: Request) {
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
     throw err;
   }
 
-  const body = (await req.json().catch(() => null)) as { messages?: unknown; model?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { messages?: unknown; model?: unknown; page?: unknown } | null;
   const turns = parseTurns(body?.messages);
   if (!turns) return NextResponse.json({ error: "Type a question." }, { status: 400 });
   if (turns.some((t) => t.role === "user" && containsSensitiveNumber(t.text))) {
@@ -38,8 +39,14 @@ export async function POST(req: Request) {
   if (!reservation.ok) return NextResponse.json({ error: reservation.error }, { status: 429 });
   const answer = async (onStep?: (label: string) => void) => {
     const timeZone = await getOrgTimeZone(auth.churchId);
+    const embeddedMenu = await loadEmbeddedMenu(auth);
+    // A page that can't be described is not a reason to refuse the question.
+    const pageNote = await describePage(auth, body?.page, embeddedMenu).catch((err) => {
+      console.error("ai chat page context failed:", err);
+      return null;
+    });
     const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
-    const { answer, toolsUsed, usage, actions, helpTopics, unanswered, suggestions } = await answerQuestion(auth, turns, model, today, await loadEmbeddedMenu(auth), onStep);
+    const { answer, toolsUsed, usage, actions, helpTopics, unanswered, suggestions } = await answerQuestion(auth, turns, model, today, embeddedMenu, onStep, pageNote);
     // The question and answer are deliberately not stored; only what kind of help was needed (see questionLog.ts).
     await finishQuestion(reservation.id, { model, toolsUsed, helpTopics, unanswered, ...usage }).catch((err) => console.error("ai chat usage log failed:", err));
     return { answer, actions, suggestions, notice: reservation.notice };

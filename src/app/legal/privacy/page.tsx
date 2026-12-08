@@ -148,8 +148,34 @@ export default function PrivacyPage() {
               </p>
             </section>
 
+            <section id="ai-assistant">
+              <h2 className="text-2xl font-bold text-wgc-navy-900 mb-4 tracking-tight">8. AI Assistant</h2>
+              <p>
+                Some organizations have an AI assistant in their dashboard. <strong>We do not use your organization&rsquo;s or your
+                donors&rsquo; data to train AI models.</strong> The assistant is provided by Anthropic (Claude), whose commercial terms do not
+                allow it to train its models on what we send or on the answers it returns.
+              </p>
+              <ul className="list-disc pl-6 space-y-2 mt-4">
+                <li>
+                  Anthropic receives what the user types and the records needed to answer, such as donor names, amounts, dates and
+                  statuses. Our lookups do not send card or bank numbers, or donor email addresses, phone numbers or postal addresses.
+                </li>
+                <li>Anthropic normally deletes what we send, and its answers, within 30 days. It may keep them longer where the law or its safety rules require.</li>
+                <li>
+                  WGC does not save the questions or answers on its servers. We keep a record of each use (who asked and when, which kind of
+                  information was looked up, and the amount of AI processing used) and, when a question could not be answered, a short
+                  general description of it.
+                </li>
+                <li>The conversation, and any questions a user chooses to save, are stored in that user&rsquo;s own browser.</li>
+                <li>
+                  If a user chooses voice input, their web browser turns the speech into text and may send the audio to the browser&rsquo;s
+                  maker, such as Google or Apple.
+                </li>
+              </ul>
+            </section>
+
             <section>
-              <h2 className="text-2xl font-bold text-wgc-navy-900 mb-4 tracking-tight">8. Contact Us</h2>
+              <h2 className="text-2xl font-bold text-wgc-navy-900 mb-4 tracking-tight">9. Contact Us</h2>
               <p>
                 If you have questions about this Privacy Policy or how your data is handled, please contact us at:
               </p>
@@ -164,7 +190,7 @@ export default function PrivacyPage() {
           <div className="absolute -right-20 -bottom-20 opacity-[0.02] pointer-events-none select-none text-[12rem] font-black text-wgc-navy-900 leading-none">PRIVACY</div>
         </div>
 
-        <p className="text-slate-500 font-medium tracking-tight mt-8 opacity-80 text-center text-sm">Last updated September 2026.</p>
+        <p className="text-slate-500 font-medium tracking-tight mt-8 opacity-80 text-center text-sm">Last updated December 2026.</p>
         
         <div className="mt-12 text-center">
           <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-slate-400 hover:text-wgc-navy-900 transition-colors uppercase tracking-widest font-mono">

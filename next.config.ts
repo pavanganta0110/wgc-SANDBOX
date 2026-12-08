@@ -147,6 +147,13 @@ const scorecardHeaders = scorecardHosts.map((host) => ({
   headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
 }));
 
+// Speaking a question to the assistant needs the microphone on the merchant dashboard. Only where the assistant is
+// switched on, and only for our own pages: a page framing us still can't use it without allowing it itself.
+const assistantVoiceHeaders =
+  process.env.AI_CHAT_ENABLED === "true"
+    ? [{ source: "/merchant/:path*", headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }] }]
+    : [];
+
 const nextConfig: NextConfig = {
   devIndicators: false,
   async rewrites() {
@@ -189,6 +196,7 @@ const nextConfig: NextConfig = {
       },
       ...partnerFrameHeaders,
       ...scorecardHeaders,
+      ...assistantVoiceHeaders,
       {
         // /embed/* must be iframe-able from arbitrary third-party sites —
         // that's the entire point of the website-embed feature. Per-org

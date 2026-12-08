@@ -17,6 +17,7 @@ export const EMPTY_CHAT: ChatState = { turns: [], busy: false, steps: [], error:
 let owner: string | null = null;
 let state: ChatState = EMPTY_CHAT;
 let generation = 0;
+let inFlight: AbortController | null = null;
 const listeners = new Set<() => void>();
 
 function load(forOwner: string): ChatState {
@@ -57,6 +58,7 @@ export function readChat(forOwner: string): ChatState {
 }
 
 export function clearChat() {
+  inFlight?.abort();
   generation++;
   state = EMPTY_CHAT;
   try {
@@ -86,18 +88,38 @@ async function readReply(res: Response, onStep: (label: string) => void): Promis
   }
 }
 
-export async function askQuestion(endpoint: string, text: string, model: string) {
+/** Stops waiting. The question goes back into the box; it has already been sent, so it still counts. */
+export function stopQuestion() {
+  inFlight?.abort();
+}
+
+/** Takes the last question back to change it. Not offered once something from its answer has been saved. */
+export function canEditLast(turns: StoredTurn[]): number {
+  const at = turns.map((t) => t.role).lastIndexOf("user");
+  return at >= 0 && !turns.slice(at + 1).some((t) => t.actions?.some((a) => a.status)) ? at : -1;
+}
+
+export function editLast() {
+  const at = canEditLast(state.turns);
+  if (state.busy || at < 0) return;
+  set({ turns: state.turns.slice(0, at), unsent: state.turns[at].text, error: null });
+}
+
+export async function askQuestion(endpoint: string, text: string, model: string, page?: string) {
   const question = text.trim();
   if (!question || state.busy) return;
   const mine = generation;
   const before = state.turns;
   const turns: StoredTurn[] = [...before, { role: "user", text: question }];
   set({ turns, busy: true, steps: [], error: null, unsent: "" });
+  const control = new AbortController();
+  inFlight = control;
   try {
     const res = await fetch(endpoint, {
+      signal: control.signal,
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-      body: JSON.stringify({ messages: turns.map(({ role, text }) => ({ role, text })), model }),
+      body: JSON.stringify({ messages: turns.map(({ role, text }) => ({ role, text })), model, page }),
     });
     const data = await readReply(res, (step) => {
       if (mine === generation && state.steps.at(-1) !== step) set({ steps: [...state.steps, step] });
@@ -107,7 +129,7 @@ export async function askQuestion(endpoint: string, text: string, model: string)
     if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions, suggestions: data.suggestions, notice: data.notice }], busy: false, steps: [] });
   } catch (err) {
     // Drop the unanswered question from the history and put it back in the box.
-    if (mine === generation) set({ turns: before, busy: false, steps: [], unsent: question, error: err instanceof Error ? err.message : "Something went wrong. Try again." });
+    if (mine === generation) set({ turns: before, busy: false, steps: [], unsent: question, error: control.signal.aborted ? null : err instanceof Error ? err.message : "Something went wrong. Try again." });
   }
 }
 

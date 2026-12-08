@@ -179,6 +179,20 @@ export default function TermsPage() {
             </section>
 
             <section>
+              <h2 className="text-2xl font-bold text-wgc-navy-900 mb-4 tracking-tight">AI Assistant</h2>
+              <p>
+                Where the dashboard includes an AI assistant, WGC does not use Organization or donor data to train AI models, and WGC&rsquo;s
+                AI provider is not permitted to train its models on it. Answers can be wrong, so Organization should check important figures
+                in its reports. The assistant does not save or send anything until a user confirms it. Users must not enter card, bank or
+                Social Security numbers. Our{" "}
+                <Link href="/legal/privacy#ai-assistant" className="text-blue-600 hover:underline">
+                  Privacy Policy
+                </Link>{" "}
+                explains what is shared with the AI provider.
+              </p>
+            </section>
+
+            <section>
               <h2 className="text-2xl font-bold text-wgc-navy-900 mb-4 tracking-tight">16. SMS Account Verification</h2>
               <p>
                 WGC Payments provides optional SMS account verification / two-factor authentication for merchant/account users. A user
@@ -231,7 +245,7 @@ export default function TermsPage() {
           <div className="absolute -right-20 -bottom-20 opacity-[0.02] pointer-events-none select-none text-[12rem] font-black text-wgc-navy-900 leading-none">TERMS</div>
         </div>
 
-        <p className="text-slate-500 font-medium tracking-tight mt-8 opacity-80 text-center text-sm">Last updated July 2026.</p>
+        <p className="text-slate-500 font-medium tracking-tight mt-8 opacity-80 text-center text-sm">Last updated December 2026.</p>
         
         <div className="mt-12 text-center">
           <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-slate-400 hover:text-wgc-navy-900 transition-colors uppercase tracking-widest font-mono">

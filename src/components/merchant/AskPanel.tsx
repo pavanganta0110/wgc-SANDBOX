@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageSquare } from "lucide-react";
 import AskChat from "@/components/merchant/AskChat";
@@ -12,6 +12,23 @@ import AskChat from "@/components/merchant/AskChat";
 export default function AskPanel(props: { owner: string; orgName: string; logoUrl?: string | null; firstName?: string | null }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [focus, setFocus] = useState(false);
+
+  // ⌘K (Ctrl+K on Windows) opens or closes the assistant from any screen.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      if (pathname === "/merchant/ask") {
+        document.querySelector<HTMLInputElement>("[data-ask-input]")?.focus();
+        return;
+      }
+      setFocus(true);
+      setOpen((was) => !was);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pathname]);
 
   if (pathname === "/merchant/ask") return null;
 
@@ -19,7 +36,11 @@ export default function AskPanel(props: { owner: string; orgName: string; logoUr
     return (
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setFocus(false);
+          setOpen(true);
+        }}
+        title="Ask WGC (⌘K or Ctrl+K)"
         className="fixed bottom-4 right-4 z-[45] flex items-center gap-2 rounded-full bg-[color:var(--brand-primary,#4f46e5)] px-4 py-3 text-sm font-semibold text-white shadow-lg print:hidden"
       >
         <MessageSquare className="h-4 w-4" />
@@ -38,6 +59,7 @@ export default function AskPanel(props: { owner: string; orgName: string; logoUr
     >
       <AskChat
         {...props}
+        autoFocus={focus}
         onClose={() => setOpen(false)}
         // On a phone the panel covers the page, so opening a screen from it closes it.
         onNavigate={() => {

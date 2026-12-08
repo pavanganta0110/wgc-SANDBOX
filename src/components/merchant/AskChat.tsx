@@ -1,12 +1,17 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUp, CornerDownRight, HandCoins, Link2, Mail, SquarePen, Users, X, type LucideIcon } from "lucide-react";
+import { Copy, CornerDownRight, Download, HandCoins, Link2, Mail, Pencil, SquarePen, Star, Users, X, type LucideIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
 import AskActionCard from "@/components/merchant/AskActionCard";
 import AskAnswer from "@/components/merchant/AskAnswer";
 import AskThinking from "@/components/merchant/AskThinking";
+import AskComposer from "@/components/merchant/AskComposer";
 import AskSummary from "@/components/merchant/AskSummary";
-import { EMPTY_CHAT, askQuestion, clearChat, readChat, subscribeChat } from "@/lib/ai/chatStore";
+import { EMPTY_CHAT, askQuestion, canEditLast, clearChat, editLast, readChat, stopQuestion, subscribeChat } from "@/lib/ai/chatStore";
+import { answerCsv, answerPlainText } from "@/lib/ai/answerExport";
+import { pageRecord } from "@/lib/ai/pageRecord";
+import { NO_SAVED, readSaved, subscribeSaved, toggleSaved } from "@/lib/ai/savedQuestions";
 
 export type Starter = { icon: "giving" | "donors" | "link" | "email"; title: string; question: string };
 
@@ -23,6 +28,17 @@ const STARTERS: Starter[] = [
 const BRAND = "var(--brand-primary, #4f46e5)";
 const TINT = "color-mix(in srgb, var(--brand-primary, #4f46e5) 10%, white)";
 
+const SMALL_BUTTON = "flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700";
+
+function downloadCsv(csv: string) {
+  const link = document.createElement("a");
+  // The byte-order mark makes Excel read accented names correctly.
+  link.href = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+  link.download = "assistant-table.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 export default function AskChat({
   owner,
   orgName,
@@ -34,6 +50,7 @@ export default function AskChat({
   checkIn = "Reporting",
   onClose,
   onNavigate,
+  autoFocus,
 }: {
   owner: string;
   orgName: string;
@@ -46,6 +63,7 @@ export default function AskChat({
   /** Given when the chat is the side panel rather than the full page. */
   onClose?: () => void;
   onNavigate?: () => void;
+  autoFocus?: boolean;
 }) {
   const panel = Boolean(onClose);
   const { turns, busy, steps, error, unsent } = useSyncExternalStore(subscribeChat, () => readChat(owner), () => EMPTY_CHAT);
@@ -53,6 +71,16 @@ export default function AskChat({
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
   // Until the user types, the box shows a question that could not be sent.
   const question = typed ?? unsent;
+  // The organization's assistant only; WGC's admin chat has its own endpoint.
+  const own = endpoint === "/api/merchant/ask";
+  const saved = useSyncExternalStore(subscribeSaved, () => readSaved(owner), () => NO_SAVED);
+  const [copied, setCopied] = useState<number | null>(null);
+  // On a donor or giving link screen, questions are about that record unless the user turns it off.
+  const pathname = usePathname();
+  const record = own && panel ? pageRecord(pathname) : null;
+  const [ignored, setIgnored] = useState<string | null>(null);
+  const about = record && ignored !== pathname ? record : null;
+  const aboutName = about?.kind === "donor" ? "this donor" : "this giving link";
   const messages = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -66,7 +94,7 @@ export default function AskChat({
   function ask(text: string) {
     if (!text.trim() || busy) return;
     setTyped(null);
-    void askQuestion(endpoint, text, model);
+    void askQuestion(endpoint, text, model, about ? pathname : undefined);
   }
 
   const avatar = (size: string) =>
@@ -120,8 +148,24 @@ export default function AskChat({
               <h2 className={`${panel ? "text-lg" : "text-2xl"} font-bold text-slate-900`}>Hi{firstName ? ` ${firstName.charAt(0).toUpperCase()}${firstName.slice(1)}` : ""}, how can I help?</h2>
               <p className="mt-1 text-sm text-slate-500">I can look things up in {orgName}&apos;s records and get things ready for you.</p>
             </div>
-            {/* The organization's assistant only; WGC's admin chat has its own endpoint. */}
-            {endpoint === "/api/merchant/ask" && <AskSummary panel={panel} onNavigate={onNavigate} />}
+            {own && saved.length > 0 && (
+              <section aria-label="Saved questions" className="w-full text-left">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Saved questions</h3>
+                <div className="flex flex-wrap gap-2">
+                  {saved.map((q) => (
+                    <span key={q} className="flex max-w-full items-center rounded-full border border-slate-200 bg-white shadow-sm">
+                      <button type="button" onClick={() => ask(q)} className="truncate py-2 pl-3.5 pr-1 text-sm text-slate-700 hover:text-slate-900">
+                        {q}
+                      </button>
+                      <button type="button" onClick={() => toggleSaved(owner, q)} aria-label={`Remove saved question: ${q}`} title="Remove" className="mr-1 shrink-0 rounded-full p-1.5 text-slate-400 hover:bg-slate-100">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+            {own && <AskSummary panel={panel} onNavigate={onNavigate} />}
             <div className={`grid w-full gap-3 ${panel ? "" : "sm:grid-cols-2"}`}>
               {starters.map((s) => {
                 const Icon = ICONS[s.icon];
@@ -148,8 +192,24 @@ export default function AskChat({
         {turns.map((t, i) => (
           <Fragment key={i}>
             {t.role === "user" ? (
-              <div className="max-w-[85%] self-end whitespace-pre-wrap rounded-2xl rounded-br-md px-4 py-2.5 text-sm text-white shadow-sm motion-safe:animate-[ask-in_0.25s_ease-out]" style={{ backgroundColor: BRAND }}>
-                {t.text}
+              <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
+                <div className="max-w-full whitespace-pre-wrap break-words rounded-2xl rounded-br-md px-4 py-2.5 text-sm text-white shadow-sm motion-safe:animate-[ask-in_0.25s_ease-out]" style={{ backgroundColor: BRAND }}>
+                  {t.text}
+                </div>
+                {own && (
+                  <div className="flex gap-1">
+                    {!busy && i === canEditLast(turns) && (
+                      <button type="button" onClick={() => { setTyped(null); editLast(); }} className={SMALL_BUTTON}>
+                        <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                    )}
+                    <button type="button" onClick={() => toggleSaved(owner, t.text)} aria-pressed={saved.includes(t.text)} className={SMALL_BUTTON}>
+                      <Star aria-hidden="true" className={`h-3.5 w-3.5 ${saved.includes(t.text) ? "fill-amber-400 text-amber-500" : ""}`} />
+                      {saved.includes(t.text) ? "Saved" : "Save"}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex items-start gap-3 motion-safe:animate-[ask-in_0.3s_ease-out]">
@@ -157,6 +217,27 @@ export default function AskChat({
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                   <div className="min-w-0 pt-1.5">
                     <AskAnswer text={t.text} />
+                    <div className="-ml-2 mt-1 flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(answerPlainText(t.text)).then(() => {
+                            setCopied(i);
+                            setTimeout(() => setCopied(null), 2000);
+                          });
+                        }}
+                        className={SMALL_BUTTON}
+                      >
+                        <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                        {copied === i ? "Copied" : "Copy"}
+                      </button>
+                      {answerCsv(t.text) && (
+                        <button type="button" onClick={() => downloadCsv(answerCsv(t.text)!)} className={SMALL_BUTTON}>
+                          <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                          Download table
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {t.notice && i === turns.length - 1 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{t.notice}</p>}
                   {t.actions?.map((action, j) => (
@@ -201,40 +282,36 @@ export default function AskChat({
             {error}
           </p>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            ask(question);
-          }}
-          className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm focus-within:border-[color:var(--brand-primary,#818cf8)]"
-        >
-          <input
-            value={question}
-            onChange={(e) => setTyped(e.target.value)}
-            maxLength={2000}
-            placeholder={`Ask about ${orgName}, or tell me what to do`}
-            aria-label="Your question"
-            className="w-full bg-transparent px-2 py-2 text-sm text-slate-900 outline-none"
-          />
-          <div className="flex items-center justify-between gap-3">
-            <div role="group" aria-label="Answer style" className="flex gap-1 text-xs">
-              {(["haiku", "sonnet"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={model === value}
-                  onClick={() => setModel(value)}
-                  className={`rounded-lg px-2.5 py-1 font-semibold ${model === value ? "bg-slate-100 text-slate-800" : "text-slate-400 hover:text-slate-600"}`}
-                >
-                  {value === "haiku" ? "Quick" : "Detailed"}
-                </button>
-              ))}
-            </div>
-            <button type="submit" aria-label="Send" disabled={busy || !question.trim()} className="flex h-9 w-9 items-center justify-center rounded-xl text-white disabled:opacity-40" style={{ backgroundColor: BRAND }}>
-              <ArrowUp className="h-4 w-4" />
-            </button>
+        {about && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="flex items-center gap-1 rounded-full border border-slate-200 bg-white py-1 pl-3 pr-1 text-slate-600">
+              Asking about {aboutName}
+              <button type="button" onClick={() => setIgnored(pathname)} aria-label={`Stop asking about ${aboutName}`} title="Remove" className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </span>
+            {!busy && (
+              <button type="button" onClick={() => ask(`How much has ${aboutName} ${about.kind === "donor" ? "given" : "collected"}?`)} className="rounded-full px-3 py-1 font-semibold hover:bg-white" style={{ color: BRAND }}>
+                How much {about.kind === "donor" ? "have they given" : "has it collected"}?
+              </button>
+            )}
           </div>
-        </form>
+        )}
+        <AskComposer
+          value={question}
+          onChange={setTyped}
+          onSend={() => ask(question)}
+          onStop={() => {
+            setTyped(null);
+            stopQuestion();
+          }}
+          busy={busy}
+          model={model}
+          onModel={setModel}
+          placeholder={`Ask about ${orgName}, or tell me what to do${own ? " (@ for names)" : ""}`}
+          assist={own}
+          autoFocus={autoFocus}
+        />
         <p className="mt-2 text-center text-[11px] leading-snug text-slate-400">
           {disclosure} AI answers can be wrong; check important figures in {checkIn}. Don&apos;t type card, bank or Social Security numbers.
         </p>
