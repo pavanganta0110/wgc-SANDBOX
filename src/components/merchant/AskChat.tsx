@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUp, HandCoins, Link2, Mail, SquarePen, Users, type LucideIcon } from "lucide-react";
+import { ArrowUp, HandCoins, Link2, Mail, SquarePen, Users, X, type LucideIcon } from "lucide-react";
 import AskActionCard from "@/components/merchant/AskActionCard";
 import { EMPTY_CHAT, askQuestion, clearChat, readChat, subscribeChat } from "@/lib/ai/chatStore";
 
@@ -28,6 +28,8 @@ export default function AskChat({
   starters = STARTERS,
   disclosure = "The AI provider sees what you type and the names, amounts, dates and statuses needed to answer. Nothing is created until you press the button.",
   checkIn = "Reporting",
+  onClose,
+  onNavigate,
 }: {
   owner: string;
   orgName: string;
@@ -37,17 +39,25 @@ export default function AskChat({
   starters?: Starter[];
   disclosure?: string;
   checkIn?: string;
+  /** Given when the chat is the side panel rather than the full page. */
+  onClose?: () => void;
+  onNavigate?: () => void;
 }) {
+  const panel = Boolean(onClose);
   const { turns, busy, error, unsent } = useSyncExternalStore(subscribeChat, () => readChat(owner), () => EMPTY_CHAT);
   const [typed, setTyped] = useState<string | null>(null);
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
   // Until the user types, the box shows a question that could not be sent.
   const question = typed ?? unsent;
+  const messages = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (turns.length > 0) end.current?.scrollIntoView({ block: "end" });
-  }, [turns.length, busy]);
+    if (turns.length === 0) return;
+    // The panel scrolls its own message list, leaving the page behind it where it is.
+    if (panel && messages.current) messages.current.scrollTop = messages.current.scrollHeight;
+    else end.current?.scrollIntoView({ block: "end" });
+  }, [turns.length, busy, panel]);
 
   function ask(text: string) {
     if (!text.trim() || busy) return;
@@ -66,38 +76,47 @@ export default function AskChat({
     );
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-11rem)] max-w-3xl flex-col gap-5">
+    <div className={panel ? "flex h-full min-h-0 flex-col gap-4 p-4 pb-0" : "mx-auto flex min-h-[calc(100dvh-11rem)] max-w-3xl flex-col gap-5"}>
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div className="flex min-w-0 items-center gap-3">
           {avatar("h-10 w-10 text-base")}
           <div className="min-w-0">
             <h1 className="truncate text-lg font-bold leading-tight text-slate-900">{orgName} Assistant</h1>
-            <p className="text-xs text-slate-500">Ask WGC, built into your dashboard</p>
+            <p className="truncate text-xs text-slate-500">Ask WGC, built into your dashboard</p>
           </div>
         </div>
-        {turns.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              clearChat();
-              setTyped(null);
-            }}
-            className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <SquarePen className="h-4 w-4" />
-            New chat
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {turns.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                clearChat();
+                setTyped(null);
+              }}
+              aria-label="New chat"
+              title="New chat"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <SquarePen className="h-4 w-4" />
+              {!panel && "New chat"}
+            </button>
+          )}
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Close" title="Close" className="rounded-xl p-2 text-slate-500 hover:bg-slate-100">
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-5" aria-live="polite">
+      <div ref={messages} className={`flex flex-1 flex-col gap-5 ${panel ? "min-h-0 overflow-y-auto" : ""}`} aria-live="polite">
         {turns.length === 0 && (
           <div className="my-auto flex flex-col items-center gap-6 py-6 text-center">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">Hi{firstName ? ` ${firstName.charAt(0).toUpperCase()}${firstName.slice(1)}` : ""}, how can I help?</h2>
+              <h2 className={`${panel ? "text-lg" : "text-2xl"} font-bold text-slate-900`}>Hi{firstName ? ` ${firstName.charAt(0).toUpperCase()}${firstName.slice(1)}` : ""}, how can I help?</h2>
               <p className="mt-1 text-sm text-slate-500">I can look things up in {orgName}&apos;s records and get things ready for you.</p>
             </div>
-            <div className="grid w-full gap-3 sm:grid-cols-2">
+            <div className={`grid w-full gap-3 ${panel ? "" : "sm:grid-cols-2"}`}>
               {starters.map((s) => {
                 const Icon = ICONS[s.icon];
                 return (
@@ -130,7 +149,7 @@ export default function AskChat({
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                   <div className="whitespace-pre-wrap pt-1.5 text-sm leading-relaxed text-slate-800">{t.text}</div>
                   {t.actions?.map((action, j) => (
-                    <AskActionCard key={j} action={action} turn={i} index={j} />
+                    <AskActionCard key={j} action={action} turn={i} index={j} onNavigate={onNavigate} />
                   ))}
                 </div>
               </div>
@@ -146,7 +165,7 @@ export default function AskChat({
         <div ref={end} />
       </div>
 
-      <div className="sticky bottom-0 -mb-8 bg-slate-50 pb-4 pt-2">
+      <div className={panel ? "pb-3" : "sticky bottom-0 -mb-8 bg-slate-50 pb-4 pt-2"}>
         {error && (
           <p role="alert" className="mb-2 text-sm text-rose-600">
             {error}

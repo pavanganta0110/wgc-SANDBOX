@@ -23,6 +23,7 @@ import { resolveViewAsAuth } from "@/lib/auth/viewAsAccess";
 import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import ViewScopeSelector from "@/components/merchant/ViewScopeSelector";
 import { isAiChatEnabled } from "@/lib/ai/chat";
+import AskPanel from "@/components/merchant/AskPanel";
 
 async function loadEmbeddedMenu(partnerId: string): Promise<string[] | null> {
   const partner = await prisma.partner.findUnique({ where: { id: partnerId }, select: { embeddedMenuJson: true } });
@@ -145,6 +146,10 @@ export default async function MerchantDashboardLayout({
     paymentMode: church.paymentMode,
   };
 
+  // The assistant panel follows the same rules as the Ask WGC menu item.
+  const showAskPanel = navAccess.canAskAi && (!navAccess.embeddedMenu || navAccess.embeddedMenu.includes("/merchant/ask"));
+  const askUser = showAskPanel ? await prisma.user.findUnique({ where: { id: auth.userId }, select: { name: true } }) : null;
+
   return (
     <PaymentModeProvider paymentMode={church.paymentMode}>
     <div
@@ -201,10 +206,18 @@ export default async function MerchantDashboardLayout({
               {!isDemoMode && !auth.impersonation && <LogoutButton embedded={Boolean(auth.embedded)} />}
             </div>
           </header>
-          <main className="wgc-fit flex-grow px-4 sm:px-6 md:px-10 py-8">
+          <main className={`wgc-fit flex-grow px-4 sm:px-6 md:px-10 py-8 ${showAskPanel ? "pb-24" : ""}`}>
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>
         </div>
+        {showAskPanel && (
+          <AskPanel
+            owner={`${auth.userId}:${auth.churchId}`}
+            orgName={isDemoMode ? "Grace Community Church" : church.name}
+            logoUrl={isDemoMode ? null : brand?.logoUrl}
+            firstName={isDemoMode || auth.impersonation ? null : askUser?.name?.trim().split(/\s+/)[0]}
+          />
+        )}
       </div>
     </div>
     </PaymentModeProvider>

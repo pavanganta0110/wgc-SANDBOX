@@ -8,7 +8,7 @@ import { confirmAction, type StoredAction } from "@/lib/ai/chatStore";
 /** Read by GivingCampaignComposer. */
 const CAMPAIGN_DRAFT_KEY = "wgc_ai_campaign_draft";
 
-export default function AskActionCard({ action, turn, index }: { action: StoredAction; turn: number; index: number }) {
+export default function AskActionCard({ action, turn, index, onNavigate }: { action: StoredAction; turn: number; index: number; onNavigate?: () => void }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -16,6 +16,8 @@ export default function AskActionCard({ action, turn, index }: { action: StoredA
     setError(null);
     try {
       await confirmAction(turn, index);
+      // Shows the new item if its list is the screen behind the chat.
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save. Try again.");
     }
@@ -24,7 +26,10 @@ export default function AskActionCard({ action, turn, index }: { action: StoredA
   function open() {
     if (action.kind !== "open") return;
     if (action.draft) sessionStorage.setItem(CAMPAIGN_DRAFT_KEY, JSON.stringify(action.draft));
-    router.push(action.href);
+    onNavigate?.();
+    // A draft is read when the composer first loads, so reload it if the user is already there.
+    if (action.draft && window.location.pathname === action.href) window.location.reload();
+    else router.push(action.href);
   }
 
   const buttonClass = "rounded-xl bg-[color:var(--brand-primary,#4f46e5)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
