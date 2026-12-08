@@ -77,6 +77,7 @@ describe("assistant rules", () => {
     await answerQuestion(auth as never, [{ role: "user", text: "What is the weather?" }], "haiku", "2026-12-07");
     const instructions = create.mock.calls[0][0].system as string;
     expect(instructions).toContain("Only help with this giving platform");
+    expect(instructions).toContain("never apologize for, correct, re-check or return to an earlier reply");
     expect(instructions).toContain("call open_screen with /merchant/support");
     expect(instructions).toContain("/merchant/support - Support");
   });
