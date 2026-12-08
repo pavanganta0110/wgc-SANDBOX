@@ -310,7 +310,7 @@ export default function AskChat({
           busy={busy}
           model={model}
           onModel={setModel}
-          placeholder={panel ? "Ask, or type @ for names" : `Ask about ${orgName}, or tell me what to do${own ? " (@ for names)" : ""}`}
+          placeholder={own ? "Ask a question, or type @ for names" : `Ask about ${orgName}, or tell me what to do`}
           assist={own}
           autoFocus={autoFocus}
         />
