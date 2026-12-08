@@ -27,6 +27,7 @@ beforeEach(() => {
 describe("ask about this page", () => {
   it("recognises only donor and giving link addresses", () => {
     expect(pageRecord("/merchant/donors/d1")).toEqual({ kind: "donor", id: "d1" });
+    expect(pageRecord("/merchant/donors?id=d2")).toEqual({ kind: "donor", id: "d2" });
     expect(pageRecord("/merchant/giving-links/g1/")).toEqual({ kind: "giving_link", id: "g1" });
     for (const path of ["/merchant/donors", "/merchant/donors/matches", "/merchant/giving-links/create", "/merchant/payments/p1", "/merchant/donors/a b", 7]) {
       expect(pageRecord(path)).toBeNull();

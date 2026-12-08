@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Copy, CornerDownRight, Download, HandCoins, Link2, Mail, Pencil, SquarePen, Star, Users, X, type LucideIcon } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import AskActionCard from "@/components/merchant/AskActionCard";
 import AskAnswer from "@/components/merchant/AskAnswer";
 import AskThinking from "@/components/merchant/AskThinking";
@@ -77,9 +77,11 @@ export default function AskChat({
   const [copied, setCopied] = useState<number | null>(null);
   // On a donor or giving link screen, questions are about that record unless the user turns it off.
   const pathname = usePathname();
-  const record = own && panel ? pageRecord(pathname) : null;
+  const opened = useSearchParams().get("id");
+  const here = pathname === "/merchant/donors" && opened ? `${pathname}?id=${opened}` : pathname;
+  const record = own && panel ? pageRecord(here) : null;
   const [ignored, setIgnored] = useState<string | null>(null);
-  const about = record && ignored !== pathname ? record : null;
+  const about = record && ignored !== here ? record : null;
   const aboutName = about?.kind === "donor" ? "this donor" : "this giving link";
   const messages = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -94,7 +96,7 @@ export default function AskChat({
   function ask(text: string) {
     if (!text.trim() || busy) return;
     setTyped(null);
-    void askQuestion(endpoint, text, model, about ? pathname : undefined);
+    void askQuestion(endpoint, text, model, about ? here : undefined);
   }
 
   const avatar = (size: string) =>
@@ -286,7 +288,7 @@ export default function AskChat({
           <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
             <span className="flex items-center gap-1 rounded-full border border-slate-200 bg-white py-1 pl-3 pr-1 text-slate-600">
               Asking about {aboutName}
-              <button type="button" onClick={() => setIgnored(pathname)} aria-label={`Stop asking about ${aboutName}`} title="Remove" className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100">
+              <button type="button" onClick={() => setIgnored(here)} aria-label={`Stop asking about ${aboutName}`} title="Remove" className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100">
                 <X className="h-3.5 w-3.5" />
               </button>
             </span>
@@ -308,7 +310,7 @@ export default function AskChat({
           busy={busy}
           model={model}
           onModel={setModel}
-          placeholder={`Ask about ${orgName}, or tell me what to do${own ? " (@ for names)" : ""}`}
+          placeholder={panel ? "Ask, or type @ for names" : `Ask about ${orgName}, or tell me what to do${own ? " (@ for names)" : ""}`}
           assist={own}
           autoFocus={autoFocus}
         />
