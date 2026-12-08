@@ -112,7 +112,7 @@ The card or bank network decides the result.`,
   reports: {
     about: "reports, exports to PDF, CSV or Excel, totals by giving link, who stopped giving",
     screen: "/merchant/reporting",
-    text: `Ask me for a donor, annual, recurring or lapsed donor report and I will give you a button to download it as Excel or CSV (if your role can export reports). I can also make a giving link report, as PDF, Excel or CSV, showing what each link (or one link) has collected all time. To choose columns and filters or to save a report, open Reporting. I can also answer quick questions here, such as totals for a period, one donor's giving, or who has not given lately.`,
+    text: `Ask me for a donor, annual, recurring or lapsed donor report and I will give you a button to download it as Excel or CSV (if your role can export reports). I can also make a giving link report showing what each link has collected all time and the donors who gave through it: a separate PDF for each link (in one ZIP file), one combined PDF, Excel or CSV. Ask for one link by name to get only that one. To choose columns and filters or to save a report, open Reporting. I can also answer quick questions here, such as totals for a period, one donor's giving, or who has not given lately.`,
   },
   fees: {
     about: "what card, bank, monthly, dispute and return fees cost",

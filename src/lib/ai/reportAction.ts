@@ -27,7 +27,7 @@ const PERIODS = {
 export const REPORT_TOOL: Anthropic.Beta.BetaTool = {
   name: "prepare_report",
   description:
-    "Prepare a report file with a download button: Excel or CSV, and PDF for giving_links. Use whenever the user asks for a report, an export, a spreadsheet, a PDF or a list to download. 'giving_links' is the all-time amount collected by each giving link (set giving_link for just one; it has no period). 'donors' is each donor's giving in a period; 'annual' is one calendar year; 'lapsed' is donors who stopped giving; 'recurring' is recurring donors. If they don't say which period, use year_to_date.",
+    "Prepare a report file with a download button: Excel or CSV, and PDF for giving_links. Use whenever the user asks for a report, an export, a spreadsheet, a PDF or a list to download. 'giving_links' is each giving link's all-time totals and the donors who gave through it, including a separate PDF per link (set giving_link for just one; it has no period). 'donors' is each donor's giving in a period; 'annual' is one calendar year; 'lapsed' is donors who stopped giving; 'recurring' is recurring donors. If they don't say which period, use year_to_date.",
   input_schema: {
     type: "object",
     properties: {
@@ -45,7 +45,7 @@ export const REPORT_TOOL: Anthropic.Beta.BetaTool = {
 
 export class ReportRequestError extends Error {}
 
-export type DownloadFormat = "pdf" | "xlsx" | "csv";
+export type DownloadFormat = "zip" | "pdf" | "xlsx" | "csv";
 
 export function prepareReport(auth: MerchantAuthContext, input: unknown, embeddedMenu: string[] | null, now: Date = new Date()) {
   const args = (input ?? {}) as Record<string, unknown>;
@@ -55,6 +55,8 @@ export function prepareReport(auth: MerchantAuthContext, input: unknown, embedde
     throw new ReportRequestError("This user isn't allowed to export reports.");
   }
 
+  if (kind === "giving_links" && !hasPermission(auth, "canViewDonors")) throw new ReportRequestError("This user isn't allowed to see donors.");
+
   const result = "A download button is shown under your reply. You have not seen the report's contents.";
   if (kind === "giving_links") {
     const name = typeof args.giving_link === "string" ? args.giving_link.trim().slice(0, 120) : "";
@@ -62,9 +64,9 @@ export function prepareReport(auth: MerchantAuthContext, input: unknown, embedde
       result,
       action: {
         kind: "download" as const,
-        title: "Giving link report",
+        title: "Giving link report with donors",
         details: [["Links", name || "All giving links"], ["Period", "All time"]] as [string, string][],
-        formats: ["pdf", "xlsx", "csv"] as DownloadFormat[],
+        formats: (name ? ["pdf", "xlsx", "csv"] : ["zip", "pdf", "xlsx", "csv"]) as DownloadFormat[],
         endpoint: "/api/merchant/giving-links/report",
         body: name ? { name } : {},
       },

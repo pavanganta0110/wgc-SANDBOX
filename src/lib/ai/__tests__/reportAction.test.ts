@@ -21,8 +21,8 @@ describe("prepare_report", () => {
     expect(() => prepareReport(owner, { report: "donors", period: "custom" }, null)).toThrow(/dates/);
   });
 
-  it("offers a PDF of every giving link, or of one", () => {
-    expect(prepareReport(owner, { report: "giving_links" }, null).action).toMatchObject({ formats: ["pdf", "xlsx", "csv"], endpoint: "/api/merchant/giving-links/report", body: {} });
+  it("offers a PDF per giving link, or one link's", () => {
+    expect(prepareReport(owner, { report: "giving_links" }, null).action).toMatchObject({ formats: ["zip", "pdf", "xlsx", "csv"], endpoint: "/api/merchant/giving-links/report", body: {} });
     expect(prepareReport(owner, { report: "giving_links", giving_link: " Building " }, null).action.body).toEqual({ name: "Building" });
     expect(() => prepareReport(viewer, { report: "giving_links" }, null)).toThrow(/export/);
     expect(() => prepareReport(owner, { report: "giving_links" }, ["/merchant/reporting"])).toThrow(/export/);

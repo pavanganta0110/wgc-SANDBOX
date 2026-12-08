@@ -9,7 +9,7 @@ import type { DownloadFormat } from "@/lib/ai/reportAction";
 /** Read by GivingCampaignComposer. */
 const CAMPAIGN_DRAFT_KEY = "wgc_ai_campaign_draft";
 
-const DOWNLOAD_LABELS: Record<DownloadFormat, string> = { pdf: "Download PDF", xlsx: "Download Excel", csv: "Download CSV" };
+const DOWNLOAD_LABELS: Record<DownloadFormat, string> = { zip: "Separate PDFs (ZIP)", pdf: "Download PDF", xlsx: "Download Excel", csv: "Download CSV" };
 
 export default function AskActionCard({ action, turn, index, onNavigate }: { action: StoredAction; turn: number; index: number; onNavigate?: () => void }) {
   const router = useRouter();
