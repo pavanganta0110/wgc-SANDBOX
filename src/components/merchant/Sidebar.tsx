@@ -106,7 +106,7 @@ export function visibleNavItems(role: string | undefined, access?: NavAccess): N
 export const NAV_ITEMS: NavItem[] = [
   { name: "Home", href: "/merchant/dashboard", icon: LayoutDashboard, section: "Overview" },
   { name: "Insights", href: "/merchant/insights", icon: LineChart, section: "Overview" },
-  { name: "Ask AI", href: "/merchant/ask", icon: MessageSquare, section: "Overview", access: "canAskAi" },
+  { name: "Ask WGC", href: "/merchant/ask", icon: MessageSquare, section: "Overview", access: "canAskAi" },
   {
     name: "Reporting",
     href: "/merchant/reporting",

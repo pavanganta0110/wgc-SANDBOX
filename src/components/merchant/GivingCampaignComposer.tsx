@@ -105,7 +105,7 @@ export default function GivingCampaignComposer() {
   const [smsAddonActive, setSmsAddonActive] = useState<boolean | null>(null);
   const [smsConfigured, setSmsConfigured] = useState(true);
 
-  // A draft handed over by the Ask AI screen. It only fills the text; recipients, link and sending stay manual.
+  // A draft handed over by the Ask WGC screen. It only fills the text; recipients, link and sending stay manual.
   useEffect(() => {
     const raw = sessionStorage.getItem("wgc_ai_campaign_draft");
     if (!raw) return;

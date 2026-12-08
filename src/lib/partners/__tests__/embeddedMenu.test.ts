@@ -13,7 +13,7 @@ const access = (embeddedMenu: string[] | null): NavAccess => ({
   embeddedMenu,
 });
 
-// Ask AI is a sandbox test that only shows when switched on, so partners cannot choose it yet.
+// Ask WGC is a sandbox test that only shows when switched on, so partners cannot choose it yet.
 const STANDARD_ITEMS = NAV_ITEMS.filter((i) => i.access !== "canAskAi");
 
 describe("embedded menu", () => {
