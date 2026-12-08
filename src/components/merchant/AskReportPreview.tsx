@@ -29,7 +29,25 @@ export default function AskReportPreview({ title, rows, onClose }: { title: stri
           <p className="p-5 text-sm text-slate-600">This report has no rows.</p>
         ) : (
           <div className="min-h-0 overflow-auto">
-            <table className="w-full text-left text-sm">
+            {/* On a phone each row is a small card, so no column is off screen. */}
+            <ul className="divide-y divide-slate-200 sm:hidden">
+              {body.slice(0, SHOWN).map((row, r) => (
+                <li key={r} className="px-5 py-3 text-sm">
+                  <p className="font-semibold text-slate-900">{row[0]}</p>
+                  <dl className="mt-1 space-y-0.5">
+                    {row.slice(1).map((cell, c) =>
+                      cell === "" ? null : (
+                        <div key={c} className="flex justify-between gap-4">
+                          <dt className="shrink-0 text-slate-500">{header[c + 1]}</dt>
+                          <dd className="min-w-0 break-words text-right text-slate-800">{cell}</dd>
+                        </div>
+                      ),
+                    )}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <table className="hidden w-full text-left text-sm sm:table">
               <thead className="sticky top-0 bg-slate-100 text-slate-700">
                 <tr>
                   {header.map((h, i) => (

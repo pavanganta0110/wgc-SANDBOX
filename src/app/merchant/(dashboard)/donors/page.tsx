@@ -272,7 +272,7 @@ export default async function DonorsPage({
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-6">
+      <div className="flex flex-wrap items-center gap-2 mb-6">
         <h2 className="text-lg font-bold text-slate-900">{pw("Donors")}</h2>
         <PinButton />
         <Link
@@ -290,7 +290,7 @@ export default async function DonorsPage({
           </Link>
         )}
         {permissions.canEdit && (
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {permissions.canSendStatements && <InviteDonorsToPortalButton />}
             <ImportDonorsButton />
             <AddDonorButton />

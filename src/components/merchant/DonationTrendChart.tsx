@@ -40,9 +40,9 @@ export default function DonationTrendChart({ data }: { data: TrendPoint[] }) {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h3 className="text-sm font-bold text-slate-900">{pw("Donation Trend")}</h3>
-        <div className="flex items-center gap-1 bg-slate-50 rounded-lg p-1">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-50 rounded-lg p-1">
           {METRICS.map((m) => (
             <button
               key={m.key}

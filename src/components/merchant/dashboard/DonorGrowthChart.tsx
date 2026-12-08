@@ -149,25 +149,27 @@ export default function DonorGrowthChart({ data }: { data: DonorGrowthBucket[] }
               {active === data.length - 1 && <p className="text-[11px] text-slate-500">In progress, still filling in</p>}
             </div>
           )}
-          <table className="sr-only">
-            <caption>{pw("Donor growth")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Period</th>
-                <th scope="col">{pw("New donors")}</th>
-                <th scope="col">{pw("Returning donors")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((d) => (
-                <tr key={d.label}>
-                  <th scope="row">{d.label}{d === data[data.length - 1] ? " (in progress)" : ""}</th>
-                  <td>{d.newDonors}</td>
-                  <td>{d.returningDonors}</td>
+          <div className="sr-only">
+            <table>
+              <caption>{pw("Donor growth")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Period</th>
+                  <th scope="col">{pw("New donors")}</th>
+                  <th scope="col">{pw("Returning donors")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.map((d) => (
+                  <tr key={d.label}>
+                    <th scope="row">{d.label}{d === data[data.length - 1] ? " (in progress)" : ""}</th>
+                    <td>{d.newDonors}</td>
+                    <td>{d.returningDonors}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
