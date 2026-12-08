@@ -2,16 +2,16 @@ import { NextResponse } from "next/server";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
-import { logDashboardAction } from "@/lib/dashboardAudit";
 import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { loadEmbeddedMenu } from "@/lib/ai/embeddedMenuForChat";
-import { answerQuestion, checkChatRateLimit, containsSensitiveNumber, isAiChatEnabled, parseTurns } from "@/lib/ai/chat";
+import { answerQuestion, containsSensitiveNumber, isAiChatEnabled, parseTurns } from "@/lib/ai/chat";
+import { finishQuestion, reserveQuestion } from "@/lib/ai/usageLimit";
 
 export const maxDuration = 60;
 
 /**
  * POST {messages, model}. Asked with "Accept: application/x-ndjson", the reply is one JSON object per line:
- * {step} while it works, then {answer, actions, suggestions} or {error}. Refusals before any work are plain JSON.
+ * {step} while it works, then {answer, actions, suggestions, notice?} or {error}. Refusals before any work are plain JSON.
  */
 export async function POST(req: Request) {
   if (!isAiChatEnabled()) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -32,25 +32,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please don't type card, bank or Social Security numbers." }, { status: 400 });
   }
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "The assistant isn't set up yet." }, { status: 503 });
-  if (!checkChatRateLimit(auth.userId)) return NextResponse.json({ error: "Too many questions this hour. Try again later." }, { status: 429 });
 
   const model = body?.model === "sonnet" ? "sonnet" : "haiku";
+  const reservation = await reserveQuestion(auth, model, req);
+  if (!reservation.ok) return NextResponse.json({ error: reservation.error }, { status: 429 });
   const answer = async (onStep?: (label: string) => void) => {
     const timeZone = await getOrgTimeZone(auth.churchId);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
     const { answer, toolsUsed, usage, actions, helpTopics, unanswered, suggestions } = await answerQuestion(auth, turns, model, today, await loadEmbeddedMenu(auth), onStep);
     // The question and answer are deliberately not stored; only what kind of help was needed (see questionLog.ts).
-    await logDashboardAction({
-      churchId: auth.churchId,
-      actorUserId: auth.userId,
-      actorEmail: auth.email,
-      actorRole: auth.rawRole,
-      action: "AI_CHAT_ASKED",
-      entityType: "AiChat",
-      metadata: { model, toolsUsed, helpTopics, unanswered, ...usage },
-      req,
-    }).catch((err) => console.error("ai chat audit log failed:", err));
-    return { answer, actions, suggestions };
+    await finishQuestion(reservation.id, { model, toolsUsed, helpTopics, unanswered, ...usage }).catch((err) => console.error("ai chat usage log failed:", err));
+    return { answer, actions, suggestions, notice: reservation.notice };
   };
   const failed = (err: unknown) => {
     console.error("ai chat failed:", err);

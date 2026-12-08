@@ -158,6 +158,7 @@ export default function AskChat({
                   <div className="min-w-0 pt-1.5">
                     <AskAnswer text={t.text} />
                   </div>
+                  {t.notice && i === turns.length - 1 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{t.notice}</p>}
                   {t.actions?.map((action, j) => (
                     <AskActionCard key={j} action={action} turn={i} index={j} onNavigate={onNavigate} />
                   ))}

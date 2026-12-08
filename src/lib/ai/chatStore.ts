@@ -7,7 +7,7 @@ import type { ChatAction } from "@/lib/ai/actionTools";
  * the user is on another screen is not lost.
  */
 export type StoredAction = ChatAction & { status?: "saving" | "done" };
-export type StoredTurn = { role: "user" | "assistant"; text: string; actions?: StoredAction[]; suggestions?: string[] };
+export type StoredTurn = { role: "user" | "assistant"; text: string; actions?: StoredAction[]; suggestions?: string[]; notice?: string };
 export type ChatState = { turns: StoredTurn[]; busy: boolean; steps: string[]; error: string | null; unsent: string };
 
 const KEY = "wgc_ask_chat";
@@ -66,7 +66,7 @@ export function clearChat() {
 }
 
 /** The reply, either one JSON object or lines of {step} ending in the answer. */
-async function readReply(res: Response, onStep: (label: string) => void): Promise<{ answer?: string; actions?: StoredAction[]; suggestions?: string[]; error?: string }> {
+async function readReply(res: Response, onStep: (label: string) => void): Promise<{ answer?: string; actions?: StoredAction[]; suggestions?: string[]; notice?: string; error?: string }> {
   if (!res.body || !res.headers?.get("Content-Type")?.includes("ndjson")) return res.json().catch(() => ({}));
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -104,7 +104,7 @@ export async function askQuestion(endpoint: string, text: string, model: string)
     });
     // A stream that failed, or was cut off, arrives without an answer.
     if (!res.ok || !data.answer) throw new Error(data.error || "Something went wrong. Try again.");
-    if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions, suggestions: data.suggestions }], busy: false, steps: [] });
+    if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions, suggestions: data.suggestions, notice: data.notice }], busy: false, steps: [] });
   } catch (err) {
     // Drop the unanswered question from the history and put it back in the box.
     if (mine === generation) set({ turns: before, busy: false, steps: [], unsent: question, error: err instanceof Error ? err.message : "Something went wrong. Try again." });

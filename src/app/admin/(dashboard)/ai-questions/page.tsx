@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { isAiChatEnabled } from "@/lib/ai/chat";
-import { REPORT_ROW_LIMIT, assistantCatalog, loadQuestionReport } from "@/lib/ai/questionReport";
+import { REPORT_ROW_LIMIT, assistantCatalog, loadOrgUsage, loadQuestionReport } from "@/lib/ai/questionReport";
+import { monthlyLimitDollars } from "@/lib/ai/usageLimit";
 import { getAdminSession } from "@/lib/auth/session";
 
 function Table({ head, rows, empty }: { head: string[]; rows: (string | number)[][]; empty: string }) {
@@ -34,6 +35,8 @@ export default async function AiQuestionsPage() {
   if (!isAiChatEnabled()) notFound();
   const report = await loadQuestionReport(30);
   const catalog = assistantCatalog();
+  const orgs = await loadOrgUsage();
+  const limit = monthlyLimitDollars();
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -61,6 +64,15 @@ export default async function AiQuestionsPage() {
           empty="No questions with token counts yet."
         />
         <p className="text-xs text-slate-500">Estimate from list prices, for organizations&apos; questions only. The Anthropic Console shows the actual bill.</p>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold text-slate-900">This month by organization (limit ${limit.toFixed(2)} each)</h2>
+        <Table
+          head={["Organization", "Questions", "Cost", "Of limit"]}
+          rows={orgs.map((o) => [o.name, o.questions.toLocaleString("en-US"), "$" + o.costDollars.toFixed(4), Math.floor((o.costDollars / limit) * 100) + "%"])}
+          empty="No questions this month."
+        />
       </section>
 
       <section className="space-y-2">

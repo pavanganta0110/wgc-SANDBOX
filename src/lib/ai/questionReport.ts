@@ -1,4 +1,5 @@
 /** The WGC admin view of what organizations ask the assistant. Read-only. */
+import { AI_ACTION, PRICES, costOf, monthStart } from "./usageLimit";
 import { prisma } from "@/lib/prisma";
 import { AREA_TOOLS } from "./areaTools";
 import { CHAT_TOOLS } from "./chatTools";
@@ -43,9 +44,6 @@ export function assistantCatalog() {
     articles: Object.values(HELP_ARTICLES).map((a) => a.about),
   };
 }
-
-/** List prices in dollars per million tokens (prompts under 100K). The Anthropic Console has the actual bill. */
-const PRICES = { haiku: { name: "Quick (Haiku)", input: 0.1, output: 0.5 }, sonnet: { name: "Detailed (Sonnet)", input: 2, output: 10 } };
 
 export interface ModelUsage {
   model: string;
@@ -117,10 +115,32 @@ export const REPORT_ROW_LIMIT = 5000;
 export async function loadQuestionReport(days: number, now = Date.now()): Promise<QuestionReport> {
   const since = new Date(now - days * 86_400_000);
   const rows = await prisma.dashboardAuditLog.findMany({
-    where: { action: "AI_CHAT_ASKED", createdAt: { gte: since } },
+    where: { action: AI_ACTION, createdAt: { gte: since } },
     select: { churchId: true, metadata: true },
     orderBy: { createdAt: "desc" },
     take: REPORT_ROW_LIMIT,
   });
-  return summarizeQuestions(rows);
+  // Rows still being answered, or that failed, say nothing about what was asked.
+  return summarizeQuestions(rows.filter((r) => !(r.metadata as { pending?: boolean } | null)?.pending));
+}
+
+export interface OrgUsage {
+  name: string;
+  questions: number;
+  costDollars: number;
+}
+
+/** This month's use per organization, costliest first: the same sum the limit is checked against. */
+export async function loadOrgUsage(now = new Date()): Promise<OrgUsage[]> {
+  const rows = await prisma.dashboardAuditLog.findMany({ where: { action: AI_ACTION, createdAt: { gte: monthStart(now) } }, select: { churchId: true, metadata: true } });
+  const byOrg = new Map<string, { questions: number; costDollars: number }>();
+  for (const row of rows) {
+    const org = byOrg.get(row.churchId) ?? { questions: 0, costDollars: 0 };
+    org.questions++;
+    org.costDollars += costOf(row.metadata);
+    byOrg.set(row.churchId, org);
+  }
+  const churches = await prisma.church.findMany({ where: { id: { in: [...byOrg.keys()] } }, select: { id: true, name: true } });
+  const names = new Map(churches.map((c) => [c.id, c.name]));
+  return [...byOrg].map(([id, use]) => ({ name: names.get(id) ?? id, ...use })).sort((a, b) => b.costDollars - a.costDollars);
 }

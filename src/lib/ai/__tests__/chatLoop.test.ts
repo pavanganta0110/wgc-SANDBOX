@@ -13,7 +13,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 const session = vi.fn();
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: () => session() }));
-vi.mock("@/lib/dashboardAudit", () => ({ logDashboardAction: vi.fn().mockResolvedValue(undefined) }));
+const usage = vi.hoisted(() => ({ reserveQuestion: vi.fn(), finishQuestion: vi.fn() }));
+vi.mock("../usageLimit", () => usage);
 vi.mock("@/lib/orgTimeZone", () => ({ getOrgTimeZone: vi.fn().mockResolvedValue("America/Chicago") }));
 
 import { answerQuestion } from "../chat";
@@ -28,6 +29,8 @@ beforeEach(() => {
   vi.stubEnv("AI_CHAT_ENABLED", "true");
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   session.mockResolvedValue(auth);
+  usage.reserveQuestion.mockResolvedValue({ ok: true, id: "row_1" });
+  usage.finishQuestion.mockResolvedValue(undefined);
 });
 
 describe("answerQuestion", () => {
@@ -65,9 +68,25 @@ describe("POST /api/merchant/ask", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("asks the model nothing once the allowance is used", async () => {
+    usage.reserveQuestion.mockResolvedValue({ ok: false, error: "Used up." });
+    const res = await ask("How much?");
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "Used up." });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("records what the answer really used, with the warning if there is one", async () => {
+    usage.reserveQuestion.mockResolvedValue({ ok: true, id: "row_1", notice: "80% used." });
+    create.mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "Hi." }], usage: { input_tokens: 100, output_tokens: 20 } });
+    expect(await (await ask("hi")).json()).toMatchObject({ answer: "Hi.", notice: "80% used." });
+    expect(usage.finishQuestion).toHaveBeenCalledWith("row_1", expect.objectContaining({ model: "haiku", inputTokens: 100, outputTokens: 20 }));
+  });
+
   it("never sends a card number to the model", async () => {
     expect((await ask("card 4111 1111 1111 1111")).status).toBe(400);
     expect(create).not.toHaveBeenCalled();
+    expect(usage.reserveQuestion).not.toHaveBeenCalled();
   });
 });
 
