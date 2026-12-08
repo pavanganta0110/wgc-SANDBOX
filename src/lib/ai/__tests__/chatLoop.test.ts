@@ -1,0 +1,72 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const create = vi.fn();
+vi.mock("@anthropic-ai/sdk", () => ({
+  default: class {
+    beta = { messages: { create: (...a: unknown[]) => create(...a) } };
+  },
+}));
+const runChatTool = vi.fn();
+vi.mock("../chatTools", () => ({ CHAT_TOOLS: [], runChatTool: (...a: unknown[]) => runChatTool(...a) }));
+vi.mock("../actionTools", () => ({ ACTION_TOOLS: [], ToolInputError: class extends Error {}, isActionTool: () => false, runActionTool: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
+const session = vi.fn();
+vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: () => session() }));
+vi.mock("@/lib/dashboardAudit", () => ({ logDashboardAction: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/orgTimeZone", () => ({ getOrgTimeZone: vi.fn().mockResolvedValue("America/Chicago") }));
+
+import { answerQuestion } from "../chat";
+import { POST } from "@/app/api/merchant/ask/route";
+
+const auth = { userId: "u1", churchId: "church-A", role: "owner", rawRole: "owner", permissionsJson: null };
+const ask = (text: string) =>
+  POST(new Request("http://localhost/api/merchant/ask", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", text }] }) }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("AI_CHAT_ENABLED", "true");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  session.mockResolvedValue(auth);
+});
+
+describe("answerQuestion", () => {
+  it("runs the requested tool, returns the result to the model, then answers", async () => {
+    create
+      .mockResolvedValueOnce({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "giving_totals", input: { period: "this_month" } }] })
+      .mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "$125.00 this month." }] });
+    runChatTool.mockResolvedValue({ total: "$125.00" });
+
+    const out = await answerQuestion(auth as never, [{ role: "user", text: "How much?" }], "haiku", "2026-12-07");
+
+    expect(out).toEqual({ answer: "$125.00 this month.", toolsUsed: ["giving_totals"], actions: [] });
+    expect(runChatTool).toHaveBeenCalledWith(auth, "giving_totals", { period: "this_month" });
+    expect(create.mock.calls[1][0].messages.at(-1).content[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1" });
+  });
+
+  it("stops after a few tool rounds", async () => {
+    create.mockResolvedValue({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "t", name: "giving_totals", input: {} }] });
+    const out = await answerQuestion(auth as never, [{ role: "user", text: "loop" }], "haiku", "2026-12-07");
+    expect(create).toHaveBeenCalledTimes(6);
+    expect(out.answer).toMatch(/too many steps/);
+  });
+});
+
+describe("POST /api/merchant/ask", () => {
+  it("is not found when the chat is switched off", async () => {
+    vi.stubEnv("AI_CHAT_ENABLED", "false");
+    expect((await ask("hi")).status).toBe(404);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a user without donor access", async () => {
+    session.mockResolvedValue({ ...auth, role: null, rawRole: "unknown" });
+    expect((await ask("hi")).status).toBe(403);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("never sends a card number to the model", async () => {
+    expect((await ask("card 4111 1111 1111 1111")).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+  });
+});

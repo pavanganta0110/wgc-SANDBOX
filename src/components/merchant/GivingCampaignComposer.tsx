@@ -105,6 +105,21 @@ export default function GivingCampaignComposer() {
   const [smsAddonActive, setSmsAddonActive] = useState<boolean | null>(null);
   const [smsConfigured, setSmsConfigured] = useState(true);
 
+  // A draft handed over by the Ask AI screen. It only fills the text; recipients, link and sending stay manual.
+  useEffect(() => {
+    const raw = sessionStorage.getItem("wgc_ai_campaign_draft");
+    if (!raw) return;
+    sessionStorage.removeItem("wgc_ai_campaign_draft");
+    try {
+      const draft = JSON.parse(raw) as { name?: string; subject?: string; body?: string };
+      if (draft.name) setName(draft.name);
+      if (draft.subject) setEmailSubject(draft.subject);
+      if (draft.body) setEmailBodyTemplate(draft.body);
+    } catch {
+      // A broken draft is ignored; the composer opens empty.
+    }
+  }, []);
+
   useEffect(() => {
     fetch("/api/merchant/giving-links")
       .then((res) => res.json())

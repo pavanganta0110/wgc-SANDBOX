@@ -22,6 +22,7 @@ import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveViewAsAuth } from "@/lib/auth/viewAsAccess";
 import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import ViewScopeSelector from "@/components/merchant/ViewScopeSelector";
+import { isAiChatEnabled } from "@/lib/ai/chat";
 
 async function loadEmbeddedMenu(partnerId: string): Promise<string[] | null> {
   const partner = await prisma.partner.findUnique({ where: { id: partnerId }, select: { embeddedMenuJson: true } });
@@ -136,6 +137,7 @@ export default async function MerchantDashboardLayout({
     canViewFunds: hasPermission(navAuth, "canViewDonors"),
     canViewStudents: church.studentGivingEnabled && hasPermission(navAuth, "canViewDonors"),
     canViewEmailLogs: (await resolveEmailLogAccess(auth)).canView,
+    canAskAi: isAiChatEnabled() && hasPermission(navAuth, "canViewDonors"),
     // An organization billed through a partner has no WGC plan or invoices to show.
     canViewBillingPlan: !church.partnerId,
     // Inside a partner's frame, only the items that partner chose (null = everything).
