@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   finixFundingTransferAttempt: { findMany: vi.fn() },
   event: { findMany: vi.fn() },
   givingLink: { findMany: vi.fn() },
+  finixPaymentInstrumentSnapshot: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/orgTimeZone", () => ({ getOrgTimeZone: vi.fn().mockResolvedValue("America/Chicago") }));
@@ -28,6 +29,7 @@ const auth = (role: string) => ({ role, rawRole: role, userId: `${role}-1`, chur
 beforeEach(() => {
   vi.clearAllMocks();
   db.donor.findMany.mockResolvedValue([]);
+  db.finixPaymentInstrumentSnapshot.findMany.mockResolvedValue([]);
   db.payment.findMany.mockResolvedValue([]);
   db.finixTransfer.aggregate.mockResolvedValue({ _count: { _all: 0 }, _sum: { amountCents: null } });
   db.finixTransfer.findMany.mockResolvedValue([]);
@@ -67,6 +69,14 @@ describe("record lookups", () => {
     const out = await runRecordTool(auth("owner"), "list_payments", { period: "last_month" });
     expect(out).toMatchObject({ successfulByDonorAndGivingLink: [{ donor: "Ann Lee", givingLink: "Fall Retreat", gifts: 2, amount: "$15.00" }] });
     expect(db.givingLink.findMany.mock.calls[0][0].where).toMatchObject({ churchId: "church-A" });
+  });
+
+  it("names a charge with no donor of its own from its saved card", async () => {
+    db.finixTransfer.findMany.mockResolvedValue([{ finixTransferId: "t1", finixPaymentInstrumentId: "pi1", amountCents: 2472, state: "SUCCEEDED" }]);
+    db.finixPaymentInstrumentSnapshot.findMany.mockResolvedValue([{ finixPaymentInstrumentId: "pi1", donorId: "d1" }]);
+    db.donor.findMany.mockResolvedValue([{ id: "d1", name: "Ann Lee" }]);
+    const out = await runRecordTool(auth("owner"), "list_payments", { period: "last_month" });
+    expect(out).toMatchObject({ successfulByDonorAndGivingLink: [{ donor: "Ann Lee", givingLink: "No giving link", gifts: 1 }] });
   });
 
   it("a fundraiser with no payments of their own gets nothing, not everyone's", async () => {

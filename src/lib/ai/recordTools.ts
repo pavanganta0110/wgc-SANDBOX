@@ -236,6 +236,7 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
   const state = PAYMENT_STATES[status];
 
   let donorTransfers: string[] | null = null;
+  let donorInstruments: string[] = [];
   if (donor) {
     const donors = await prisma.donor.findMany({ where: { churchId: auth.churchId, name: { contains: donor, mode: "insensitive" } }, select: { id: true }, take: 25 });
     const theirs = await prisma.payment.findMany({
@@ -245,6 +246,9 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
       take: 1000,
     });
     donorTransfers = theirs.map((p) => p.finixTransferId!);
+    donorInstruments = (
+      await prisma.finixPaymentInstrumentSnapshot.findMany({ where: { donorId: { in: donors.map((d) => d.id) } }, select: { finixPaymentInstrumentId: true }, take: 200 })
+    ).map((i) => i.finixPaymentInstrumentId);
   }
 
   // AND keeps the role scope intact whatever the filters add.
@@ -253,7 +257,7 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
       await buildFinixTransferScope(auth, viewScope),
       ...(from ? [{ createdAtFinix: { gte: from, ...(to ? { lte: to } : {}) } }] : []),
       ...(state ? [{ state: { equals: state, mode: "insensitive" as const } }] : []),
-      ...(donorTransfers ? [{ finixTransferId: { in: donorTransfers } }] : []),
+      ...(donorTransfers ? [{ OR: [{ finixTransferId: { in: donorTransfers } }, { finixPaymentInstrumentId: { in: donorInstruments } }] }] : []),
     ],
   };
   const [totals, rows] = await Promise.all([
@@ -262,7 +266,7 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
       where,
       orderBy: { createdAtFinix: "desc" },
       take: SHOWN,
-      select: { finixTransferId: true, amountCents: true, state: true, failureMessage: true, failureCode: true, createdAtFinix: true },
+      select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true, state: true, failureMessage: true, failureCode: true, createdAtFinix: true },
     }),
   ]);
 
@@ -271,7 +275,7 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
     where: { AND: [where, { state: { equals: "SUCCEEDED", mode: "insensitive" as const } }] },
     orderBy: { createdAtFinix: "desc" },
     take: GROUPING_CAP,
-    select: { finixTransferId: true, amountCents: true },
+    select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true },
   });
   const payments = await prisma.payment.findMany({
     where: { churchId: auth.churchId, finixTransferId: { in: [...new Set([...rows, ...succeeded].map((r) => r.finixTransferId))] } },
@@ -281,21 +285,34 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
   const links = new Map(
     (linkIds.length ? await prisma.givingLink.findMany({ where: { churchId: auth.churchId, id: { in: linkIds } }, select: { id: true, publicTitle: true } }) : []).map((l) => [l.id, l.publicTitle]),
   );
-  const donorIds = payments.map((p) => p.donorId).filter((id): id is string => Boolean(id));
+  // Like the Payments screen, a charge with no donor of its own (some recurring ones) is named from its card or bank account.
+  const instrumentIds = [...new Set([...rows, ...succeeded].map((r) => r.finixPaymentInstrumentId).filter((id): id is string => Boolean(id)))];
+  const instrumentDonor = new Map(
+    (instrumentIds.length
+      ? await prisma.finixPaymentInstrumentSnapshot.findMany({ where: { finixPaymentInstrumentId: { in: instrumentIds } }, select: { finixPaymentInstrumentId: true, donorId: true } })
+      : []
+    ).map((i) => [i.finixPaymentInstrumentId, i.donorId]),
+  );
+  const donorIds = [...payments.map((p) => p.donorId), ...instrumentDonor.values()].filter((id): id is string => Boolean(id));
   const names = new Map(
     (await prisma.donor.findMany({ where: { churchId: auth.churchId, id: { in: donorIds } }, select: { id: true, name: true } })).map((d) => [d.id, d.name]),
   );
 
   const byTransfer = new Map(payments.map((p) => [p.finixTransferId, p]));
-  const donorName = (p: (typeof payments)[number] | undefined) => (p?.isAnonymous ? "Anonymous" : safeName((p?.donorId && names.get(p.donorId)) || null));
+  const donorOf = (t: { finixTransferId: string; finixPaymentInstrumentId: string | null }) =>
+    byTransfer.get(t.finixTransferId)?.donorId ?? (t.finixPaymentInstrumentId ? instrumentDonor.get(t.finixPaymentInstrumentId) : null) ?? null;
+  const donorName = (t: { finixTransferId: string; finixPaymentInstrumentId: string | null }) => {
+    const id = donorOf(t);
+    return byTransfer.get(t.finixTransferId)?.isAnonymous ? "Anonymous" : safeName((id && names.get(id)) || null);
+  };
   const linkName = (p: (typeof payments)[number] | undefined) => (p?.givingLinkId ? safeName(links.get(p.givingLinkId) ?? null) : NO_LINK);
 
   const groups = new Map<string, { donor: string; givingLink: string; gifts: number; cents: number }>();
   for (const t of succeeded) {
     const p = byTransfer.get(t.finixTransferId);
     // Grouped by the donor record, so two donors who share a name stay apart.
-    const key = `${p?.isAnonymous ? "anonymous" : p?.donorId ?? "unknown"}|${p?.givingLinkId ?? ""}`;
-    const group = groups.get(key) ?? { donor: donorName(p), givingLink: linkName(p), gifts: 0, cents: 0 };
+    const key = `${p?.isAnonymous ? "anonymous" : donorOf(t) ?? "unknown"}|${p?.givingLinkId ?? ""}`;
+    const group = groups.get(key) ?? { donor: donorName(t), givingLink: linkName(p), gifts: 0, cents: 0 };
     group.gifts++;
     group.cents += t.amountCents ?? 0;
     groups.set(key, group);
@@ -312,7 +329,7 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
         date: day(r.createdAtFinix),
         amount: formatCents(r.amountCents ?? 0),
         status: r.state,
-        donor: donorName(p),
+        donor: donorName(r),
         givingLink: linkName(p),
         fund: p?.fundName ?? null,
         method: p?.paymentMethodType === "BANK_ACCOUNT" ? "bank" : p ? "card" : null,
