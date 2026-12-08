@@ -52,10 +52,14 @@ export default function KpiTile({
           />
         )}
       </div>
-      <div
-        className={`mt-3 font-bold tracking-tight text-slate-900 tabular-nums ${hero ? "text-4xl sm:text-5xl" : "text-2xl"}`}
-      >
-        {value}
+      {/* The figure stays on one line: it shrinks to the tile's width instead of breaking mid-number. */}
+      <div className="mt-3 [container-type:inline-size]">
+        <div
+          className="whitespace-nowrap font-bold leading-tight tracking-tight text-slate-900 tabular-nums"
+          style={{ fontSize: `min(${hero ? "3rem" : "1.5rem"}, ${Math.floor(165 / Math.max(value.length, 1))}cqi)` }}
+        >
+          {value}
+        </div>
       </div>
       <div className="mt-1.5 flex min-h-[1.25rem] flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
         {delta}

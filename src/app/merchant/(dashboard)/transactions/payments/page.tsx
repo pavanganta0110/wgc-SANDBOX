@@ -257,9 +257,10 @@ export default async function PaymentsListPage({
         />
       </div>
 
-      <section aria-label="Totals" className="mb-6">
+      <section aria-label="Totals" className="@container mb-6">
         <GroupLabel hint="Selected range">Received</GroupLabel>
-        <div className={`grid grid-cols-2 gap-3 ${sourceRows.length > 3 ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
+        {/* Columns follow the space the page has, which the menu and the assistant panel narrow. */}
+        <div className={`grid grid-cols-2 gap-3 @2xl:grid-cols-4 ${sourceRows.length > 3 ? "@4xl:grid-cols-6" : "@4xl:grid-cols-5"}`}>
           <KpiTile
             size="lg"
             className="col-span-2"
@@ -272,7 +273,7 @@ export default async function PaymentsListPage({
             <KpiTile
               key={r.key}
               // On phones (two columns) an odd last tile takes the whole row.
-              className={i === sourceRows.length - 1 && sourceRows.length % 2 === 1 ? "col-span-2 lg:col-span-1" : ""}
+              className={i === sourceRows.length - 1 && sourceRows.length % 2 === 1 ? "col-span-2 @2xl:col-span-1" : ""}
               label={pw(r.label)}
               value={formatCents(r.grossCents)}
               icon={<Wallet className="h-4 w-4" />}
