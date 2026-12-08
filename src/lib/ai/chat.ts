@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
 import { ACTION_TOOLS, ToolInputError, isActionTool, runActionTool, type ChatAction } from "./actionTools";
+import { AREA_TOOLS, isAreaTool, runAreaTool } from "./areaTools";
 import { CHAT_TOOLS, runChatTool } from "./chatTools";
 import { HELP_TOOLS, isHelpTool, readHelp } from "./helpArticles";
 import { UNANSWERED_TOOL, toUnanswered, type Unanswered } from "./questionLog";
@@ -44,7 +45,7 @@ export function checkChatRateLimit(userId: string, now = Date.now()): boolean {
 
 const system = (today: string, screens: { href: string; name: string; tasks: string }[]) =>
   `You help staff of an organization use their giving platform. Today is ${today}.
-You can answer questions about donors, giving, payments, recurring gifts, deposits, events, pledges and invoices, and prepare a giving link, a fund, a donor note or a donor email.
+You can answer questions about the organization's records with your lookups, and prepare a giving link, a fund, a donor note or a donor email.
 Lists show at most 10 rows; when there are more, say how many there are in total.
 For how-to, where-is and fee questions, call read_help and answer only from the article, then call open_screen with its screen.
 For other tasks with no article, call open_screen with the matching screen and say in one sentence what they can do there. Never invent steps, buttons or features.
@@ -142,7 +143,7 @@ export async function answerQuestion(
   const unanswered: Unanswered[] = [];
   const result = await runChat({
     system: system(today, screensFor(auth, embeddedMenu)),
-    tools: [...CHAT_TOOLS, ...RECORD_TOOLS, ...ACTION_TOOLS, ...HELP_TOOLS, UNANSWERED_TOOL],
+    tools: [...CHAT_TOOLS, ...RECORD_TOOLS, ...AREA_TOOLS, ...ACTION_TOOLS, ...HELP_TOOLS, UNANSWERED_TOOL],
     turns,
     model,
     runTool: async (name, input) => {
@@ -156,6 +157,7 @@ export async function answerQuestion(
         return article;
       }
       if (isRecordTool(name)) return runRecordTool(auth, name, input, embeddedMenu);
+      if (isAreaTool(name)) return runAreaTool(auth, name, input, embeddedMenu);
       if (!isActionTool(name)) return runChatTool(auth, name, input);
       const prepared = await runActionTool(auth, name, input, embeddedMenu);
       if (prepared.action) actions.push(prepared.action);

@@ -81,15 +81,15 @@ const SCREEN_FOR: Record<string, string> = {
 
 export const isRecordTool = (name: string) => Object.hasOwn(SCREEN_FOR, name);
 
-const NO_ACCESS = "This user's role cannot see that. Tell them to ask an owner or admin.";
+export const NO_ACCESS = "This user's role cannot see that. Tell them to ask an owner or admin.";
 
-async function need(auth: MerchantAuthContext, permission: PermissionKey) {
+export async function need(auth: MerchantAuthContext, permission: PermissionKey) {
   if (!(await hasPermissionAsViewed(auth, permission))) throw new ToolInputError(NO_ACCESS);
 }
 
-const search = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 100) : "");
-const matches = (name: string, query: string) => name.toLowerCase().includes(query.toLowerCase());
-const sum = <T>(rows: T[], of: (row: T) => number) => rows.reduce((total, row) => total + of(row), 0);
+export const search = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 100) : "");
+export const matches = (name: string, query: string) => name.toLowerCase().includes(query.toLowerCase());
+export const sum = <T>(rows: T[], of: (row: T) => number) => rows.reduce((total, row) => total + of(row), 0);
 
 function option<T extends string>(value: unknown, allowed: readonly T[], fallback?: T): T {
   if (value === undefined && fallback) return fallback;
