@@ -13,16 +13,19 @@ const access = (embeddedMenu: string[] | null): NavAccess => ({
   embeddedMenu,
 });
 
+// Ask AI is a sandbox test that only shows when switched on, so partners cannot choose it yet.
+const STANDARD_ITEMS = NAV_ITEMS.filter((i) => i.access !== "canAskAi");
+
 describe("embedded menu", () => {
   it("lists every sidebar item a partner could choose, except the billing plan which partner organizations never have", () => {
-    const sidebar = NAV_ITEMS.map((i) => i.href).filter((h) => h !== "/merchant/subscription").sort();
+    const sidebar = STANDARD_ITEMS.map((i) => i.href).filter((h) => h !== "/merchant/subscription").sort();
     expect(EMBEDDED_MENU_CATALOG.map((i) => i.href).sort()).toEqual(sidebar);
   });
 
   it("shows everything until a choice is saved", () => {
     expect(allowedEmbeddedHrefs(null)).toBeNull();
     expect(allowedEmbeddedHrefs("junk")).toBeNull();
-    expect(visibleNavItems("owner", access(null)).length).toBe(NAV_ITEMS.length);
+    expect(visibleNavItems("owner", access(null)).length).toBe(STANDARD_ITEMS.length);
   });
 
   it("a saved choice shows only the ticked items plus the always-on ones", () => {

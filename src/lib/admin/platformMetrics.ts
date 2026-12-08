@@ -29,12 +29,29 @@ export function parseAdminRange(value: string | undefined): AdminRange {
 }
 
 export function resolveAdminPeriod(range: AdminRange, now: Date): AdminPeriod {
-  const to = now;
+  let to = now;
+  // Calendar months are UTC, matching the monthly buckets below.
+  const monthStart = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
   const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000);
   let from: Date | null;
   let previous: AdminPeriod["previous"];
   let comparisonLabel: string;
   switch (range) {
+    case "this_month": {
+      from = monthStart(0);
+      const lastFrom = monthStart(1);
+      // The same number of days into last month, never running into this one.
+      const lastTo = new Date(Math.min(lastFrom.getTime() + (now.getTime() - from.getTime()), from.getTime()));
+      previous = { from: lastFrom, to: lastTo };
+      comparisonLabel = "same days last month";
+      break;
+    }
+    case "last_month":
+      from = monthStart(1);
+      to = monthStart(0);
+      previous = { from: monthStart(2), to: from };
+      comparisonLabel = "the month before";
+      break;
     case "30d":
       from = daysAgo(30);
       previous = { from: daysAgo(60), to: from };
@@ -134,9 +151,8 @@ export const JOINS = Prisma.sql`
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 
-export async function loadPlatformMetrics(period: AdminPeriod): Promise<PlatformMetrics> {
+export async function loadPlatformMetrics(period: AdminPeriod, now = new Date()): Promise<PlatformMetrics> {
   const created = Prisma.sql`ft."createdAtFinix"`;
-  const now = period.to;
   // Months are bucketed in UTC by Postgres, so build the buckets in UTC too.
   const trendFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
 

@@ -6,6 +6,7 @@ import Footer from "@/components/layout/Footer";
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminLogoutButton from "@/components/admin/AdminLogoutButton";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
+import { isAiChatEnabled } from "@/lib/ai/chat";
 
 export default async function AdminDashboardLayout({ children }: { children: React.ReactNode }) {
   // Belt-and-suspenders: middleware already redirects unauthenticated/wrong-role
@@ -30,7 +31,7 @@ export default async function AdminDashboardLayout({ children }: { children: Rea
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header />
       <div className="flex-grow flex flex-col md:flex-row">
-        <AdminSidebar role={session.role} />
+        <AdminSidebar role={session.role} askAi={isAiChatEnabled()} />
         <div className="flex-grow flex flex-col min-w-0">
           <div className="flex items-center justify-between px-6 md:px-10 py-6 border-b border-slate-100 bg-white">
             <div>

@@ -6,24 +6,9 @@ import { logDashboardAction } from "@/lib/dashboardAudit";
 import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { allowedEmbeddedHrefs, limitEmbeddedMenuForRole } from "@/lib/partners/embeddedMenu";
 import { prisma } from "@/lib/prisma";
-import { answerQuestion, checkChatRateLimit, containsSensitiveNumber, isAiChatEnabled, type ChatTurn } from "@/lib/ai/chat";
+import { answerQuestion, checkChatRateLimit, containsSensitiveNumber, isAiChatEnabled, parseTurns } from "@/lib/ai/chat";
 
 export const maxDuration = 60;
-
-const MAX_HISTORY = 10;
-const MAX_TEXT = 2000;
-
-function parseTurns(value: unknown): ChatTurn[] | null {
-  if (!Array.isArray(value) || value.length === 0) return null;
-  const turns: ChatTurn[] = [];
-  for (const item of value.slice(-MAX_HISTORY)) {
-    const { role, text } = (item ?? {}) as Record<string, unknown>;
-    if ((role !== "user" && role !== "assistant") || typeof text !== "string" || !text.trim()) return null;
-    turns.push({ role, text: text.slice(0, MAX_TEXT) });
-  }
-  while (turns[0]?.role === "assistant") turns.shift();
-  return turns.at(-1)?.role === "user" ? turns : null;
-}
 
 /** Inside a partner's frame only the screens that partner shows can be offered. */
 async function loadEmbeddedMenu(auth: MerchantAuthContext): Promise<string[] | null> {

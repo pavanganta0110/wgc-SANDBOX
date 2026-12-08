@@ -14,6 +14,8 @@ export interface ChatTurn {
 }
 
 const MAX_TURNS = 6;
+const MAX_HISTORY = 10;
+const MAX_TEXT = 2000;
 
 /** Sandbox only for now: needs the switch on, and is never available on a live Finix environment. */
 export function isAiChatEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -54,26 +56,38 @@ Reply in a few short plain-text sentences or a short list, without markdown.
 Screens:
 ${screens.map((s) => `${s.href} - ${s.name}: ${s.tasks}`).join("\n")}`;
 
-export async function answerQuestion(
-  auth: MerchantAuthContext,
-  turns: ChatTurn[],
-  model: ChatModel,
-  today: string,
-  embeddedMenu: string[] | null = null,
-): Promise<{ answer: string; toolsUsed: string[]; actions: ChatAction[] }> {
+/** Turns the request body into chat history ending in the user's question, or null. */
+export function parseTurns(value: unknown): ChatTurn[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const turns: ChatTurn[] = [];
+  for (const item of value.slice(-MAX_HISTORY)) {
+    const { role, text } = (item ?? {}) as Record<string, unknown>;
+    if ((role !== "user" && role !== "assistant") || typeof text !== "string" || !text.trim()) return null;
+    turns.push({ role, text: text.slice(0, MAX_TEXT) });
+  }
+  while (turns[0]?.role === "assistant") turns.shift();
+  return turns.at(-1)?.role === "user" ? turns : null;
+}
+
+/** The model/tool loop shared by the organization and WGC admin assistants. */
+export async function runChat(options: {
+  system: string;
+  tools: Anthropic.Beta.BetaTool[];
+  turns: ChatTurn[];
+  model: ChatModel;
+  runTool: (name: string, input: unknown) => Promise<unknown>;
+}): Promise<{ answer: string; toolsUsed: string[] }> {
   const client = new Anthropic({ timeout: 25_000, maxRetries: 1 });
-  const messages: Anthropic.Beta.BetaMessageParam[] = turns.map((t) => ({ role: t.role, content: t.text }));
+  const messages: Anthropic.Beta.BetaMessageParam[] = options.turns.map((t) => ({ role: t.role, content: t.text }));
   const toolsUsed: string[] = [];
-  const actions: ChatAction[] = [];
-  const instructions = system(today, screensFor(auth, embeddedMenu));
-  const done = (answer: string) => ({ answer, toolsUsed, actions });
+  const done = (answer: string) => ({ answer, toolsUsed });
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const response = await client.beta.messages.create({
-      model: CHAT_MODELS[model],
+      model: CHAT_MODELS[options.model],
       max_tokens: 8000,
-      system: instructions,
-      tools: [...CHAT_TOOLS, ...ACTION_TOOLS, ...HELP_TOOLS],
+      system: options.system,
+      tools: options.tools,
       output_config: { effort: "low" },
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -98,16 +112,7 @@ export async function answerQuestion(
       if (block.type !== "tool_use") continue;
       toolsUsed.push(block.name);
       try {
-        let out: unknown;
-        if (isActionTool(block.name)) {
-          const prepared = await runActionTool(auth, block.name, block.input, embeddedMenu);
-          if (prepared.action) actions.push(prepared.action);
-          out = prepared.result;
-        } else if (isHelpTool(block.name)) {
-          out = readHelp(auth, block.input);
-        } else {
-          out = await runChatTool(auth, block.name, block.input);
-        }
+        const out = await options.runTool(block.name, block.input);
         results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(out) });
       } catch (err) {
         const safe = err instanceof ToolInputError ? err.message : null;
@@ -118,4 +123,28 @@ export async function answerQuestion(
     messages.push({ role: "user", content: results });
   }
   return done("That took too many steps. Try a simpler question.");
+}
+
+export async function answerQuestion(
+  auth: MerchantAuthContext,
+  turns: ChatTurn[],
+  model: ChatModel,
+  today: string,
+  embeddedMenu: string[] | null = null,
+): Promise<{ answer: string; toolsUsed: string[]; actions: ChatAction[] }> {
+  const actions: ChatAction[] = [];
+  const result = await runChat({
+    system: system(today, screensFor(auth, embeddedMenu)),
+    tools: [...CHAT_TOOLS, ...ACTION_TOOLS, ...HELP_TOOLS],
+    turns,
+    model,
+    runTool: async (name, input) => {
+      if (isHelpTool(name)) return readHelp(auth, input);
+      if (!isActionTool(name)) return runChatTool(auth, name, input);
+      const prepared = await runActionTool(auth, name, input, embeddedMenu);
+      if (prepared.action) actions.push(prepared.action);
+      return prepared.result;
+    },
+  });
+  return { ...result, actions };
 }

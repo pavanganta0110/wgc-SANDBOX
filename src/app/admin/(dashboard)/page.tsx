@@ -30,6 +30,7 @@ import { formatCents } from "@/components/merchant/reporting/overview/format";
 import RangeSelect from "@/components/admin/dashboard/RangeSelect";
 import MethodBreakdown from "@/components/admin/dashboard/MethodBreakdown";
 import MonthlyVolume from "@/components/admin/dashboard/MonthlyVolume";
+import MonthlyTransactions from "@/components/admin/dashboard/MonthlyTransactions";
 import TopMerchants from "@/components/admin/dashboard/TopMerchants";
 import ResidualPayouts from "@/components/admin/dashboard/ResidualPayouts";
 
@@ -239,6 +240,7 @@ export default async function AdminDashboardHome({ searchParams }: { searchParam
       <section aria-label="Trends" className="space-y-3">
         <GroupLabel>Trends</GroupLabel>
         <MonthlyVolume rows={m.monthly} />
+        <MonthlyTransactions rows={m.monthly} />
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <MethodBreakdown
             periodLabel={period.label}

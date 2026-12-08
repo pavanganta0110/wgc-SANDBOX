@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Inbox, FileText, Users, UserCircle, Mail, LifeBuoy, Building, CreditCard, RefreshCw, UserCheck, Webhook, Activity, Gauge, Handshake, MailOpen, ClipboardList } from "lucide-react";
+import { LayoutDashboard, Inbox, FileText, Users, UserCircle, Mail, LifeBuoy, Building, CreditCard, RefreshCw, UserCheck, Webhook, Activity, Gauge, Handshake, MailOpen, ClipboardList, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -29,12 +29,13 @@ const SUPER_ADMIN_NAV_ITEMS = [
   { name: "Partners", href: "/admin/partners", icon: Handshake },
 ];
 
-export default function AdminSidebar({ role }: { role: "wgc_super_admin" | "wgc_admin" }) {
+export default function AdminSidebar({ role, askAi = false }: { role: "wgc_super_admin" | "wgc_admin"; askAi?: boolean }) {
   const pathname = usePathname();
-  const items =
+  const roleItems =
     role === "wgc_super_admin"
       ? [...NAV_ITEMS.slice(0, 6), ...SUPER_ADMIN_NAV_ITEMS, ...NAV_ITEMS.slice(6)]
       : NAV_ITEMS;
+  const items = askAi ? [roleItems[0], { name: "Ask AI", href: "/admin/ask", icon: Sparkles }, ...roleItems.slice(1)] : roleItems;
 
   return (
     <>

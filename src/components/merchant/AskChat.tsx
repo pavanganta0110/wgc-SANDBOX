@@ -12,7 +12,19 @@ interface Turn {
 
 const SUGGESTIONS = ["How much came in this month?", "Who hasn't given in 90 days?", "Create a giving link", "Write an email to our donors"];
 
-export default function AskChat() {
+const INTRO = "Sandbox test. The AI provider sees what you type and the donor names, amounts and dates needed to answer. Nothing is saved until you press the button.";
+
+export default function AskChat({
+  endpoint = "/api/merchant/ask",
+  suggestions = SUGGESTIONS,
+  intro = INTRO,
+  checkIn = "Reporting",
+}: {
+  endpoint?: string;
+  suggestions?: string[];
+  intro?: string;
+  checkIn?: string;
+} = {}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [model, setModel] = useState<"haiku" | "sonnet">("haiku");
@@ -28,7 +40,7 @@ export default function AskChat() {
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/merchant/ask", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: next.map(({ role, text }) => ({ role, text })), model }),
@@ -52,7 +64,7 @@ export default function AskChat() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Ask AI</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Sandbox test. The AI provider sees what you type and the donor names, amounts and dates needed to answer. Nothing is saved until you press the button.
+            {intro}
           </p>
         </div>
         <label className="text-xs text-slate-500">
@@ -71,7 +83,7 @@ export default function AskChat() {
       <div className="flex flex-col gap-3" aria-live="polite">
         {turns.length === 0 && (
           <div className="flex flex-wrap gap-2">
-            {SUGGESTIONS.map((s) => (
+            {suggestions.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -131,7 +143,7 @@ export default function AskChat() {
           Ask
         </button>
       </form>
-      <p className="text-xs text-slate-400">AI answers can be wrong; check important figures in Reporting. Don&apos;t type card, bank or Social Security numbers.</p>
+      <p className="text-xs text-slate-400">AI answers can be wrong; check important figures in {checkIn}. Don&apos;t type card, bank or Social Security numbers.</p>
     </div>
   );
 }
