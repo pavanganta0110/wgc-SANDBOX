@@ -65,97 +65,6 @@ export default function AskChat({
     void askQuestion(endpoint, text, model);
   }
 
-  // The side panel keeps the plain first design; the full page has the organization-branded one.
-  if (onClose) {
-    return (
-      <div className="flex h-full min-h-0 flex-col gap-3 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-2xl font-bold text-slate-900">Ask WGC</h2>
-          <div className="flex shrink-0 items-center gap-3">
-            {turns.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  clearChat();
-                  setTyped(null);
-                }}
-                className="text-sm font-semibold text-indigo-700"
-              >
-                New chat
-              </button>
-            )}
-            <button type="button" onClick={onClose} aria-label="Close" title="Close" className="rounded-lg p-1 text-slate-500 hover:bg-slate-100">
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-        <p className="text-sm text-slate-500">{disclosure}</p>
-        <label className="text-xs text-slate-500">
-          Model{" "}
-          <select value={model} onChange={(e) => setModel(e.target.value as "haiku" | "sonnet")} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm text-slate-700">
-            <option value="haiku">Haiku (faster)</option>
-            <option value="sonnet">Sonnet (deeper)</option>
-          </select>
-        </label>
-
-        <div ref={messages} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" aria-live="polite">
-          {turns.length === 0 && (
-            <div className="flex flex-wrap content-start gap-2">
-              {starters.map((s) => (
-                <button key={s.question} type="button" onClick={() => ask(s.question)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:border-indigo-300">
-                  {s.question}
-                </button>
-              ))}
-            </div>
-          )}
-          {turns.map((t, i) => (
-            <Fragment key={i}>
-              <div
-                className={
-                  t.role === "user"
-                    ? "max-w-[85%] self-end whitespace-pre-wrap rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm text-white"
-                    : "max-w-[85%] self-start whitespace-pre-wrap rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800"
-                }
-              >
-                {t.text}
-              </div>
-              {t.actions?.map((action, j) => (
-                <AskActionCard key={j} action={action} turn={i} index={j} onNavigate={onNavigate} />
-              ))}
-            </Fragment>
-          ))}
-          {busy && <p className="text-sm text-slate-400">Checking your records...</p>}
-        </div>
-
-        {error && (
-          <p role="alert" className="text-sm text-rose-600">
-            {error}
-          </p>
-        )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            ask(question);
-          }}
-          className="flex gap-2"
-        >
-          <input
-            value={question}
-            onChange={(e) => setTyped(e.target.value)}
-            maxLength={2000}
-            placeholder="Ask a question or tell me what to do"
-            aria-label="Your question"
-            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"
-          />
-          <button type="submit" disabled={busy || !question.trim()} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            Ask
-          </button>
-        </form>
-        <p className="text-xs text-slate-400">AI answers can be wrong; check important figures in {checkIn}. Don&apos;t type card, bank or Social Security numbers.</p>
-      </div>
-    );
-  }
-
   const avatar = (size: string) =>
     logoUrl ? (
       // eslint-disable-next-line @next/next/no-img-element
@@ -167,7 +76,7 @@ export default function AskChat({
     );
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-11rem)] max-w-3xl flex-col gap-5">
+    <div className={panel ? "flex h-full min-h-0 flex-col gap-4 p-4 pb-0" : "mx-auto flex min-h-[calc(100dvh-11rem)] max-w-3xl flex-col gap-5"}>
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div className="flex min-w-0 items-center gap-3">
           {avatar("h-10 w-10 text-base")}
@@ -189,20 +98,25 @@ export default function AskChat({
               className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               <SquarePen className="h-4 w-4" />
-              New chat
+              {!panel && "New chat"}
+            </button>
+          )}
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Close" title="Close" className="rounded-xl p-2 text-slate-500 hover:bg-slate-100">
+              <X className="h-5 w-5" />
             </button>
           )}
         </div>
       </div>
 
-      <div ref={messages} className="flex flex-1 flex-col gap-5" aria-live="polite">
+      <div ref={messages} className={`flex flex-1 flex-col gap-5 ${panel ? "min-h-0 overflow-y-auto" : ""}`} aria-live="polite">
         {turns.length === 0 && (
           <div className="my-auto flex flex-col items-center gap-6 py-6 text-center">
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">Hi{firstName ? ` ${firstName.charAt(0).toUpperCase()}${firstName.slice(1)}` : ""}, how can I help?</h2>
+              <h2 className={`${panel ? "text-lg" : "text-2xl"} font-bold text-slate-900`}>Hi{firstName ? ` ${firstName.charAt(0).toUpperCase()}${firstName.slice(1)}` : ""}, how can I help?</h2>
               <p className="mt-1 text-sm text-slate-500">I can look things up in {orgName}&apos;s records and get things ready for you.</p>
             </div>
-            <div className="grid w-full gap-3 sm:grid-cols-2">
+            <div className={`grid w-full gap-3 ${panel ? "" : "sm:grid-cols-2"}`}>
               {starters.map((s) => {
                 const Icon = ICONS[s.icon];
                 return (
@@ -235,7 +149,7 @@ export default function AskChat({
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                   <div className="whitespace-pre-wrap pt-1.5 text-sm leading-relaxed text-slate-800">{t.text}</div>
                   {t.actions?.map((action, j) => (
-                    <AskActionCard key={j} action={action} turn={i} index={j} />
+                    <AskActionCard key={j} action={action} turn={i} index={j} onNavigate={onNavigate} />
                   ))}
                 </div>
               </div>
@@ -251,7 +165,7 @@ export default function AskChat({
         <div ref={end} />
       </div>
 
-      <div className="sticky bottom-0 -mb-8 bg-slate-50 pb-4 pt-2">
+      <div className={panel ? "pb-3" : "sticky bottom-0 -mb-8 bg-slate-50 pb-4 pt-2"}>
         {error && (
           <p role="alert" className="mb-2 text-sm text-rose-600">
             {error}
