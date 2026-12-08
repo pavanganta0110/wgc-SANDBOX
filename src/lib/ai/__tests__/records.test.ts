@@ -6,6 +6,7 @@ const db = vi.hoisted(() => ({
   finixTransfer: { aggregate: vi.fn(), findMany: vi.fn() },
   finixFundingTransferAttempt: { findMany: vi.fn() },
   event: { findMany: vi.fn() },
+  givingLink: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/orgTimeZone", () => ({ getOrgTimeZone: vi.fn().mockResolvedValue("America/Chicago") }));
@@ -50,6 +51,22 @@ describe("record lookups", () => {
     const where = JSON.stringify(db.finixTransfer.findMany.mock.calls[0][0].where);
     expect(where).toContain("church-A");
     expect(where).not.toContain("church-B");
+  });
+
+  it("groups successful gifts by donor and giving link", async () => {
+    db.finixTransfer.findMany.mockResolvedValue([
+      { finixTransferId: "t1", amountCents: 1000, state: "SUCCEEDED" },
+      { finixTransferId: "t2", amountCents: 500, state: "SUCCEEDED" },
+    ]);
+    db.payment.findMany.mockResolvedValue([
+      { finixTransferId: "t1", donorId: "d1", givingLinkId: "g1", isAnonymous: false },
+      { finixTransferId: "t2", donorId: "d1", givingLinkId: "g1", isAnonymous: false },
+    ]);
+    db.donor.findMany.mockResolvedValue([{ id: "d1", name: "Ann Lee" }]);
+    db.givingLink.findMany.mockResolvedValue([{ id: "g1", publicTitle: "Fall Retreat" }]);
+    const out = await runRecordTool(auth("owner"), "list_payments", { period: "last_month" });
+    expect(out).toMatchObject({ successfulByDonorAndGivingLink: [{ donor: "Ann Lee", givingLink: "Fall Retreat", gifts: 2, amount: "$15.00" }] });
+    expect(db.givingLink.findMany.mock.calls[0][0].where).toMatchObject({ churchId: "church-A" });
   });
 
   it("a fundraiser with no payments of their own gets nothing, not everyone's", async () => {

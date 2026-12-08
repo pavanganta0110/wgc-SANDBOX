@@ -25,6 +25,9 @@ import { ToolInputError } from "./actionTools";
 import { safeName } from "./chatTools";
 
 const SHOWN = 10;
+const GROUPED_SHOWN = 20;
+const GROUPING_CAP = 2000;
+const NO_LINK = "No giving link";
 
 const PERIODS = { today: "today", yesterday: "yesterday", last_7_days: "7d", last_30_days: "30d", this_month: "mtd", last_month: "prev_month", this_year: "ytd", all_time: "all" } as const;
 const PAYMENT_STATES = { any: null, succeeded: "SUCCEEDED", failed: "FAILED", pending: "PENDING" } as const;
@@ -36,7 +39,7 @@ const choice = (options: readonly string[]) => ({ type: "string" as const, enum:
 export const RECORD_TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: "list_payments",
-    description: "Payments for a period: how many, their total, and the 10 newest with status and why any failed. Can be limited to a status or a donor name.",
+    description: "Payments for a period: how many, their total, the 10 newest with status, giving link and why any failed, and successful gifts grouped by donor and giving link (answers which giving link each donor gave through). Can be limited to a status or a donor name.",
     input_schema: {
       type: "object",
       properties: { period: choice(Object.keys(PERIODS)), status: choice(Object.keys(PAYMENT_STATES)), donor_name: { type: "string" } },
@@ -263,14 +266,40 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
     }),
   ]);
 
-  const payments = await prisma.payment.findMany({
-    where: { churchId: auth.churchId, finixTransferId: { in: rows.map((r) => r.finixTransferId) } },
-    select: { finixTransferId: true, donorId: true, fundName: true, isAnonymous: true, paymentMethodType: true },
+  // For the grouping: every successful payment matching the same filters and role scope, newest first.
+  const succeeded = await prisma.finixTransfer.findMany({
+    where: { AND: [where, { state: { equals: "SUCCEEDED", mode: "insensitive" as const } }] },
+    orderBy: { createdAtFinix: "desc" },
+    take: GROUPING_CAP,
+    select: { finixTransferId: true, amountCents: true },
   });
+  const payments = await prisma.payment.findMany({
+    where: { churchId: auth.churchId, finixTransferId: { in: [...new Set([...rows, ...succeeded].map((r) => r.finixTransferId))] } },
+    select: { finixTransferId: true, donorId: true, fundName: true, isAnonymous: true, paymentMethodType: true, givingLinkId: true },
+  });
+  const linkIds = [...new Set(payments.map((p) => p.givingLinkId).filter((id): id is string => Boolean(id)))];
+  const links = new Map(
+    (linkIds.length ? await prisma.givingLink.findMany({ where: { churchId: auth.churchId, id: { in: linkIds } }, select: { id: true, publicTitle: true } }) : []).map((l) => [l.id, l.publicTitle]),
+  );
   const donorIds = payments.map((p) => p.donorId).filter((id): id is string => Boolean(id));
   const names = new Map(
     (await prisma.donor.findMany({ where: { churchId: auth.churchId, id: { in: donorIds } }, select: { id: true, name: true } })).map((d) => [d.id, d.name]),
   );
+
+  const byTransfer = new Map(payments.map((p) => [p.finixTransferId, p]));
+  const donorName = (p: (typeof payments)[number] | undefined) => (p?.isAnonymous ? "Anonymous" : safeName((p?.donorId && names.get(p.donorId)) || null));
+  const linkName = (p: (typeof payments)[number] | undefined) => (p?.givingLinkId ? safeName(links.get(p.givingLinkId) ?? null) : NO_LINK);
+
+  const groups = new Map<string, { donor: string; givingLink: string; gifts: number; cents: number }>();
+  for (const t of succeeded) {
+    const p = byTransfer.get(t.finixTransferId);
+    // Grouped by the donor record, so two donors who share a name stay apart.
+    const key = `${p?.isAnonymous ? "anonymous" : p?.donorId ?? "unknown"}|${p?.givingLinkId ?? ""}`;
+    const group = groups.get(key) ?? { donor: donorName(p), givingLink: linkName(p), gifts: 0, cents: 0 };
+    group.gifts++;
+    group.cents += t.amountCents ?? 0;
+    groups.set(key, group);
+  }
 
   return {
     period,
@@ -278,16 +307,23 @@ async function listPayments(auth: MerchantAuthContext, args: Record<string, unkn
     count: totals._count._all,
     totalAmount: formatCents(totals._sum.amountCents ?? 0),
     newest: rows.map((r) => {
-      const p = payments.find((x) => x.finixTransferId === r.finixTransferId);
+      const p = byTransfer.get(r.finixTransferId);
       return {
         date: day(r.createdAtFinix),
         amount: formatCents(r.amountCents ?? 0),
         status: r.state,
-        donor: p?.isAnonymous ? "Anonymous" : safeName((p?.donorId && names.get(p.donorId)) || null),
+        donor: donorName(p),
+        givingLink: linkName(p),
         fund: p?.fundName ?? null,
         method: p?.paymentMethodType === "BANK_ACCOUNT" ? "bank" : p ? "card" : null,
         failureReason: r.failureMessage ?? r.failureCode,
       };
     }),
+    successfulByDonorAndGivingLink: [...groups.values()]
+      .sort((a, b) => b.cents - a.cents)
+      .slice(0, GROUPED_SHOWN)
+      .map(({ cents, ...g }) => ({ ...g, amount: formatCents(cents) })),
+    donorAndLinkCombinations: groups.size,
+    ...(succeeded.length === GROUPING_CAP ? { groupingNote: `Grouping covers only the newest ${GROUPING_CAP} successful payments.` } : {}),
   };
 }
