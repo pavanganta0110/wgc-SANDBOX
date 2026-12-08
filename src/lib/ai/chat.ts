@@ -18,6 +18,8 @@ export interface ChatTurn {
 
 const MAX_TURNS = 6;
 const MAX_HISTORY = 10;
+// The most one model call may write, thinking included. Normal replies use a few hundred.
+const MAX_OUTPUT_TOKENS = 2000;
 const MAX_TEXT = 2000;
 
 /** Sandbox only for now: needs the switch on, and is never available on a live Finix environment. */
@@ -77,6 +79,11 @@ export function parseTurns(value: unknown): ChatTurn[] | null {
   return turns.at(-1)?.role === "user" ? turns : null;
 }
 
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
 /** The model/tool loop shared by the organization and WGC admin assistants. */
 export async function runChat(options: {
   system: string;
@@ -84,16 +91,17 @@ export async function runChat(options: {
   turns: ChatTurn[];
   model: ChatModel;
   runTool: (name: string, input: unknown) => Promise<unknown>;
-}): Promise<{ answer: string; toolsUsed: string[] }> {
+}): Promise<{ answer: string; toolsUsed: string[]; usage: TokenUsage }> {
   const client = new Anthropic({ timeout: 25_000, maxRetries: 1 });
   const messages: Anthropic.Beta.BetaMessageParam[] = options.turns.map((t) => ({ role: t.role, content: t.text }));
   const toolsUsed: string[] = [];
-  const done = (answer: string) => ({ answer, toolsUsed });
+  const usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+  const done = (answer: string) => ({ answer, toolsUsed, usage });
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const response = await client.beta.messages.create({
       model: CHAT_MODELS[options.model],
-      max_tokens: 8000,
+      max_tokens: MAX_OUTPUT_TOKENS,
       system: options.system,
       tools: options.tools,
       output_config: { effort: "low" },
@@ -101,6 +109,10 @@ export async function runChat(options: {
       fallbacks: "default",
       messages,
     });
+
+    // One question can take several calls; each is billed.
+    usage.inputTokens += (response.usage?.input_tokens ?? 0) + (response.usage?.cache_creation_input_tokens ?? 0) + (response.usage?.cache_read_input_tokens ?? 0);
+    usage.outputTokens += response.usage?.output_tokens ?? 0;
 
     if (response.stop_reason === "refusal") return done("I can't help with that question.");
     if (response.stop_reason === "max_tokens") return done("That answer was too long. Try a narrower question.");
@@ -139,7 +151,7 @@ export async function answerQuestion(
   model: ChatModel,
   today: string,
   embeddedMenu: string[] | null = null,
-): Promise<{ answer: string; toolsUsed: string[]; actions: ChatAction[]; helpTopics: string[]; unanswered: Unanswered[] }> {
+): Promise<{ answer: string; toolsUsed: string[]; usage: TokenUsage; actions: ChatAction[]; helpTopics: string[]; unanswered: Unanswered[] }> {
   const actions: ChatAction[] = [];
   const helpTopics: string[] = [];
   const unanswered: Unanswered[] = [];

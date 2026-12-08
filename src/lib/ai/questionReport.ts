@@ -44,7 +44,32 @@ export function assistantCatalog() {
   };
 }
 
+/** List prices in dollars per million tokens (prompts under 100K). The Anthropic Console has the actual bill. */
+const PRICES = { haiku: { name: "Quick (Haiku)", input: 0.1, output: 0.5 }, sonnet: { name: "Detailed (Sonnet)", input: 2, output: 10 } };
+
+export interface ModelUsage {
+  model: string;
+  questions: number;
+  inputTokens: number;
+  outputTokens: number;
+  costDollars: number;
+}
+
+function summarizeUsage(rows: { metadata: unknown }[]): ModelUsage[] {
+  return Object.entries(PRICES).flatMap(([id, price]) => {
+    // Questions asked before tokens were recorded are left out rather than counted as free.
+    const counted = rows
+      .map((r) => (r.metadata ?? {}) as Record<string, unknown>)
+      .filter((m) => m.model === id && typeof m.inputTokens === "number" && typeof m.outputTokens === "number");
+    if (counted.length === 0) return [];
+    const inputTokens = counted.reduce((sum, m) => sum + (m.inputTokens as number), 0);
+    const outputTokens = counted.reduce((sum, m) => sum + (m.outputTokens as number), 0);
+    return [{ model: price.name, questions: counted.length, inputTokens, outputTokens, costDollars: (inputTokens * price.input + outputTokens * price.output) / 1_000_000 }];
+  });
+}
+
 export interface QuestionReport {
+  usage: ModelUsage[];
   questions: number;
   organizations: number;
   topics: { topic: string; count: number }[];
@@ -79,6 +104,7 @@ export function summarizeQuestions(rows: { churchId: string; metadata: unknown }
   }
 
   return {
+    usage: summarizeUsage(rows),
     questions: rows.length,
     organizations: new Set(rows.map((r) => r.churchId)).size,
     topics: [...topics].map(([topic, n]) => ({ topic, count: n })).sort((a, b) => b.count - a.count),

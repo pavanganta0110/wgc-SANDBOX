@@ -39,7 +39,7 @@ describe("answerQuestion", () => {
 
     const out = await answerQuestion(auth as never, [{ role: "user", text: "How much?" }], "haiku", "2026-12-07");
 
-    expect(out).toEqual({ answer: "$125.00 this month.", toolsUsed: ["giving_totals"], actions: [], helpTopics: [], unanswered: [] });
+    expect(out).toEqual({ answer: "$125.00 this month.", toolsUsed: ["giving_totals"], actions: [], helpTopics: [], unanswered: [], usage: { inputTokens: 0, outputTokens: 0 } });
     expect(runChatTool).toHaveBeenCalledWith(auth, "giving_totals", { period: "this_month" });
     expect(create.mock.calls[1][0].messages.at(-1).content[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1" });
   });

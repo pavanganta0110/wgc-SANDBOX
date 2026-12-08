@@ -28,6 +28,20 @@ describe("question log", () => {
   });
 });
 
+describe("token use", () => {
+  it("adds up each model's tokens and cost, leaving out uncounted questions", () => {
+    const { usage } = summarizeQuestions([
+      { churchId: "a", metadata: { model: "haiku", inputTokens: 6000, outputTokens: 400 } },
+      { churchId: "a", metadata: { model: "haiku", inputTokens: 4000, outputTokens: 600 } },
+      { churchId: "a", metadata: { model: "sonnet", inputTokens: 10_000, outputTokens: 500 } },
+      { churchId: "a", metadata: { model: "haiku" } },
+    ]);
+    expect(usage.map((u) => [u.questions, u.inputTokens, u.outputTokens])).toEqual([[2, 10_000, 1000], [1, 10_000, 500]]);
+    expect(usage[0].costDollars).toBeCloseTo(0.0015);
+    expect(usage[1].costDollars).toBeCloseTo(0.025);
+  });
+});
+
 describe("assistant catalog", () => {
   it("lists every lookup with a readable name", () => {
     const { lookups, articles } = assistantCatalog();

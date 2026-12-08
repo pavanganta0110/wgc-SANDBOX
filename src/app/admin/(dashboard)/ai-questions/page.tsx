@@ -47,6 +47,23 @@ export default async function AiQuestionsPage() {
       </header>
 
       <section className="space-y-2">
+        <h2 className="text-sm font-bold text-slate-900">Token use and estimated cost</h2>
+        <Table
+          head={["Answer style", "Questions", "Tokens sent", "Tokens written", "Cost", "Per question"]}
+          rows={report.usage.map((u) => [
+            u.model,
+            u.questions.toLocaleString("en-US"),
+            u.inputTokens.toLocaleString("en-US"),
+            u.outputTokens.toLocaleString("en-US"),
+            "$" + u.costDollars.toFixed(4),
+            ((u.costDollars / u.questions) * 100).toFixed(2) + " cents",
+          ])}
+          empty="No questions with token counts yet."
+        />
+        <p className="text-xs text-slate-500">Estimate from list prices, for organizations&apos; questions only. The Anthropic Console shows the actual bill.</p>
+      </section>
+
+      <section className="space-y-2">
         <h2 className="text-sm font-bold text-slate-900">Could not answer (write help for these)</h2>
         <Table head={["Area", "What was asked", "Times"]} rows={report.unanswered.map((u) => [u.area.replace(/_/g, " "), u.summary || "-", u.count])} empty="Nothing yet." />
       </section>

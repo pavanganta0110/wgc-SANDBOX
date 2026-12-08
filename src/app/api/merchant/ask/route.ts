@@ -44,7 +44,7 @@ export async function POST(req: Request) {
     const timeZone = await getOrgTimeZone(auth.churchId);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
     const model = body?.model === "sonnet" ? "sonnet" : "haiku";
-    const { answer, toolsUsed, actions, helpTopics, unanswered } = await answerQuestion(auth, turns, model, today, await loadEmbeddedMenu(auth));
+    const { answer, toolsUsed, usage, actions, helpTopics, unanswered } = await answerQuestion(auth, turns, model, today, await loadEmbeddedMenu(auth));
     // The question and answer are deliberately not stored; only what kind of help was needed (see questionLog.ts).
     await logDashboardAction({
       churchId: auth.churchId,
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       actorRole: auth.rawRole,
       action: "AI_CHAT_ASKED",
       entityType: "AiChat",
-      metadata: { model, toolsUsed, helpTopics, unanswered },
+      metadata: { model, toolsUsed, helpTopics, unanswered, ...usage },
       req,
     }).catch((err) => console.error("ai chat audit log failed:", err));
     return NextResponse.json({ answer, actions });
