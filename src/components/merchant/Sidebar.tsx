@@ -304,9 +304,9 @@ export default function Sidebar({ role, access }: { role?: string; access?: NavA
                   title={collapsed ? item.name : undefined}
                   aria-expanded={isOpen}
                   aria-controls={`nav-group-${item.name}`}
-                  className={cn(navRow(isGroupActive), collapsed && "justify-center")}
+                  className={cn(navRow(isGroupActive), collapsed && "justify-center px-2")}
                 >
-                  <span className={navIconTile(isGroupActive)}>
+                  <span className={navIconTile()}>
                     <Icon className="w-4 h-4" />
                   </span>
                   {!collapsed && (
@@ -349,9 +349,9 @@ export default function Sidebar({ role, access }: { role?: string; access?: NavA
                 title={collapsed ? item.name : undefined}
                 prefetch={false}
                 aria-current={isActive ? "page" : undefined}
-                className={cn(navRow(isActive), collapsed && "justify-center")}
+                className={cn(navRow(isActive), collapsed && "justify-center px-2")}
               >
-                <span className={navIconTile(isActive)}>
+                <span className={navIconTile()}>
                   <Icon className="w-4 h-4" />
                 </span>
                 {!collapsed && item.name}

@@ -89,7 +89,7 @@ export default function MobileSidebar({ role, access }: { role?: string; access?
                       aria-controls={`mobile-nav-group-${item.name}`}
                       className={cn(navRow(isGroupActive), "py-2")}
                     >
-                      <span className={navIconTile(isGroupActive)}>
+                      <span className={navIconTile()}>
                         <Icon className="w-4 h-4" />
                       </span>
                       <span className="flex-grow text-left">{item.name}</span>
@@ -129,7 +129,7 @@ export default function MobileSidebar({ role, access }: { role?: string; access?
                     aria-current={isActive ? "page" : undefined}
                     className={cn(navRow(isActive), "py-2")}
                   >
-                    <span className={navIconTile(isActive)}>
+                    <span className={navIconTile()}>
                       <Icon className="w-4 h-4" />
                     </span>
                     {item.name}
