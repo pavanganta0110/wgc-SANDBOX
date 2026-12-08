@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Download, Eye } from "lucide-react";
 import { confirmAction, type StoredAction } from "@/lib/ai/chatStore";
 import type { DownloadFormat } from "@/lib/ai/reportAction";
 import { parseCsv } from "@/lib/ai/parseCsv";
@@ -11,7 +12,7 @@ import AskReportPreview from "./AskReportPreview";
 /** Read by GivingCampaignComposer. */
 const CAMPAIGN_DRAFT_KEY = "wgc_ai_campaign_draft";
 
-const DOWNLOAD_LABELS: Record<DownloadFormat, string> = { zip: "Separate PDFs (ZIP)", pdf: "Download PDF", xlsx: "Download Excel", csv: "Download CSV" };
+const DOWNLOAD_LABELS: Record<DownloadFormat, string> = { zip: "Separate PDFs (ZIP)", pdf: "PDF", xlsx: "Excel", csv: "CSV" };
 
 export default function AskActionCard({ action, turn, index, onNavigate }: { action: StoredAction; turn: number; index: number; onNavigate?: () => void }) {
   const router = useRouter();
@@ -84,6 +85,8 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
   }
 
   const buttonClass = "rounded-xl bg-[color:var(--brand-primary,#4f46e5)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
+  const outlineClass =
+    "inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-[color:var(--brand-primary,#818cf8)] hover:text-slate-900 disabled:opacity-50";
 
   return (
     <div className="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -98,15 +101,17 @@ export default function AskActionCard({ action, turn, index, onNavigate }: { act
           ))}
         </dl>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {action.kind === "download" && (
-          <button type="button" onClick={view} disabled={viewing} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50">
+          <button type="button" onClick={view} disabled={viewing} className={`${buttonClass} inline-flex items-center gap-1.5`}>
+            <Eye aria-hidden="true" className="h-4 w-4" />
             {viewing ? "Opening..." : "View"}
           </button>
         )}
         {action.kind === "download" ? (
           (action.formats ?? (["xlsx", "csv"] as DownloadFormat[])).map((format) => (
-            <button key={format} type="button" onClick={() => download(format)} disabled={Boolean(downloading)} className={buttonClass}>
+            <button key={format} type="button" onClick={() => download(format)} disabled={Boolean(downloading)} title={`Download ${DOWNLOAD_LABELS[format]}`} className={outlineClass}>
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
               {downloading === format ? "Preparing..." : DOWNLOAD_LABELS[format]}
             </button>
           ))
