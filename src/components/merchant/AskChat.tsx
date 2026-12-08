@@ -187,7 +187,8 @@ export default function AskChat({
             <AskThinking steps={steps} />
           </div>
         )}
-        <div ref={end} />
+        {/* The margin keeps the last reply above the typing box, which sticks to the bottom of the page. */}
+        <div ref={end} className={panel ? "" : "scroll-mb-56"} />
       </div>
 
       <div className={panel ? "pb-3" : "sticky bottom-0 -mb-8 bg-slate-50 pb-4 pt-2"}>
