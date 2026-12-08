@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 /**
  * POST {messages, model, page?}. Asked with "Accept: application/x-ndjson", the reply is one JSON object per line:
- * {step} while it works, then {answer, actions, suggestions, notice?} or {error}. Refusals before any work are plain JSON.
+ * {step} while it works, then {id, answer, actions, suggestions, links, notice?} or {error}. Refusals before any work are plain JSON.
  */
 export async function POST(req: Request) {
   if (!isAiChatEnabled()) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -46,10 +46,10 @@ export async function POST(req: Request) {
       return null;
     });
     const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
-    const { answer, toolsUsed, usage, actions, helpTopics, unanswered, suggestions } = await answerQuestion(auth, turns, model, today, embeddedMenu, onStep, pageNote);
+    const { answer, toolsUsed, usage, actions, helpTopics, unanswered, suggestions, links } = await answerQuestion(auth, turns, model, today, embeddedMenu, onStep, pageNote);
     // The question and answer are deliberately not stored; only what kind of help was needed (see questionLog.ts).
     await finishQuestion(reservation.id, { model, toolsUsed, helpTopics, unanswered, ...usage }).catch((err) => console.error("ai chat usage log failed:", err));
-    return { answer, actions, suggestions, notice: reservation.notice };
+    return { id: reservation.id, answer, actions, suggestions, links, notice: reservation.notice };
   };
   const failed = (err: unknown) => {
     console.error("ai chat failed:", err);

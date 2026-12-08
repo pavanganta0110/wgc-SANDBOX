@@ -213,6 +213,7 @@ export default async function MerchantDashboardLayout({
         {showAskPanel && (
           <AskPanel
             owner={`${auth.userId}:${auth.churchId}`}
+            orgLevel={auth.role === "owner" || auth.role === "admin"}
             orgName={isDemoMode ? "Grace Community Church" : church.name}
             logoUrl={isDemoMode ? null : brand?.logoUrl}
             firstName={isDemoMode || auth.impersonation ? null : askUser?.name?.trim().split(/\s+/)[0]}

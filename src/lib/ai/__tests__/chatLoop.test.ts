@@ -42,7 +42,7 @@ describe("answerQuestion", () => {
 
     const out = await answerQuestion(auth as never, [{ role: "user", text: "How much?" }], "haiku", "2026-12-07");
 
-    expect(out).toEqual({ answer: "$125.00 this month.", toolsUsed: ["giving_totals"], actions: [], helpTopics: [], unanswered: [], usage: { inputTokens: 0, outputTokens: 0 }, suggestions: ["How much came in last month?", "Which giving link has collected the most?", "Download this year's donor report"] });
+    expect(out).toEqual({ answer: "$125.00 this month.", toolsUsed: ["giving_totals"], actions: [], helpTopics: [], unanswered: [], usage: { inputTokens: 0, outputTokens: 0 }, suggestions: ["How much came in last month?", "Which giving link has collected the most?", "Download this year's donor report"], links: [{ label: "Successful payments, this month", href: "/merchant/transactions/payments?range=mtd&state=SUCCEEDED" }] });
     expect(runChatTool).toHaveBeenCalledWith(auth, "giving_totals", { period: "this_month" });
     expect(create.mock.calls[1][0].messages.at(-1).content[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1" });
   });
@@ -79,7 +79,7 @@ describe("POST /api/merchant/ask", () => {
   it("records what the answer really used, with the warning if there is one", async () => {
     usage.reserveQuestion.mockResolvedValue({ ok: true, id: "row_1", notice: "80% used." });
     create.mockResolvedValueOnce({ stop_reason: "end_turn", content: [{ type: "text", text: "Hi." }], usage: { input_tokens: 100, output_tokens: 20 } });
-    expect(await (await ask("hi")).json()).toMatchObject({ answer: "Hi.", notice: "80% used." });
+    expect(await (await ask("hi")).json()).toMatchObject({ id: "row_1", answer: "Hi.", notice: "80% used." });
     expect(usage.finishQuestion).toHaveBeenCalledWith("row_1", expect.objectContaining({ model: "haiku", inputTokens: 100, outputTokens: 20 }));
   });
 

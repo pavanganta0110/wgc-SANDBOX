@@ -1,4 +1,6 @@
 import type { ChatAction } from "@/lib/ai/actionTools";
+import type { Rating } from "@/lib/ai/rating";
+import type { RecordLink } from "@/lib/ai/recordLinks";
 
 /**
  * The Ask WGC conversation, kept outside the page so it is still there after opening a screen and coming back.
@@ -7,7 +9,7 @@ import type { ChatAction } from "@/lib/ai/actionTools";
  * the user is on another screen is not lost.
  */
 export type StoredAction = ChatAction & { status?: "saving" | "done" };
-export type StoredTurn = { role: "user" | "assistant"; text: string; actions?: StoredAction[]; suggestions?: string[]; notice?: string };
+export type StoredTurn = { role: "user" | "assistant"; text: string; actions?: StoredAction[]; suggestions?: string[]; notice?: string; id?: string; links?: RecordLink[]; rating?: Rating };
 export type ChatState = { turns: StoredTurn[]; busy: boolean; steps: string[]; error: string | null; unsent: string };
 
 const KEY = "wgc_ask_chat";
@@ -68,7 +70,7 @@ export function clearChat() {
 }
 
 /** The reply, either one JSON object or lines of {step} ending in the answer. */
-async function readReply(res: Response, onStep: (label: string) => void): Promise<{ answer?: string; actions?: StoredAction[]; suggestions?: string[]; notice?: string; error?: string }> {
+async function readReply(res: Response, onStep: (label: string) => void): Promise<{ id?: string; answer?: string; actions?: StoredAction[]; suggestions?: string[]; links?: RecordLink[]; notice?: string; error?: string }> {
   if (!res.body || !res.headers?.get("Content-Type")?.includes("ndjson")) return res.json().catch(() => ({}));
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -126,7 +128,7 @@ export async function askQuestion(endpoint: string, text: string, model: string,
     });
     // A stream that failed, or was cut off, arrives without an answer.
     if (!res.ok || !data.answer) throw new Error(data.error || "Something went wrong. Try again.");
-    if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions, suggestions: data.suggestions, notice: data.notice }], busy: false, steps: [] });
+    if (mine === generation) set({ turns: [...state.turns, { role: "assistant", text: data.answer, actions: data.actions, suggestions: data.suggestions, notice: data.notice, id: data.id, links: data.links }], busy: false, steps: [] });
   } catch (err) {
     // Drop the unanswered question from the history and put it back in the box.
     if (mine === generation) set({ turns: before, busy: false, steps: [], unsent: question, error: control.signal.aborted ? null : err instanceof Error ? err.message : "Something went wrong. Try again." });
@@ -153,4 +155,17 @@ export async function confirmAction(turn: number, index: number) {
     mark(undefined);
     throw err;
   }
+}
+
+/** Marks an answer helpful or not. Shown at once; taken back if it could not be saved. */
+export async function rateTurn(turn: number, rating: Rating) {
+  const target = state.turns[turn];
+  if (!target?.id || target.rating === rating) return;
+  const mine = generation;
+  const mark = (value?: Rating) => set({ turns: state.turns.map((t) => (t.id === target.id ? { ...t, rating: value } : t)) });
+  mark(rating);
+  const saved = await fetch("/api/merchant/ask/rating", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: target.id, rating }) })
+    .then((res) => res.ok)
+    .catch(() => false);
+  if (!saved && mine === generation) mark(target.rating);
 }

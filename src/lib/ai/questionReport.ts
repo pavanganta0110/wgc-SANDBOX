@@ -70,7 +70,8 @@ export interface QuestionReport {
   usage: ModelUsage[];
   questions: number;
   organizations: number;
-  topics: { topic: string; count: number }[];
+  topics: { topic: string; count: number; down: number }[];
+  ratings: { up: number; down: number };
   unanswered: { area: string; summary: string; count: number }[];
 }
 
@@ -79,11 +80,19 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 export function summarizeQuestions(rows: { churchId: string; metadata: unknown }[]): QuestionReport {
   const topics = new Map<string, number>();
   const unanswered = new Map<string, { area: string; summary: string; count: number }>();
-  const count = (topic: string) => topics.set(topic, (topics.get(topic) ?? 0) + 1);
+  const marked = new Map<string, number>();
+  const ratings = { up: 0, down: 0 };
+  const count = (topic: string, down: boolean) => {
+    topics.set(topic, (topics.get(topic) ?? 0) + 1);
+    if (down) marked.set(topic, (marked.get(topic) ?? 0) + 1);
+  };
 
   for (const row of rows) {
     const meta = (row.metadata ?? {}) as Record<string, unknown>;
     const asked = new Set<string>();
+    const down = meta.rating === "down";
+    if (down) ratings.down++;
+    else if (meta.rating === "up") ratings.up++;
     for (const tool of strings(meta.toolsUsed)) if (Object.hasOwn(LOOKUPS, tool)) asked.add(LOOKUPS[tool]);
     for (const id of strings(meta.helpTopics)) if (Object.hasOwn(HELP_ARTICLES, id)) asked.add(`How to: ${HELP_ARTICLES[id].about}`);
 
@@ -97,15 +106,16 @@ export function summarizeQuestions(rows: { churchId: string; metadata: unknown }
       unanswered.set(key, entry);
     }
 
-    if (asked.size === 0 && missed.length === 0) count("Other (a short reply or a screen link)");
-    asked.forEach(count);
+    if (asked.size === 0 && missed.length === 0) count("Other (a short reply or a screen link)", down);
+    asked.forEach((topic) => count(topic, down));
   }
 
   return {
     usage: summarizeUsage(rows),
     questions: rows.length,
     organizations: new Set(rows.map((r) => r.churchId)).size,
-    topics: [...topics].map(([topic, n]) => ({ topic, count: n })).sort((a, b) => b.count - a.count),
+    ratings,
+    topics: [...topics].map(([topic, n]) => ({ topic, count: n, down: marked.get(topic) ?? 0 })).sort((a, b) => b.count - a.count),
     unanswered: [...unanswered.values()].sort((a, b) => b.count - a.count).slice(0, 100),
   };
 }

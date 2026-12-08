@@ -9,7 +9,7 @@ import AskChat from "@/components/merchant/AskChat";
  * The assistant beside every dashboard screen. It shares its conversation with the Ask WGC page. On wide screens it
  * sits next to the page; on smaller ones it lies over it. It stays below dialogs and drawers so it never covers them.
  */
-export default function AskPanel(props: { owner: string; orgName: string; logoUrl?: string | null; firstName?: string | null }) {
+export default function AskPanel(props: { owner: string; orgName: string; logoUrl?: string | null; firstName?: string | null; orgLevel?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState(false);

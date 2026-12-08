@@ -163,8 +163,8 @@ export default function PrivacyPage() {
                 <li>Anthropic normally deletes what we send, and its answers, within 30 days. It may keep them longer where the law or its safety rules require.</li>
                 <li>
                   WGC does not save the questions or answers on its servers. We keep a record of each use (who asked and when, which kind of
-                  information was looked up, and the amount of AI processing used) and, when a question could not be answered, a short
-                  general description of it.
+                  information was looked up, the amount of AI processing used, and whether the user marked the answer helpful) and, when
+                  a question could not be answered, a short general description of it.
                 </li>
                 <li>The conversation, and any questions a user chooses to save, are stored in that user&rsquo;s own browser.</li>
                 <li>

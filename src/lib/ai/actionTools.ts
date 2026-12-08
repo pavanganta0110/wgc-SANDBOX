@@ -130,7 +130,14 @@ export async function runActionTool(
   if (name === STATEMENTS_TOOL.name) return checkStatements(auth, input, embeddedMenu);
 
   if (name === "list_funds") {
-    const funds = await prisma.fund.findMany({ where: { churchId: auth.churchId, isActive: true }, select: { name: true }, orderBy: { displayOrder: "asc" }, take: 100 });
+    // A fundraiser gets only the funds on their own links or credited to them, like the Funds screen.
+    const allowed = await allowedFundIdsFor(auth);
+    const funds = await prisma.fund.findMany({
+      where: { churchId: auth.churchId, isActive: true, ...(allowed ? { id: { in: [...allowed] } } : {}) },
+      select: { name: true },
+      orderBy: { displayOrder: "asc" },
+      take: 100,
+    });
     return { result: { funds: funds.map((f) => f.name) } };
   }
 

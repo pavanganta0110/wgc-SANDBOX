@@ -32,6 +32,7 @@ export default async function AskPage() {
   return (
     <AskChat
       owner={`${auth.userId}:${auth.churchId}`}
+      orgLevel={auth.role === "owner" || auth.role === "admin"}
       orgName={isDemoMode ? "Grace Community Church" : church.name}
       logoUrl={isDemoMode ? null : brand?.logoUrl}
       // A WGC admin viewing an organization is not greeted by name.

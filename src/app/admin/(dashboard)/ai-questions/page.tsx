@@ -82,7 +82,10 @@ export default async function AiQuestionsPage() {
 
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-slate-900">Most asked</h2>
-        <Table head={["Topic", "Times"]} rows={report.topics.map((t) => [t.topic, t.count])} empty="No questions yet." />
+        <p className="text-sm text-slate-500">
+          Marked by users: {report.ratings.up.toLocaleString("en-US")} thumbs up, {report.ratings.down.toLocaleString("en-US")} thumbs down.
+        </p>
+        <Table head={["Topic", "Times", "Thumbs down"]} rows={report.topics.map((t) => [t.topic, t.count, t.down])} empty="No questions yet." />
       </section>
 
       <section className="space-y-2">

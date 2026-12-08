@@ -7,6 +7,7 @@ import { HELP_TOOLS, helpForScreen, isHelpTool, readHelp } from "./helpArticles"
 import { UNANSWERED_TOOL, toUnanswered, type Unanswered } from "./questionLog";
 import { RECORD_TOOLS, isRecordTool, runRecordTool } from "./recordTools";
 import { screensFor } from "./screens";
+import { recordLinks, type LookupCall, type RecordLink } from "./recordLinks";
 import { WRITING, stepLabel } from "./progress";
 import { suggestNext } from "./suggestions";
 
@@ -159,11 +160,11 @@ export async function answerQuestion(
   embeddedMenu: string[] | null = null,
   onStep?: (label: string) => void,
   pageNote: string | null = null,
-): Promise<{ answer: string; toolsUsed: string[]; usage: TokenUsage; actions: ChatAction[]; helpTopics: string[]; unanswered: Unanswered[]; suggestions: string[] }> {
+): Promise<{ answer: string; toolsUsed: string[]; usage: TokenUsage; actions: ChatAction[]; helpTopics: string[]; unanswered: Unanswered[]; suggestions: string[]; links: RecordLink[] }> {
   const actions: ChatAction[] = [];
   const helpTopics: string[] = [];
   const unanswered: Unanswered[] = [];
-  const worked: string[] = [];
+  const worked: LookupCall[] = [];
   const result = await runChat({
     system:
       system(today, screensFor(auth, embeddedMenu)) +
@@ -174,12 +175,14 @@ export async function answerQuestion(
     onStep,
     runTool: async (name, input) => {
       const out = await runOne(name, input);
-      worked.push(name);
+      worked.push({ name, input });
       return out;
     },
   });
-  const suggestions = unanswered.length ? [] : suggestNext(auth, worked, turns.at(-1)?.text ?? "");
-  return { ...result, actions, helpTopics, unanswered, suggestions };
+  const suggestions = unanswered.length ? [] : suggestNext(auth, worked.map((c) => c.name), turns.at(-1)?.text ?? "");
+  const opened = actions.flatMap((a) => (a.kind === "open" ? [a.href.split("?")[0]] : []));
+  const links = unanswered.length ? [] : recordLinks(auth, worked, embeddedMenu, opened);
+  return { ...result, actions, helpTopics, unanswered, suggestions, links };
 
   async function runOne(name: string, input: unknown): Promise<unknown> {
     if (name === UNANSWERED_TOOL.name) {

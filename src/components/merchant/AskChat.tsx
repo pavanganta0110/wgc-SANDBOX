@@ -1,14 +1,15 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Copy, CornerDownRight, Download, HandCoins, Link2, Mail, Pencil, SquarePen, Star, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Copy, CornerDownRight, Download, HandCoins, Link2, Mail, Pencil, SquarePen, Star, ThumbsDown, ThumbsUp, Users, X, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import AskActionCard from "@/components/merchant/AskActionCard";
 import AskAnswer from "@/components/merchant/AskAnswer";
 import AskThinking from "@/components/merchant/AskThinking";
 import AskComposer from "@/components/merchant/AskComposer";
 import AskSummary from "@/components/merchant/AskSummary";
-import { EMPTY_CHAT, askQuestion, canEditLast, clearChat, editLast, readChat, stopQuestion, subscribeChat } from "@/lib/ai/chatStore";
+import { EMPTY_CHAT, askQuestion, canEditLast, clearChat, editLast, rateTurn, readChat, stopQuestion, subscribeChat } from "@/lib/ai/chatStore";
 import { answerCsv, answerPlainText } from "@/lib/ai/answerExport";
 import { pageRecord } from "@/lib/ai/pageRecord";
 import { NO_SAVED, readSaved, subscribeSaved, toggleSaved } from "@/lib/ai/savedQuestions";
@@ -23,6 +24,9 @@ const STARTERS: Starter[] = [
   { icon: "link", title: "Giving link", question: "Create a giving link" },
   { icon: "email", title: "Email", question: "Write an email to our donors" },
 ];
+
+/** Email campaigns are for owners and admins; others are offered something they can do. */
+const OWN_RECORDS_STARTER: Starter = { icon: "giving", title: "Cash or check", question: "Record a cash or check gift" };
 
 /** The organization's own brand color when it has one (set by the dashboard layout), WGC indigo otherwise. */
 const BRAND = "var(--brand-primary, #4f46e5)";
@@ -45,7 +49,8 @@ export default function AskChat({
   logoUrl,
   firstName,
   endpoint = "/api/merchant/ask",
-  starters = STARTERS,
+  orgLevel = true,
+  starters = orgLevel ? STARTERS : STARTERS.map((s) => (s.icon === "email" ? OWN_RECORDS_STARTER : s)),
   disclosure = "The AI provider sees what you type and the names, amounts, dates and statuses needed to answer. Nothing is created until you press the button.",
   checkIn = "Reporting",
   onClose,
@@ -58,6 +63,7 @@ export default function AskChat({
   firstName?: string | null;
   endpoint?: string;
   starters?: Starter[];
+  orgLevel?: boolean;
   disclosure?: string;
   checkIn?: string;
   /** Given when the chat is the side panel rather than the full page. */
@@ -239,8 +245,29 @@ export default function AskChat({
                           Download table
                         </button>
                       )}
+                      {own && t.id && (
+                        <>
+                          <button type="button" onClick={() => void rateTurn(i, "up")} aria-pressed={t.rating === "up"} aria-label="Good answer" title="Good answer" className={SMALL_BUTTON}>
+                            <ThumbsUp aria-hidden="true" className={`h-3.5 w-3.5 ${t.rating === "up" ? "fill-emerald-200 text-emerald-600" : ""}`} />
+                          </button>
+                          <button type="button" onClick={() => void rateTurn(i, "down")} aria-pressed={t.rating === "down"} aria-label="Wrong or unhelpful answer" title="Wrong or unhelpful answer" className={SMALL_BUTTON}>
+                            <ThumbsDown aria-hidden="true" className={`h-3.5 w-3.5 ${t.rating === "down" ? "fill-rose-200 text-rose-600" : ""}`} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
+                  {Boolean(t.links?.length) && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">See these records</span>
+                      {t.links!.map((l) => (
+                        <Link key={l.href} href={l.href} onClick={onNavigate} className="flex items-center gap-1 text-sm font-semibold hover:underline" style={{ color: BRAND }}>
+                          {l.label}
+                          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                   {t.notice && i === turns.length - 1 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">{t.notice}</p>}
                   {t.actions?.map((action, j) => (
                     <AskActionCard key={j} action={action} turn={i} index={j} onNavigate={onNavigate} />
