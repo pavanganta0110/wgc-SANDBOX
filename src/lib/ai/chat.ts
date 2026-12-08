@@ -3,7 +3,7 @@ import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
 import { ACTION_TOOLS, ToolInputError, isActionTool, runActionTool, type ChatAction } from "./actionTools";
 import { AREA_TOOLS, isAreaTool, runAreaTool } from "./areaTools";
 import { CHAT_TOOLS, runChatTool } from "./chatTools";
-import { HELP_TOOLS, isHelpTool, readHelp } from "./helpArticles";
+import { HELP_TOOLS, helpForScreen, isHelpTool, readHelp } from "./helpArticles";
 import { UNANSWERED_TOOL, toUnanswered, type Unanswered } from "./questionLog";
 import { RECORD_TOOLS, isRecordTool, runRecordTool } from "./recordTools";
 import { screensFor } from "./screens";
@@ -163,7 +163,10 @@ export async function answerQuestion(
       if (!isActionTool(name)) return runChatTool(auth, name, input);
       const prepared = await runActionTool(auth, name, input, embeddedMenu);
       if (prepared.action) actions.push(prepared.action);
-      return prepared.result;
+      // The small model often goes straight to the button for a how-to, so the steps travel with it.
+      const howTo = name === "open_screen" && prepared.action ? helpForScreen(auth, (input as { href: string }).href) : [];
+      if (!howTo.length) return prepared.result;
+      return { result: prepared.result, howTo, note: "If the user asked how to do something, your reply must contain the matching steps from howTo." };
     },
   });
   return { ...result, actions, helpTopics, unanswered };

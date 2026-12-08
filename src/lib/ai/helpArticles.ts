@@ -152,3 +152,10 @@ export function readHelp(auth: MerchantAuthContext, input: unknown) {
     ...(blocked ? { access: "This user's role cannot do this. Say so and tell them to ask an owner or admin." } : {}),
   };
 }
+
+/** Every article that points at a screen, so offering its button always brings the steps with it. */
+export function helpForScreen(auth: MerchantAuthContext, screen: string) {
+  return Object.entries(HELP_ARTICLES)
+    .filter(([, a]) => a.screen === screen)
+    .map(([topic]) => readHelp(auth, { topic }));
+}

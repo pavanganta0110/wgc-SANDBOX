@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
-import { HELP_ARTICLES, HELP_TOOLS, readHelp } from "../helpArticles";
+import { HELP_ARTICLES, HELP_TOOLS, helpForScreen, readHelp } from "../helpArticles";
 import { screensFor } from "../screens";
 
 const auth = (role: string) => ({ role, userId: "u1", churchId: "c1", permissionsJson: null }) as never;
@@ -16,6 +16,13 @@ describe("help articles", () => {
   it("offers every article to the model", () => {
     const schema = HELP_TOOLS[0].input_schema as { properties: { topic: { enum: string[] } } };
     expect(schema.properties.topic.enum).toEqual(Object.keys(HELP_ARTICLES));
+  });
+
+  it("brings every article for a screen, keeping the role warning", () => {
+    const steps = helpForScreen(auth("viewer"), "/merchant/transactions/payments");
+    expect(steps.map((s) => s.article).join(" ")).toContain("Press Issue Refund");
+    expect(steps.some((s) => "access" in s)).toBe(true);
+    expect(helpForScreen(auth("owner"), "/merchant/dashboard")).toEqual([]);
   });
 
   it("says so when the user's role cannot do the task", () => {
