@@ -5,6 +5,7 @@ import { ArrowUp, CornerDownRight, HandCoins, Link2, Mail, SquarePen, Users, X, 
 import AskActionCard from "@/components/merchant/AskActionCard";
 import AskAnswer from "@/components/merchant/AskAnswer";
 import AskThinking from "@/components/merchant/AskThinking";
+import AskSummary from "@/components/merchant/AskSummary";
 import { EMPTY_CHAT, askQuestion, clearChat, readChat, subscribeChat } from "@/lib/ai/chatStore";
 
 export type Starter = { icon: "giving" | "donors" | "link" | "email"; title: string; question: string };
@@ -119,6 +120,8 @@ export default function AskChat({
               <h2 className={`${panel ? "text-lg" : "text-2xl"} font-bold text-slate-900`}>Hi{firstName ? ` ${firstName.charAt(0).toUpperCase()}${firstName.slice(1)}` : ""}, how can I help?</h2>
               <p className="mt-1 text-sm text-slate-500">I can look things up in {orgName}&apos;s records and get things ready for you.</p>
             </div>
+            {/* The organization's assistant only; WGC's admin chat has its own endpoint. */}
+            {endpoint === "/api/merchant/ask" && <AskSummary panel={panel} onNavigate={onNavigate} />}
             <div className={`grid w-full gap-3 ${panel ? "" : "sm:grid-cols-2"}`}>
               {starters.map((s) => {
                 const Icon = ICONS[s.icon];

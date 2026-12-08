@@ -1,23 +1,13 @@
 import { NextResponse } from "next/server";
-import { requireMerchantSession, type MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
+import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { getOrgTimeZone } from "@/lib/orgTimeZone";
-import { allowedEmbeddedHrefs, limitEmbeddedMenuForRole } from "@/lib/partners/embeddedMenu";
-import { prisma } from "@/lib/prisma";
+import { loadEmbeddedMenu } from "@/lib/ai/embeddedMenuForChat";
 import { answerQuestion, checkChatRateLimit, containsSensitiveNumber, isAiChatEnabled, parseTurns } from "@/lib/ai/chat";
 
 export const maxDuration = 60;
-
-/** Inside a partner's frame only the screens that partner shows can be offered. */
-async function loadEmbeddedMenu(auth: MerchantAuthContext): Promise<string[] | null> {
-  if (!auth.embedded) return null;
-  const church = await prisma.church.findUnique({ where: { id: auth.churchId }, select: { partnerId: true } });
-  if (!church?.partnerId) return null;
-  const partner = await prisma.partner.findUnique({ where: { id: church.partnerId }, select: { embeddedMenuJson: true } });
-  return limitEmbeddedMenuForRole(allowedEmbeddedHrefs(partner?.embeddedMenuJson), auth.role);
-}
 
 /**
  * POST {messages, model}. Asked with "Accept: application/x-ndjson", the reply is one JSON object per line:
