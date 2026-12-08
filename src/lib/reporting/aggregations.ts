@@ -138,9 +138,13 @@ export async function loadPaymentMethodBreakdownBatch(
  * is computed separately here rather than modifying that shared, heavily-
  * relied-on function for one extra Reporting-only column.
  */
-export async function loadSmallestDonationBatch(donorIds: string[], churchId: string, dateFilter?: DateRangeFilter, givingLinkIds?: string[]): Promise<Map<string, number>> {
+export async function loadSmallestDonationBatch(donorIds: string[], churchId: string, dateFilter?: DateRangeFilter, givingLinkIds?: string[], attributedUserId?: string): Promise<Map<string, number>> {
   const byGivingLink = Boolean(givingLinkIds && givingLinkIds.length > 0);
-  const allowedTransferIds = byGivingLink ? await loadTransferIdsForGivingLinks(churchId, givingLinkIds!) : null;
+  let allowedTransferIds = byGivingLink ? await loadTransferIdsForGivingLinks(churchId, givingLinkIds!, attributedUserId) : null;
+  if (!byGivingLink && attributedUserId) {
+    const own = await prisma.payment.findMany({ where: { churchId, attributedUserId }, select: { finixTransferId: true } });
+    allowedTransferIds = new Set(own.map((p) => p.finixTransferId).filter((id): id is string => Boolean(id)));
+  }
   const result = new Map<string, number>();
   if (donorIds.length === 0) return result;
 
@@ -159,7 +163,7 @@ export async function loadSmallestDonationBatch(donorIds: string[], churchId: st
         })
       : Promise.resolve([]),
     prisma.externalDonation.findMany({
-      where: byGivingLink ? { id: { in: [] } } : externalDonationEligibilityWhere(churchId, { donorIds, dateFilter }),
+      where: byGivingLink ? { id: { in: [] } } : externalDonationEligibilityWhere(churchId, { donorIds, dateFilter, attributedUserId }),
       select: { donorId: true, donationAmountCents: true, depositStatus: true },
     }),
   ]);

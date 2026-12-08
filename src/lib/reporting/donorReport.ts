@@ -54,7 +54,8 @@ export async function queryDonorReport(auth: MerchantAuthContext, def: ReportDef
   const viewScope = await resolveViewScope(auth);
   const scopedDonorIds = await resolveScopedDonorIds(auth, viewScope);
   const scopedUserId = resolveScopedUserId(auth, viewScope);
-  const effectiveAttributedUserId = def.filters.attributedUserId ?? scopedUserId ?? undefined;
+  // A user-limited viewer's own scope always wins; the request may only narrow an organization view.
+  const effectiveAttributedUserId = scopedUserId ?? def.filters.attributedUserId ?? undefined;
 
   const timeZone = await getOrgTimeZone(churchId);
   const periodRange = resolveReportDateRange(def.dateRange, timeZone);
@@ -109,9 +110,9 @@ export async function queryDonorReport(auth: MerchantAuthContext, def: ReportDef
     needsYtd ? loadDonorAggregatesBatch(donorIds, churchId, toPrismaDateFilter(ytdRange(timeZone)), effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
     needsPrevYear ? loadDonorAggregatesBatch(donorIds, churchId, toPrismaDateFilter(previousYearRange(timeZone)), effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
     needsBreakdown ? loadPaymentMethodBreakdownBatch(donorIds, churchId, periodFilter, effectiveAttributedUserId, givingLinkFilter) : Promise.resolve(new Map()),
-    loadRecurringSummaryBatch(donorIds, churchId),
-    needsAttribution ? loadAttributionBatch(donorIds, churchId, givingLinkFilter) : Promise.resolve(new Map()),
-    needsSmallest ? loadSmallestDonationBatch(donorIds, churchId, periodFilter, givingLinkFilter) : Promise.resolve(new Map()),
+    loadRecurringSummaryBatch(donorIds, churchId, effectiveAttributedUserId),
+    needsAttribution ? loadAttributionBatch(donorIds, churchId, givingLinkFilter, effectiveAttributedUserId) : Promise.resolve(new Map()),
+    needsSmallest ? loadSmallestDonationBatch(donorIds, churchId, periodFilter, givingLinkFilter, effectiveAttributedUserId) : Promise.resolve(new Map()),
   ]);
 
   let rows: DonorReportRow[] = candidateDonors.map((d) => {
@@ -195,11 +196,11 @@ interface RecurringSummary {
   frequency: string | null;
 }
 
-async function loadRecurringSummaryBatch(donorIds: string[], churchId: string): Promise<Map<string, RecurringSummary>> {
+async function loadRecurringSummaryBatch(donorIds: string[], churchId: string, attributedUserId?: string): Promise<Map<string, RecurringSummary>> {
   const result = new Map<string, RecurringSummary>();
   if (donorIds.length === 0) return result;
   const subs = await prisma.finixSubscription.findMany({
-    where: { churchId, donorId: { in: donorIds } },
+    where: { churchId, donorId: { in: donorIds }, ...(attributedUserId ? { attributedUserId } : {}) },
     select: { donorId: true, amountCents: true, billingInterval: true, state: true, canceledAt: true, completedAt: true, failureCode: true },
   });
   for (const s of subs) {
@@ -222,12 +223,12 @@ interface AttributionSummary {
 }
 
 /** Most-recent-transaction attribution (limited to the filtered giving links when that filter is on) — a donor who's given via multiple giving pages/funds shows whichever they used most recently. */
-async function loadAttributionBatch(donorIds: string[], churchId: string, onlyGivingLinkIds: string[] = []): Promise<Map<string, AttributionSummary>> {
+async function loadAttributionBatch(donorIds: string[], churchId: string, onlyGivingLinkIds: string[] = [], attributedUserId?: string): Promise<Map<string, AttributionSummary>> {
   const result = new Map<string, AttributionSummary>();
   if (donorIds.length === 0) return result;
 
   const payments = await prisma.payment.findMany({
-    where: { churchId, donorId: { in: donorIds }, ...(onlyGivingLinkIds.length ? { givingLinkId: { in: onlyGivingLinkIds } } : {}) },
+    where: { churchId, donorId: { in: donorIds }, ...(onlyGivingLinkIds.length ? { givingLinkId: { in: onlyGivingLinkIds } } : {}), ...(attributedUserId ? { attributedUserId } : {}) },
     select: { donorId: true, fundName: true, attributedUserId: true, createdAt: true, givingLinkId: true },
     orderBy: { createdAt: "desc" },
   });
@@ -268,7 +269,7 @@ async function loadAttributionBatch(donorIds: string[], churchId: string, onlyGi
   const missing = donorIds.filter((id) => !result.has(id));
   if (missing.length) {
     const externals = await prisma.externalDonation.findMany({
-      where: { churchId, donorId: { in: missing } },
+      where: { churchId, donorId: { in: missing }, ...(attributedUserId ? { createdByUserId: attributedUserId } : {}) },
       select: { donorId: true, fundName: true, campaign: true, donationPurpose: true, givingPageLabel: true, createdAt: true },
       orderBy: { createdAt: "desc" },
     });

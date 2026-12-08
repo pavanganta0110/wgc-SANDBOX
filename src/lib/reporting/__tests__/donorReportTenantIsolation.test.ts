@@ -100,4 +100,19 @@ describe("queryDonorReport — tenant isolation", () => {
     expect(call.where.churchId).toBe("church-B");
     expect(call.where.id).toBeUndefined();
   });
+
+  it("ignores a request-supplied attributedUserId for a viewer limited to their own data", async () => {
+    mockResolveScopedDonorIds.mockResolvedValue(["donor-1"]);
+    mockResolveScopedUserId.mockReturnValue("u2");
+    mockDonorFindMany.mockResolvedValue([{ id: "donor-1", name: "A B" }]);
+    const { queryDonorReport } = await import("../donorReport");
+    const { loadDonorAggregatesBatch } = await import("@/lib/donors/donorAggregates");
+    const auth = { userId: "u2", churchId: "church-A", role: "fundraiser" } as never;
+
+    await queryDonorReport(auth, baseDefinition({ filters: { attributedUserId: "someone-else" } }) as never);
+
+    const calls = vi.mocked(loadDonorAggregatesBatch).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) expect(call[3]).toBe("u2");
+  });
 });

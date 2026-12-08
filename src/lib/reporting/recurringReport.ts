@@ -23,7 +23,7 @@ export async function queryRecurringReport(auth: MerchantAuthContext, def: Repor
     givingLinkIds: def.filters.givingLinkIds,
     minMonthlyValueCents: def.filters.minAmountCents,
     maxMonthlyValueCents: def.filters.maxAmountCents,
-    attributedUserId: def.filters.attributedUserId ?? scopedUserId ?? undefined,
+    attributedUserId: scopedUserId ?? def.filters.attributedUserId ?? undefined,
   };
 
   const sortKey: RecurringDonorsSortKey =
