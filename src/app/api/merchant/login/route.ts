@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword } from "@/lib/auth/password";
+import { findUserByEmail } from "@/lib/auth/findUserByEmail";
 import { startLoginAttempt, type LoginAttempt } from "@/lib/auth/loginThrottle";
 import { completeMerchantLogin } from "@/lib/auth/completeMerchantLogin";
 import { generateMfaCode, generateMfaChallengeId, maskPhone, MFA_CODE_TTL_MINUTES } from "@/lib/auth/mfaCode";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Too many attempts. Please wait a few minutes and try again." }, { status: 429 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await findUserByEmail(email);
 
     if (!user || !user.passwordHash) {
       attempt.wrong();

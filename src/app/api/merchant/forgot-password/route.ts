@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { sendWgcEmail } from "@/lib/email";
 import { checkMerchantAuthRateLimit } from "@/lib/auth/merchantAuthRateLimit";
 import { normalizeMerchantRole } from "@/lib/auth/roles";
+import { findUserByEmail } from "@/lib/auth/findUserByEmail";
 
 const GENERIC_MESSAGE =
   "If an account exists for that email, we've sent a link to reset your password.";
@@ -23,8 +24,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Too many attempts. Please try again in a minute." }, { status: 429 });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    const user = await findUserByEmail(email);
 
     // Always respond the same way whether or not the account exists, so
     // this endpoint can't be used to enumerate registered emails.
@@ -57,9 +57,10 @@ export async function POST(req: Request) {
     appUrl = appUrl || "http://localhost:3000";
     const resetLink = `${appUrl}/merchant/set-password/${rawToken}`;
 
-    await sendWgcEmail({
+    const subject = "Reset your WGC Payments password";
+    const result = await sendWgcEmail({
       to: user.email,
-      subject: "Reset your WGC Payments password",
+      subject,
       title: "Reset your password",
       badgeText: "Action Required",
       badgeColor: "#0B5DBC",
@@ -67,6 +68,24 @@ export async function POST(req: Request) {
                  <p><a href="${resetLink}">Set a new password</a></p>
                  <p>This link expires in 24 hours. If you didn't request this, you can safely ignore this email.</p>`,
     });
+
+    // Recorded so support can see whether the email went out. The response
+    // below stays the same either way. The link is a one-time credential, so
+    // it is not stored. A logging failure must not fail the request.
+    if (!result.success) console.error("Password reset email failed to send for user", user.id);
+    await prisma.emailLog
+      .create({
+        data: {
+          type: "PASSWORD_RESET",
+          to: user.email,
+          subject,
+          status: result.success ? "SENT" : "FAILED",
+          sentAt: result.success ? new Date() : null,
+          error: result.success ? null : JSON.stringify(result.error ?? "unknown error").slice(0, 500),
+          bodyHtml: "<p>Password reset email (link not stored).</p>",
+        },
+      })
+      .catch((err) => console.error("Could not record password reset email:", err));
 
     return NextResponse.json({ success: true, message: GENERIC_MESSAGE });
   } catch (error) {

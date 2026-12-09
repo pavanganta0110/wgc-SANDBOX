@@ -4,7 +4,7 @@ vi.mock("next/headers", () => ({
   headers: vi.fn().mockResolvedValue(new Headers({ "x-forwarded-for": "203.0.113.9" })),
 }));
 
-const mockSendWgcEmail = vi.fn().mockResolvedValue(undefined);
+const mockSendWgcEmail = vi.fn().mockResolvedValue({ success: true });
 vi.mock("@/lib/email", () => ({ sendWgcEmail: (...a: unknown[]) => mockSendWgcEmail(...a) }));
 
 const mockRateLimit = vi.fn().mockReturnValue(true);
@@ -13,7 +13,8 @@ vi.mock("@/lib/auth/merchantAuthRateLimit", () => ({
 }));
 
 const mockPrisma = {
-  user: { findUnique: vi.fn(), update: vi.fn().mockResolvedValue({}) },
+  user: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn().mockResolvedValue({}) },
+  emailLog: { create: vi.fn().mockResolvedValue({}) },
 };
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
@@ -37,6 +38,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockRateLimit.mockReturnValue(true);
   mockPrisma.user.update.mockResolvedValue({});
+  mockPrisma.user.findMany.mockResolvedValue([]);
+  mockPrisma.emailLog.create.mockResolvedValue({});
+  mockSendWgcEmail.mockResolvedValue({ success: true });
 });
 
 describe("POST /api/merchant/forgot-password", () => {
@@ -78,6 +82,29 @@ describe("POST /api/merchant/forgot-password", () => {
     const unknown = await post("nobody@example.org");
     expect(unknown.res.status).toBe(known.res.status);
     expect(unknown.body).toEqual(known.body);
+  });
+
+  it("records the send without storing the reset link", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(user("owner"));
+    await post("person@example.org");
+    const data = mockPrisma.emailLog.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ type: "PASSWORD_RESET", to: "person@example.org", status: "SENT" });
+    expect(JSON.stringify(data)).not.toContain("/merchant/set-password/");
+  });
+
+  it("records a failed send and still answers the same way", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(user("owner"));
+    mockSendWgcEmail.mockResolvedValue({ success: false, error: { name: "rate_limit_exceeded" } });
+    const { res, body } = await post("person@example.org");
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(mockPrisma.emailLog.create.mock.calls[0][0].data).toMatchObject({ status: "FAILED", sentAt: null });
+  });
+
+  it("still succeeds if the log cannot be written", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(user("owner"));
+    mockPrisma.emailLog.create.mockRejectedValue(new Error("db down"));
+    expect((await post("person@example.org")).res.status).toBe(200);
   });
 
   it("rejects a missing email and rate-limited callers", async () => {
