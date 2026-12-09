@@ -29,6 +29,8 @@ import { SERIES } from "@/components/merchant/reporting/overview/tokens";
 import { formatCents } from "@/components/merchant/reporting/overview/format";
 import RangeSelect from "@/components/admin/dashboard/RangeSelect";
 import MethodBreakdown from "@/components/admin/dashboard/MethodBreakdown";
+import CardTypeSplit from "@/components/admin/dashboard/CardTypeSplit";
+import { cardTypeSplit } from "@/lib/admin/cardTypeSplit";
 import MonthlyVolume from "@/components/admin/dashboard/MonthlyVolume";
 import MonthlyTransactions from "@/components/admin/dashboard/MonthlyTransactions";
 import TopMerchants from "@/components/admin/dashboard/TopMerchants";
@@ -142,6 +144,7 @@ export default async function AdminDashboardHome({ searchParams }: { searchParam
             icon={<Wallet className={icon} />}
             tip="Credit, debit and prepaid card charges (including Apple Pay and Google Pay)."
             hint={`${share(m.byMethod.CARD.amountCents)} · ${m.byMethod.CARD.count.toLocaleString("en-US")} payments`}
+            spark={m.byMethod.CARD.count > 0 ? <CardTypeSplit rows={cardTypeSplit(m.byCardType)} /> : undefined}
           />
           <KpiTile
             className="sm:col-span-1 lg:col-span-2"
