@@ -38,6 +38,30 @@ async function resolveFileOwnerChurchId(finixFileId: string): Promise<string | n
 }
 
 /**
+ * Finix's file storage labels downloads "application/octet-stream" with no
+ * name, so a browser saves a PDF with no ".pdf" and it opens as gibberish.
+ * The real type is read from the file's own first bytes instead.
+ */
+const FILE_SIGNATURES = [
+  { bytes: [0x25, 0x50, 0x44, 0x46], type: "application/pdf", extension: "pdf" },
+  { bytes: [0x89, 0x50, 0x4e, 0x47], type: "image/png", extension: "png" },
+  { bytes: [0xff, 0xd8, 0xff], type: "image/jpeg", extension: "jpg" },
+];
+
+function fileHeaders(id: string, file: { data: ArrayBuffer; contentType: string | null }): Record<string, string> {
+  const start = new Uint8Array(file.data.slice(0, 4));
+  const known = FILE_SIGNATURES.find((s) => s.bytes.every((byte, i) => start[i] === byte));
+  const headers: Record<string, string> = {
+    "Content-Type": known?.type || file.contentType || "image/png",
+    "Cache-Control": "private, max-age=31536000, immutable",
+  };
+  if (known) {
+    headers["Content-Disposition"] = `inline; filename="${id.replace(/[^A-Za-z0-9_-]/g, "")}.${known.extension}"`;
+  }
+  return headers;
+}
+
+/**
  * Global-admin-only OR merchant-own-church-only. This route proxies
  * Finix-hosted documents (compliance PDFs, bank-account docs, dispute
  * evidence, support attachments) — previously had NO authentication or
@@ -79,12 +103,7 @@ export async function GET(
 
   try {
     const file = await finixClient.getFileContent(id);
-    return new NextResponse(file.data, {
-      headers: {
-        "Content-Type": file.contentType || "image/png",
-        "Cache-Control": "private, max-age=31536000, immutable",
-      },
-    });
+    return new NextResponse(file.data, { headers: fileHeaders(id, file) });
   } catch (err: any) {
     console.error(`Failed to proxy file ${id} from Finix:`, err);
     return NextResponse.json({ error: "File not found or failed to fetch" }, { status: 404 });

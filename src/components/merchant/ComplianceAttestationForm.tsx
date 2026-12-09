@@ -64,7 +64,7 @@ export default function ComplianceAttestationForm({
         </dl>
         {form.signedFileId && (
           <a
-            href={`/api/files/${form.signedFileId}`}
+            href={`/api/files/${form.signedFileId}?v=2`}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 mt-4 text-sm font-semibold text-blue-600 hover:text-blue-700"
@@ -118,7 +118,7 @@ export default function ComplianceAttestationForm({
 
       {form.unsignedFileId && (
         <a
-          href={`/api/files/${form.unsignedFileId}`}
+          href={`/api/files/${form.unsignedFileId}?v=2`}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1.5 mb-6 text-sm font-semibold text-blue-600 hover:text-blue-700"
