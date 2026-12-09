@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canSeeDonor } from "@/lib/auth/ownRecords";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
@@ -64,7 +65,8 @@ export async function POST(req: Request) {
       select: { name: true, logoUrl: true, primaryColor: true, statementSenderName: true, statementReplyToEmail: true, primaryContactEmail: true },
     }),
   ]);
-  if (!donor || donor.archivedAt) return fail("Donor not found.", 404);
+  // The preview shows the donor's address, so someone limited to their own records can only use it for their own donors.
+  if (!donor || donor.archivedAt || !(await canSeeDonor(auth, donor.id))) return fail("Donor not found.", 404);
   if (!church) return fail("Organization not found.", 404);
   if (!donor.email || !isValidEmail(donor.email)) return fail("This donor has no valid email address on file.", 400);
   if (await isEmailOptedOut(auth.churchId, donor.email)) {

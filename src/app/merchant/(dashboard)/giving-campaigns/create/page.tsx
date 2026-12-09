@@ -2,8 +2,10 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import GivingCampaignComposer from "@/components/merchant/GivingCampaignComposer";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireGivingCampaignsPage } from "@/lib/auth/pageAccess";
 
 export default async function NewGivingCampaignPage() {
+  await requireGivingCampaignsPage();
   const { pw } = await getPaymentWording();
   return (
     <div>
