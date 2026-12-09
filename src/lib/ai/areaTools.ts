@@ -26,6 +26,7 @@ import { loadKnownTerms, loadTermLedger } from "@/lib/students/ledger";
 import { ToolInputError } from "./actionTools";
 import { safeName } from "./chatTools";
 import { NO_ACCESS, matches, need, search, sum } from "./recordTools";
+import { auctionVisibilityWhere } from "@/lib/auth/ownRecords";
 
 const SHOWN = 10;
 const money = (cents: number | null | undefined) => formatCents(cents ?? 0);
@@ -205,7 +206,7 @@ const LOOKUPS: Record<string, Lookup> = {
     description: "Auctions with status, dates, number of items, bids and current or winning bid total.",
     run: async ({ auth, day }) => {
       await need(auth, "canViewEvents");
-      const auctions = await prisma.auction.findMany({ where: { churchId: auth.churchId }, orderBy: { startsAt: "desc" }, take: SHOWN });
+      const auctions = await prisma.auction.findMany({ where: { churchId: auth.churchId, ...(await auctionVisibilityWhere(auth)) }, orderBy: { startsAt: "desc" }, take: SHOWN });
       const items = await prisma.auctionItem.findMany({
         where: { churchId: auth.churchId, auctionId: { in: auctions.map((a) => a.id) } },
         select: { auctionId: true, bidCount: true, currentBidCents: true, winningBidCents: true },
@@ -308,7 +309,7 @@ const LOOKUPS: Record<string, Lookup> = {
     description: "Student giving for the newest term: totals and up to 10 students still owing. Optionally by student name.",
     properties: nameFilter,
     run: async ({ auth, args }) => {
-      if (!canViewStudents(auth)) throw new ToolInputError(NO_ACCESS);
+      if (!(await allowedAsViewed(auth, canViewStudents))) throw new ToolInputError(NO_ACCESS);
       const query = search(args.name);
       const [term = null] = await loadKnownTerms(auth.churchId);
       const rows = (await loadTermLedger({ churchId: auth.churchId, termLabel: term })).filter((s) => s.isActive && (!query || matches(s.name, query)));

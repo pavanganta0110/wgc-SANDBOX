@@ -29,7 +29,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ eventId:
   const userId = typeof body?.userId === "string" ? body.userId : "";
   if (!userId) return NextResponse.json({ error: "Choose a team member." }, { status: 400 });
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event) return NextResponse.json({ error: "Event not found." }, { status: 404 });
   const linkIds = [event.givingLinkId, event.donationLinkIsExisting ? null : event.donationGivingLinkId].filter((id): id is string => !!id);
   if (linkIds.length === 0) {

@@ -6,6 +6,7 @@ import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { isAuthError, ForbiddenError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
 import { prisma } from "@/lib/prisma";
+import { eventVisibilityWhere } from "@/lib/auth/ownRecords";
 
 /**
  * Session + permission gate shared by every /api/merchant/events route.
@@ -35,8 +36,8 @@ export async function guardEventsRoute(permission: PermissionKey, { read = false
 }
 
 /** Loads an event only if it belongs to this church — a foreign or unknown id is indistinguishable (404). */
-export async function loadOwnedEvent(churchId: string, eventId: string) {
-  return prisma.event.findFirst({ where: { id: eventId, churchId } });
+export async function loadOwnedEvent(auth: MerchantAuthContext, eventId: string) {
+  return prisma.event.findFirst({ where: { id: eventId, churchId: auth.churchId, ...(await eventVisibilityWhere(auth)) } });
 }
 
 export function notFoundResponse(): NextResponse {

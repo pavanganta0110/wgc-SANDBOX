@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 let session: Record<string, unknown>;
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: async () => session }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("@/lib/dashboardAudit", () => ({ logDashboardAction: vi.fn().mockResolvedValue(undefined) }));
 const loadYearTotals = vi.fn();
 vi.mock("@/lib/donors/annualTotals", () => ({ loadYearTotals: (...a: unknown[]) => loadYearTotals(...a) }));

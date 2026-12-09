@@ -3,6 +3,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { clearDonorAddress } from "@/lib/donors/donorAddress";
+import { canSeeDonor } from "@/lib/auth/ownRecords";
 
 /** Clears an incorrect address off a donor — the prior value is preserved in the audit log (donor.address_cleared), never deleted from history. */
 export async function POST(req: Request, { params }: { params: Promise<{ donorId: string }> }) {
@@ -16,6 +17,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ donorId
   }
 
   const { donorId } = await params;
+  if (!(await canSeeDonor(auth, donorId))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   try {
     const donor = await clearDonorAddress({
       donorId,

@@ -7,6 +7,7 @@ import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { isAuthError } from "@/lib/auth/errors";
 import { loadEventStats } from "@/lib/eventRegistration/eventStats";
 import { formatEventDate } from "@/lib/eventRegistration/timezone";
+import { eventVisibilityWhere } from "@/lib/auth/ownRecords";
 
 const STATUS_STYLES: Record<string, string> = {
   ACTIVE: "bg-green-50 text-green-700",
@@ -26,7 +27,7 @@ export default async function EventsPage() {
   const canManage = await hasPermissionAsViewed(auth, "canManageEvents");
 
   const events = await prisma.event.findMany({
-    where: { churchId: auth.churchId, archivedAt: null },
+    where: { churchId: auth.churchId, archivedAt: null, ...(await eventVisibilityWhere(auth)) },
     orderBy: { startsAt: "desc" },
     take: 200,
   });

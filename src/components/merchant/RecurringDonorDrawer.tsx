@@ -12,10 +12,10 @@ import { loadSubscriptionCandidates } from "@/lib/subscriptions/subscriptionAggr
 import { prisma } from "@/lib/prisma";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 
-export default async function RecurringDonorDrawer({ donorId, churchId }: { donorId: string; churchId: string }) {
+export default async function RecurringDonorDrawer({ donorId, churchId, attributedUserId }: { donorId: string; churchId: string; attributedUserId?: string }) {
   const { pw } = await getPaymentWording();
   const donor = await prisma.donor.findFirst({ where: { id: donorId, churchId } });
-  const subscriptions = await loadSubscriptionCandidates(churchId, { donorId });
+  const subscriptions = await loadSubscriptionCandidates(churchId, { donorId, attributedUserId });
 
   if (!donor || subscriptions.length === 0) {
     return (

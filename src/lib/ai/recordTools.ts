@@ -23,6 +23,7 @@ import { loadSubscriptionCandidates, type SubscriptionRow } from "@/lib/subscrip
 import { frequencyLabel } from "@/lib/subscriptions/subscriptionStatus";
 import { ToolInputError } from "./actionTools";
 import { safeName } from "./chatTools";
+import { eventVisibilityWhere } from "@/lib/auth/ownRecords";
 
 const SHOWN = 10;
 const GROUPED_SHOWN = 20;
@@ -158,7 +159,7 @@ export async function runRecordTool(auth: MerchantAuthContext, name: string, inp
     await need(auth, "canViewEvents");
     const query = search(args.name);
     const events = await prisma.event.findMany({
-      where: { churchId: auth.churchId, archivedAt: null, ...(query ? { name: { contains: query, mode: "insensitive" as const } } : {}) },
+      where: { churchId: auth.churchId, archivedAt: null, ...(await eventVisibilityWhere(auth)), ...(query ? { name: { contains: query, mode: "insensitive" as const } } : {}) },
       orderBy: { startsAt: "desc" },
       take: SHOWN,
       select: { id: true, name: true, status: true, startsAt: true },

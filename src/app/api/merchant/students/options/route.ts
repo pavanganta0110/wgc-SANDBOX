@@ -6,7 +6,7 @@ import { studentDisplayName } from "@/lib/students/constants";
 /** Picker data for staff forms (e.g. recording an offline gift): whether the
  * feature is on, the current term, and the active roster. */
 export async function GET() {
-  const guard = await guardStudentApi({ manage: false, allowDisabled: true });
+  const guard = await guardStudentApi({ manage: false, allowDisabled: true, namesOnly: true });
   if (!guard.ok) return guard.response;
   if (!guard.enabled) return NextResponse.json({ enabled: false, term: null, students: [] });
 

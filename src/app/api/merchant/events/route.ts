@@ -8,6 +8,7 @@ import { loadEventStats } from "@/lib/eventRegistration/eventStats";
 import { validateEventSettings, validateAddOns, publicEventUrl } from "@/lib/eventRegistration/eventConfig";
 import { provisionEventGivingLink, resolveEventDonationLink } from "@/lib/eventRegistration/eventGivingLink";
 import { generateEventSlug } from "@/lib/eventRegistration/eventSlug";
+import { eventVisibilityWhere } from "@/lib/auth/ownRecords";
 
 export async function GET() {
   const guard = await guardEventsRoute("canViewEvents", { read: true });
@@ -15,7 +16,7 @@ export async function GET() {
   const { auth } = guard;
 
   const events = await prisma.event.findMany({
-    where: { churchId: auth.churchId, archivedAt: null },
+    where: { churchId: auth.churchId, archivedAt: null, ...(await eventVisibilityWhere(auth)) },
     orderBy: { startsAt: "desc" },
     take: 200,
   });

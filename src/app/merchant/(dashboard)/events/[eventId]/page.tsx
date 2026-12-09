@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import EventDetailClient from "@/components/events/merchant/EventDetailClient";
 import EventFundraiserPicker from "@/components/events/merchant/EventFundraiserPicker";
 import { loadOrganizationBrand } from "@/lib/eventRegistration/organizationBrand";
+import { eventVisibilityWhere } from "@/lib/auth/ownRecords";
 
 export default async function EventDetailPage({ params, searchParams }: { params: Promise<{ eventId: string }>; searchParams: Promise<{ created?: string }> }) {
   let auth;
@@ -24,7 +25,7 @@ export default async function EventDetailPage({ params, searchParams }: { params
 
   const { eventId } = await params;
   const { created } = await searchParams;
-  const event = await prisma.event.findFirst({ where: { id: eventId, churchId: auth.churchId, archivedAt: null }, select: { id: true, givingLinkId: true } });
+  const event = await prisma.event.findFirst({ where: { id: eventId, churchId: auth.churchId, archivedAt: null, ...(await eventVisibilityWhere(auth)) }, select: { id: true, givingLinkId: true } });
   if (!event) notFound();
   const organization = await loadOrganizationBrand(auth.churchId, event.givingLinkId);
 

@@ -24,14 +24,14 @@ export interface PledgeCampaignRow {
   createdAt: Date;
 }
 
-export async function loadPledgeCampaignsList(churchId: string, filters: { status?: string } = {}): Promise<PledgeCampaignRow[]> {
+export async function loadPledgeCampaignsList(churchId: string, filters: { status?: string; attributedUserId?: string } = {}): Promise<PledgeCampaignRow[]> {
   const campaigns = await prisma.pledgeCampaign.findMany({
     where: { churchId, ...(filters.status ? { status: filters.status } : {}) },
     orderBy: { createdAt: "desc" },
   });
   if (campaigns.length === 0) return [];
 
-  const progress = await Promise.all(campaigns.map((c) => computeCampaignProgress(churchId, c.id)));
+  const progress = await Promise.all(campaigns.map((c) => computeCampaignProgress(churchId, c.id, filters.attributedUserId)));
 
   return campaigns.map((c, i) => ({
     id: c.id,
@@ -41,7 +41,7 @@ export async function loadPledgeCampaignsList(churchId: string, filters: { statu
     status: c.status,
     fundId: c.fundId,
     fundName: c.fundName,
-    goalAmountCents: c.goalAmountCents,
+    goalAmountCents: filters.attributedUserId ? null : c.goalAmountCents,
     startDate: c.startDate,
     endDate: c.endDate,
     unitLabel: c.unitLabel,

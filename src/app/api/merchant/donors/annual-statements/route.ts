@@ -8,6 +8,7 @@ import { isValidEmail } from "@/lib/donors/donorContact";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
 import { computeAddressStatus } from "@/lib/donors/donorAddress";
+import { seesWholeOrganization } from "@/lib/auth/ownRecords";
 
 export async function GET(req: Request) {
   let auth;
@@ -21,6 +22,8 @@ export async function GET(req: Request) {
   if (!permissions.canView) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Covers the donor's giving to the whole organization, so not for someone limited to their own records.
+  if (!(await seesWholeOrganization(auth))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { searchParams } = new URL(req.url);
   const taxYear = parseInt(searchParams.get("year") || String(new Date().getFullYear() - 1), 10);
   const statementStatus = searchParams.get("statementStatus") || undefined;

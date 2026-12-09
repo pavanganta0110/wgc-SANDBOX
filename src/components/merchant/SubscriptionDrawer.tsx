@@ -14,9 +14,9 @@ import { getSubscriptionPermissions } from "@/lib/subscriptions/subscriptionPerm
 import SubscriptionActions from "@/components/merchant/SubscriptionActions";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
 
-export default async function SubscriptionDrawer({ subscriptionId, churchId }: { subscriptionId: string; churchId: string }) {
+export default async function SubscriptionDrawer({ subscriptionId, churchId, attributedUserId }: { subscriptionId: string; churchId: string; attributedUserId?: string }) {
   const { pw } = await getPaymentWording();
-  const [s, session] = await Promise.all([loadSubscriptionCandidates(churchId, { id: subscriptionId }).then((rows) => rows[0]), getSession()]);
+  const [s, session] = await Promise.all([loadSubscriptionCandidates(churchId, { id: subscriptionId, attributedUserId }).then((rows) => rows[0]), getSession()]);
   const permissions = getSubscriptionPermissions(session?.role);
 
   if (!s) {

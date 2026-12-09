@@ -255,7 +255,7 @@ export default async function SubscriptionsPage({
           )}
         </div>
 
-        {sp.id && <SubscriptionDrawer subscriptionId={sp.id} churchId={churchId} />}
+        {sp.id && <SubscriptionDrawer subscriptionId={sp.id} churchId={churchId} attributedUserId={scopedUserId} />}
       </div>
 
       {rows.length > 0 && <div className="mt-4"><Pagination page={page} pageCount={pageCount} total={totalCount} pageSize={PAGE_SIZE} /></div>}

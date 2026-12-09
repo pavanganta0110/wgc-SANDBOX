@@ -18,13 +18,16 @@ export default async function DonorDetailPanel({
   donorId,
   churchId,
   canAddNote,
+  attributedUserId,
 }: {
   donorId: string;
   churchId: string;
   canAddNote: boolean;
+  /** Set for someone limited to their own records: only that giving is shown. */
+  attributedUserId?: string;
 }) {
   const { pw } = await getPaymentWording();
-  const detail = await loadDonorDetail(donorId, churchId);
+  const detail = await loadDonorDetail(donorId, churchId, attributedUserId);
 
   if (!detail) {
     return (

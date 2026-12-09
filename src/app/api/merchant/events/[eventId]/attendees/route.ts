@@ -11,7 +11,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const { auth } = guard;
   const { eventId } = await params;
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event) return notFoundResponse();
 
   const { searchParams } = new URL(req.url);

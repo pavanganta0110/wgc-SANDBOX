@@ -76,11 +76,11 @@ export interface CampaignProgress {
  * data anomaly (e.g. a refund recorded before its original payment
  * syncs) can never produce a negative "amount raised."
  */
-export async function computeDirectDonationsCents(churchId: string, givingLinkId: string | null): Promise<number> {
+export async function computeDirectDonationsCents(churchId: string, givingLinkId: string | null, attributedUserId?: string): Promise<number> {
   if (!givingLinkId) return 0;
 
   const payments = await prisma.payment.findMany({
-    where: { churchId, givingLinkId, pledgeId: null, status: "SUCCEEDED" },
+    where: { churchId, givingLinkId, pledgeId: null, status: "SUCCEEDED", ...(attributedUserId ? { attributedUserId } : {}) },
     select: { donationAmountCents: true, amountCents: true, finixTransferId: true },
   });
   if (payments.length === 0) return 0;
@@ -105,20 +105,21 @@ export async function computeDirectDonationsCents(churchId: string, givingLinkId
  * counts are small (hundreds, not millions), so summing on every campaign
  * detail-page load is cheap and always exactly correct.
  */
-export async function computeCampaignProgress(churchId: string, pledgeCampaignId: string): Promise<CampaignProgress> {
+/** `attributedUserId` limits every figure to that person's pledges and gifts; the goal then has no percentage. */
+export async function computeCampaignProgress(churchId: string, pledgeCampaignId: string, attributedUserId?: string): Promise<CampaignProgress> {
   const [campaign, pledges] = await Promise.all([
     prisma.pledgeCampaign.findFirst({ where: { id: pledgeCampaignId, churchId }, select: { goalAmountCents: true, givingLinkId: true } }),
     prisma.pledge.findMany({
-      where: { churchId, pledgeCampaignId, status: { not: "CANCELED" } },
+      where: { churchId, pledgeCampaignId, status: { not: "CANCELED" }, ...(attributedUserId ? { attributedUserId } : {}) },
       select: { pledgeAmountCents: true, fulfilledAmountCents: true },
     }),
   ]);
 
   const totalPledgedCents = pledges.reduce((sum, p) => sum + p.pledgeAmountCents, 0);
   const totalFulfilledCents = pledges.reduce((sum, p) => sum + p.fulfilledAmountCents, 0);
-  const totalDirectDonationCents = await computeDirectDonationsCents(churchId, campaign?.givingLinkId ?? null);
+  const totalDirectDonationCents = await computeDirectDonationsCents(churchId, campaign?.givingLinkId ?? null, attributedUserId);
   const totalRaisedCents = totalFulfilledCents + totalDirectDonationCents;
-  const goalAmountCents = campaign?.goalAmountCents ?? null;
+  const goalAmountCents = attributedUserId ? null : (campaign?.goalAmountCents ?? null);
 
   return {
     pledgeCount: pledges.length,

@@ -4,6 +4,7 @@ import { logDashboardAction } from "@/lib/dashboardAudit";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { seesWholeOrganization } from "@/lib/auth/ownRecords";
 
 export async function GET(req: Request, { params }: { params: Promise<{ donorId: string }> }) {
   let auth;
@@ -17,6 +18,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ donorId:
   if (!permissions.canView) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Covers the donor's giving to the whole organization, so not for someone limited to their own records.
+  if (!(await seesWholeOrganization(auth))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { donorId } = await params;
   const donor = await prisma.donor.findFirst({ where: { id: donorId, churchId: auth.churchId } });

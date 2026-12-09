@@ -30,6 +30,8 @@ vi.mock("@/lib/auth/pageAccess", async () => {
   return {
     hasPermissionAsViewed: vi.fn(async (a, p) => hasPermission(a, p)),
     allowedAsViewed: vi.fn(async (a, check) => check(a)),
+    viewedContext: vi.fn(async (a) => a),
+    canReadOrganizationData: vi.fn((a) => a.role === "owner" || a.role === "admin"),
   };
 });
 vi.mock("@/lib/campaigns/campaignAccess", () => ({ campaignVisibilityWhere: vi.fn().mockResolvedValue({}) }));

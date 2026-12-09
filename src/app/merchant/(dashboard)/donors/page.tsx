@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
 import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
@@ -275,12 +275,14 @@ export default async function DonorsPage({
       <div className="flex flex-wrap items-center gap-2 mb-6">
         <h2 className="text-lg font-bold text-slate-900">{pw("Donors")}</h2>
         <PinButton />
-        <Link
-          href="/merchant/donors/annual-statements"
-          className="text-sm font-semibold text-blue-600 hover:underline"
-        >
-          {pw("Annual Donation Statements")}
-        </Link>
+        {!scopedDonorIds && (
+          <Link
+            href="/merchant/donors/annual-statements"
+            className="text-sm font-semibold text-blue-600 hover:underline"
+          >
+            {pw("Annual Donation Statements")}
+          </Link>
+        )}
         {permissions.canReviewMatches && pendingMatchCount > 0 && (
           <Link
             href="/merchant/donors/matches"
@@ -741,10 +743,11 @@ export default async function DonorsPage({
             />
           )}
         </div>
-        {sp.id && (
+        {sp.id && (!scopedDonorIds || scopedDonorIds.includes(sp.id)) && (
           <DonorDetailPanel
             donorId={sp.id}
             churchId={churchId}
+            attributedUserId={resolveScopedUserId(auth, viewScope) ?? undefined}
             canAddNote={permissions.canAddNote}
           />
         )}

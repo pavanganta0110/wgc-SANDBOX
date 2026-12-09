@@ -35,7 +35,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ campaig
   const ownerId = resolveScopedUserId(auth, await resolveViewScope(auth));
 
   const [progress, pledges] = await Promise.all([
-    computeCampaignProgress(auth.churchId, campaignId),
+    computeCampaignProgress(auth.churchId, campaignId, ownerId ?? undefined),
     loadPledgesList(auth.churchId, { pledgeCampaignId: campaignId, attributedUserId: ownerId ?? undefined }),
   ]);
 

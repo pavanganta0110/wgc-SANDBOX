@@ -4,6 +4,8 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { toSafeErrorResponse } from "@/lib/utils/errorNormalizer";
+import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveViewScope } from "@/lib/auth/viewScope";
 
 /** Donor typeahead AND browse-all. With a query, does a name/email/phone
  * contains-match capped at 50 (used by donor-picker UI e.g. Record External
@@ -31,9 +33,12 @@ export async function GET(req: Request) {
   const BROWSE_LIMIT = 500;
   const SEARCH_LIMIT = 50;
 
+  // A fundraiser can only search the donors tied to their own gifts.
+  const own = await resolveScopedDonorIds(auth, await resolveViewScope(auth));
   const donors = await prisma.donor.findMany({
     where: {
       churchId: auth.churchId,
+      ...(own ? { id: { in: own } } : {}),
       archivedAt: null,
       ...(hasQuery
         ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { phone: { contains: q } }] }

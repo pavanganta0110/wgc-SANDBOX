@@ -8,6 +8,8 @@ import { validationError } from "@/lib/utils/validationError";
 import { loadPledgeCampaignsList } from "@/lib/pledges/loadPledgeCampaignsList";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { generatePublicSlug } from "@/lib/givingLinks/validation";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { resolveViewScope } from "@/lib/auth/viewScope";
 
 export async function GET(req: Request) {
   let auth;
@@ -26,7 +28,7 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || undefined;
-  const campaigns = await loadPledgeCampaignsList(auth.churchId, { status });
+  const campaigns = await loadPledgeCampaignsList(auth.churchId, { status, attributedUserId: resolveScopedUserId(auth, await resolveViewScope(auth)) ?? undefined });
   return NextResponse.json({ campaigns });
 }
 

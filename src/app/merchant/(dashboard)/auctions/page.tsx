@@ -5,6 +5,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import NewAuctionForm from "./NewAuctionForm";
+import { auctionVisibilityWhere } from "@/lib/auth/ownRecords";
 
 const STATUS_STYLES: Record<string, string> = {
   DRAFT: "bg-slate-100 text-slate-700",
@@ -23,7 +24,7 @@ export default async function AuctionsPage() {
   }
   if (!hasPermission(auth, "canViewEvents")) redirect("/merchant/dashboard");
 
-  const auctions = await prisma.auction.findMany({ where: { churchId: auth.churchId }, orderBy: { startsAt: "desc" }, take: 200 });
+  const auctions = await prisma.auction.findMany({ where: { churchId: auth.churchId, ...(await auctionVisibilityWhere(auth)) }, orderBy: { startsAt: "desc" }, take: 200 });
   const counts = await prisma.auctionItem.groupBy({ by: ["auctionId"], where: { auctionId: { in: auctions.map((a) => a.id) } }, _count: { _all: true } });
   const itemCount = new Map(counts.map((c) => [c.auctionId, c._count._all]));
 

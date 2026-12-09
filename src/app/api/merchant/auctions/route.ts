@@ -5,13 +5,14 @@ import { logDashboardAction } from "@/lib/dashboardAudit";
 import { guardAuctionsRoute } from "@/lib/auctions/merchantGuard";
 import { generateAuctionSlug, validateAuctionInput } from "@/lib/auctions/auctionConfig";
 import { publicAuctionUrl } from "@/lib/auctions/auctionEmails";
+import { auctionVisibilityWhere } from "@/lib/auth/ownRecords";
 
 export async function GET() {
   const guard = await guardAuctionsRoute("canViewEvents");
   if ("response" in guard) return guard.response;
   const { auth } = guard;
 
-  const auctions = await prisma.auction.findMany({ where: { churchId: auth.churchId }, orderBy: { startsAt: "desc" }, take: 200 });
+  const auctions = await prisma.auction.findMany({ where: { churchId: auth.churchId, ...(await auctionVisibilityWhere(auth)) }, orderBy: { startsAt: "desc" }, take: 200 });
   const ids = auctions.map((a) => a.id);
   const [itemGroups, bidderGroups] = await Promise.all([
     prisma.auctionItem.groupBy({ by: ["auctionId"], where: { auctionId: { in: ids } }, _count: { _all: true } }),

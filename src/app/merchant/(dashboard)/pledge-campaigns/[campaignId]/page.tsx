@@ -35,7 +35,7 @@ export default async function PledgeCampaignDetailPage({ params }: { params: Pro
   if (!campaign) notFound();
 
   const [progress, pledges, donors] = await Promise.all([
-    computeCampaignProgress(auth.churchId, campaignId),
+    computeCampaignProgress(auth.churchId, campaignId, ownerId ?? undefined),
     loadPledgesList(auth.churchId, { pledgeCampaignId: campaignId, attributedUserId: ownerId ?? undefined }),
     prisma.donor.findMany({ where: { churchId: auth.churchId, archivedAt: null, ...(donorIds ? { id: { in: donorIds } } : {}) }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" }, take: 500 }),
   ]);

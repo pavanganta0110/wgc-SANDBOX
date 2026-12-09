@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // a team member by setting the owner of the event's own giving pages.
 let session: Record<string, unknown>;
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: async () => session }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 const logDashboardAction = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/dashboardAudit", () => ({ logDashboardAction: (...a: unknown[]) => logDashboardAction(...a) }));
 

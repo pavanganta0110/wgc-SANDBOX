@@ -12,7 +12,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const { auth } = guard;
   const { eventId, attendeeId } = await params;
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event) return notFoundResponse();
 
   const body = await req.json().catch(() => null);

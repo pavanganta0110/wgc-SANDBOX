@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   const { auth } = guard;
   const { eventId } = await params;
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event || event.archivedAt) return notFoundResponse();
 
   const [addOns, stats] = await Promise.all([
@@ -95,7 +95,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const { auth } = guard;
   const { eventId } = await params;
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event || event.archivedAt) return notFoundResponse();
 
   const body = await req.json().catch(() => null);
@@ -218,7 +218,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
   const { auth } = guard;
   const { eventId } = await params;
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event || event.archivedAt) return notFoundResponse();
 
   await prisma.event.update({ where: { id: event.id }, data: { status: "ARCHIVED", archivedAt: new Date() } });

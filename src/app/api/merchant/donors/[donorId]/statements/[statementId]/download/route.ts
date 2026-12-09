@@ -5,6 +5,7 @@ import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import { renderStatementPdf } from "@/lib/donors/generateStatement";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { isAuthError } from "@/lib/auth/errors";
+import { seesWholeOrganization } from "@/lib/auth/ownRecords";
 
 // Gated by the organization's own authenticated session — no public secure
 // token/link system here. Simpler than a signed-URL scheme, and access
@@ -22,6 +23,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ donorId:
   if (!permissions.canView) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Covers the donor's giving to the whole organization, so not for someone limited to their own records.
+  if (!(await seesWholeOrganization(auth))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { donorId, statementId } = await params;
   const statement = await prisma.annualDonationStatement.findFirst({ where: { id: statementId, donorId, churchId: auth.churchId } });

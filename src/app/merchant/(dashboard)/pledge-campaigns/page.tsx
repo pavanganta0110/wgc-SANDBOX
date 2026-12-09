@@ -7,6 +7,8 @@ import { isAuthError } from "@/lib/auth/errors";
 import { hasPermissionAsViewed } from "@/lib/auth/pageAccess";
 import { formatCalendarDateUTC } from "@/lib/formatDateTimeCDT";
 import { loadPledgeCampaignsList } from "@/lib/pledges/loadPledgeCampaignsList";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { resolveViewScope } from "@/lib/auth/viewScope";
 
 function SummaryCard({ label, value, sublabel }: { label: string; value: string; sublabel?: string }) {
   return (
@@ -29,7 +31,7 @@ export default async function PledgeCampaignsPage({ searchParams }: { searchPara
   if (!(await hasPermissionAsViewed(auth, "canViewPledges"))) redirect("/merchant/dashboard");
 
   const { status } = await searchParams;
-  const campaigns = await loadPledgeCampaignsList(auth.churchId, { status });
+  const campaigns = await loadPledgeCampaignsList(auth.churchId, { status, attributedUserId: resolveScopedUserId(auth, await resolveViewScope(auth)) ?? undefined });
 
   const activeCampaigns = campaigns.filter((c) => c.status === "ACTIVE");
   const totalPledgedCents = campaigns.reduce((sum, c) => sum + c.totalPledgedCents, 0);

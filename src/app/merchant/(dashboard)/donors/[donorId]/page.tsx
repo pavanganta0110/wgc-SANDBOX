@@ -236,6 +236,7 @@ export default async function DonorProfilePage({
           canAddNote={permissions.canAddNote}
           canMerge={permissions.canMerge}
           canGenerateStatements={permissions.canGenerateStatements}
+          wholeOrganization={!scopedUserId}
           canSendStatements={permissions.canSendStatements}
           canViewDonorAddress={hasPermission(auth, "canViewDonorAddress")}
           canEditDonorAddress={hasPermission(auth, "canEditDonorAddress")}
@@ -283,18 +284,20 @@ async function OverviewTab({
   canAddNote,
   canMerge,
   canGenerateStatements,
+  wholeOrganization,
   canSendStatements,
   canViewDonorAddress,
   canEditDonorAddress,
   canConfirmDonorAddress,
 }: any) {
   const { pw } = await getPaymentWording();
-  const trend = await loadDonationTrend(churchId, undefined, "monthly");
+  // The charts and statements cover all giving, so someone limited to their own records does not get them.
+  const trend = wholeOrganization ? await loadDonationTrend(churchId, undefined, "monthly") : [];
   const primaryInstrument = instruments[0] ?? null;
   const instrumentIds = instruments.map((i: any) => i.finixPaymentInstrumentId);
   const [fundBreakdown, methodMix] = await Promise.all([
-    loadDonorFundBreakdown(donor.id, churchId),
-    loadDonorPaymentMethodMix(instrumentIds, churchId),
+    wholeOrganization ? loadDonorFundBreakdown(donor.id, churchId) : [],
+    wholeOrganization ? loadDonorPaymentMethodMix(instrumentIds, churchId) : [],
   ]);
 
   return (
@@ -318,9 +321,11 @@ async function OverviewTab({
             <Row label="Disputed Exposure" value={formatCents(aggregates.disputedAmountCents)} />
           </div>
         </Card>
-        <Card title={pw("Donation Trend")}>
-          <DonationTrendChart data={trend} />
-        </Card>
+        {wholeOrganization && (
+          <Card title={pw("Donation Trend")}>
+            <DonationTrendChart data={trend} />
+          </Card>
+        )}
         <StudentsSupportedCard donorId={donor.id} churchId={churchId} />
         {fundBreakdown.length > 0 && (
           <Card title="Fund/Campaign Breakdown">
@@ -407,15 +412,17 @@ async function OverviewTab({
         <Card title="Internal Notes">
           <DonorNotesList donorId={donor.id} initialNotes={notes} editable={canAddNote} limit={3} />
         </Card>
-        <Card title={pw("Year-End Donation Statements")}>
-          <DonorStatementsPanel
-            donorId={donor.id}
-            donorName={donor.anonymousPreference ? pw("Anonymous Donor") : formatPersonName(donor.name)}
-            donorEmail={donor.email}
-            canGenerate={canGenerateStatements}
-            canSend={canSendStatements}
-          />
-        </Card>
+        {wholeOrganization && (
+          <Card title={pw("Year-End Donation Statements")}>
+            <DonorStatementsPanel
+              donorId={donor.id}
+              donorName={donor.anonymousPreference ? pw("Anonymous Donor") : formatPersonName(donor.name)}
+              donorEmail={donor.email}
+              canGenerate={canGenerateStatements}
+              canSend={canSendStatements}
+            />
+          </Card>
+        )}
       </div>
     </div>
   );

@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockAuth = vi.fn();
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: () => mockAuth() }));
 vi.mock("@/lib/auth/permissions", () => ({ requirePermission: vi.fn() }));
+vi.mock("@/lib/auth/viewScope", () => ({ resolveViewScope: vi.fn().mockResolvedValue({ effective: { kind: "organization" } }) }));
+const ownDonorIds = vi.fn();
+vi.mock("@/lib/auth/scopes", () => ({ resolveScopedDonorIds: () => ownDonorIds() }));
 
 const mockFindMany = vi.fn();
 vi.mock("@/lib/prisma", () => ({ prisma: { donor: { findMany: (...args: unknown[]) => mockFindMany(...args) } } }));
@@ -21,9 +24,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAuth.mockResolvedValue({ userId: "user-1", churchId: "church-a" });
   mockFindMany.mockResolvedValue([]);
+  ownDonorIds.mockResolvedValue(null);
 });
 
 describe("GET /api/merchant/donors/search", () => {
+  it("searches only a fundraiser's own donors", async () => {
+    ownDonorIds.mockResolvedValue(["d1", "d2"]);
+    const { GET } = await loadModule();
+    await GET(req("jordan"));
+    expect(mockFindMany.mock.calls[0][0].where).toMatchObject({ churchId: "church-a", id: { in: ["d1", "d2"] } });
+  });
+
   it("with no query, browses the org's donors alphabetically, capped at 500, scoped to churchId", async () => {
     const { GET } = await loadModule();
     await GET(req());

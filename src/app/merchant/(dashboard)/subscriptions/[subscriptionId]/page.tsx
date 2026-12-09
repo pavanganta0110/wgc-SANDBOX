@@ -18,6 +18,9 @@ import SubscriptionActions from "@/components/merchant/SubscriptionActions";
 import SubscriptionDonorMatcher from "@/components/merchant/SubscriptionDonorMatcher";
 import { needsReconciliation, reconcileSubscription } from "@/lib/subscriptions/subscriptionReconciliation";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
+import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
+import { resolveScopedUserId } from "@/lib/auth/scopes";
+import { resolveViewScope } from "@/lib/auth/viewScope";
 
 const TABS = [
   { key: "overview", label: "Overview" },
@@ -75,7 +78,10 @@ export default async function SubscriptionDetailPage({
     await reconcileSubscription(staleCheck.finixSubscriptionId);
   }
 
-  const [s] = await loadSubscriptionCandidates(churchId, { id: subscriptionId });
+  const auth = await requireMerchantSession();
+  // Someone limited to their own records can open only their own subscriptions.
+  const attributedUserId = resolveScopedUserId(auth, await resolveViewScope(auth)) ?? undefined;
+  const [s] = await loadSubscriptionCandidates(churchId, { id: subscriptionId, attributedUserId });
   if (!s) notFound();
 
   const tabLink = (key: TabKey) => `/merchant/subscriptions/${subscriptionId}?tab=${key}`;

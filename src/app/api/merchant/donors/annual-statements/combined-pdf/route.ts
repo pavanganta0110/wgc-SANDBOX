@@ -5,6 +5,7 @@ import { isAuthError } from "@/lib/auth/errors";
 import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { renderCombinedStatementsPdf } from "@/lib/donors/generateStatement";
+import { seesWholeOrganization } from "@/lib/auth/ownRecords";
 
 /** Statements per downloadable PDF — keeps rendering inside a serverless time/memory budget. Larger years download in numbered parts. */
 const STATEMENTS_PER_PART = 100;
@@ -31,6 +32,8 @@ export async function GET(req: Request) {
   if (!permissions.canView || !permissions.canExport) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Covers the donor's giving to the whole organization, so not for someone limited to their own records.
+  if (!(await seesWholeOrganization(auth))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
   const year = parseInt(searchParams.get("year") || "", 10);

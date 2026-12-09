@@ -19,7 +19,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   const { auth } = guard;
   const { eventId } = await params;
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event || event.archivedAt) return notFoundResponse();
 
   const body = await req.json().catch(() => null);
@@ -52,7 +52,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const { auth } = guard;
   const { eventId } = await params;
 
-  const event = await loadOwnedEvent(auth.churchId, eventId);
+  const event = await loadOwnedEvent(auth, eventId);
   if (!event || event.archivedAt) return notFoundResponse();
 
   const body = await req.json().catch(() => null);

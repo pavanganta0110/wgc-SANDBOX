@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { requirePermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
+import { canSeeDonor } from "@/lib/auth/ownRecords";
 
 /** Returns just a donor's mailing address (never other financial fields) —
  * used to prefill address on flows like Record External Donation when an
@@ -20,6 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ donorId
   }
 
   const { donorId } = await params;
+  if (!(await canSeeDonor(auth, donorId))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const donor = await prisma.donor.findFirst({
     where: { id: donorId, churchId: auth.churchId },
     select: {
