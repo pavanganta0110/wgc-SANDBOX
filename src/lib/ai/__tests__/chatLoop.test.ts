@@ -10,6 +10,8 @@ const runChatTool = vi.fn();
 vi.mock("../chatTools", () => ({ CHAT_TOOLS: [], runChatTool: (...a: unknown[]) => runChatTool(...a) }));
 vi.mock("../actionTools", () => ({ ACTION_TOOLS: [], ToolInputError: class extends Error {}, isActionTool: () => false, runActionTool: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+const hasAskAddon = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/billing/aiAddon", () => ({ hasAskAddon }));
 
 const session = vi.fn();
 vi.mock("@/lib/auth/requireMerchantSession", () => ({ requireMerchantSession: () => session() }));
@@ -27,6 +29,7 @@ const ask = (text: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("AI_CHAT_ENABLED", "true");
+  hasAskAddon.mockResolvedValue(true);
   vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
   session.mockResolvedValue(auth);
   usage.reserveQuestion.mockResolvedValue({ ok: true, id: "row_1" });
@@ -56,6 +59,15 @@ describe("answerQuestion", () => {
 });
 
 describe("POST /api/merchant/ask", () => {
+  it("asks the model nothing when the organization has not added Ask WGC", async () => {
+    session.mockResolvedValue({ churchId: "org_1", userId: "u1", role: "owner" });
+    hasAskAddon.mockResolvedValue(false);
+    const { POST } = await import("@/app/api/merchant/ask/route");
+    const res = await POST(new Request("http://x/api/merchant/ask", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", text: "hi" }] }) }));
+    expect(res.status).toBe(402);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("is not found when the chat is switched off", async () => {
     vi.stubEnv("AI_CHAT_ENABLED", "false");
     expect((await ask("hi")).status).toBe(404);

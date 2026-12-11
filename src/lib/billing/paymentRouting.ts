@@ -23,7 +23,8 @@ export type WgcChargeType =
   | "WGC_INVOICE_USAGE"
   | "WGC_PLAN_UPGRADE"
   | "WGC_SMS_ADDON_SUBSCRIPTION"
-  | "WGC_SMS_ADDON_OVERAGE";
+  | "WGC_SMS_ADDON_OVERAGE"
+  | "WGC_AI_ADDON_SUBSCRIPTION";
 
 export type MerchantChargeType =
   | "MERCHANT_DONATION"
@@ -41,6 +42,7 @@ const WGC_CHARGE_TYPES: ReadonlySet<ChargeType> = new Set<ChargeType>([
   "WGC_PLAN_UPGRADE",
   "WGC_SMS_ADDON_SUBSCRIPTION",
   "WGC_SMS_ADDON_OVERAGE",
+  "WGC_AI_ADDON_SUBSCRIPTION",
 ]);
 
 export function isWgcChargeType(chargeType: ChargeType): chargeType is WgcChargeType {

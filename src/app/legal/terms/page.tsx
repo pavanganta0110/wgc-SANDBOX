@@ -190,6 +190,36 @@ export default function TermsPage() {
                 </Link>{" "}
                 explains what is shared with the AI provider.
               </p>
+              <h3 id="ask-wgc" className="text-lg font-bold text-wgc-navy-900 mt-6 mb-3">Ask WGC Add-on</h3>
+              <p>
+                &ldquo;Ask WGC&rdquo; is an optional paid add-on. It is not part of the WGC platform subscription and is only started when
+                an authorized user of Organization chooses to add it.
+              </p>
+              <ul className="list-disc pl-6 space-y-2 mt-4">
+                <li>
+                  <strong>Price:</strong> $15 per month. By adding it, Organization authorizes WGC to charge that amount every month to
+                  the payment method on file for its WGC subscription, until Organization cancels.
+                </li>
+                <li>
+                  <strong>Cancelling:</strong> Organization can cancel at any time under Billing. Ask WGC turns off right away and no
+                  further charges are made. Amounts already charged are not refunded, including for a partly used month, except where
+                  required by law.
+                </li>
+                <li>
+                  <strong>Failed payments:</strong> if a monthly charge fails, WGC may turn Ask WGC off until it is paid. This does not
+                  by itself stop Organization from accepting payments.
+                </li>
+                <li>
+                  <strong>Fair use:</strong> each organization has a monthly usage limit. If it is reached, the assistant pauses until
+                  the next month and the rest of the dashboard keeps working.
+                </li>
+                <li>
+                  <strong>Price changes:</strong> WGC will give at least 30 days&rsquo; notice before raising the price.
+                </li>
+                <li>
+                  <strong>No advice:</strong> Ask WGC&rsquo;s answers are not accounting, tax or legal advice.
+                </li>
+              </ul>
             </section>
 
             <section>

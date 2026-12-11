@@ -12,6 +12,9 @@ import { getFeeRates } from "@/lib/giving/merchantRates";
 import CancelSubscriptionButton from "@/components/billing/CancelSubscriptionButton";
 import ActivationForm from "@/components/billing/ActivationForm";
 import SmsAddonCard from "@/components/billing/SmsAddonCard";
+import AskAddonCard from "@/components/billing/AskAddonCard";
+import { loadAskAddonCard } from "@/lib/billing/aiAddonCard";
+import { isAiChatEnabled } from "@/lib/ai/chat";
 import { createBillingActivationToken } from "@/lib/billing/billingActivation";
 import { redirect } from "next/navigation";
 import { getPaymentWording } from "@/lib/settings/paymentWording";
@@ -67,6 +70,7 @@ export default async function SubscriptionPage() {
 
   const plan = subscription ? await prisma.wgcPricingVersion.findUnique({ where: { id: subscription.priceVersionId } }) : null;
   const isPromotional = Boolean(entitlement) && subscription?.status === "TRIALING";
+  const askAddon = isAiChatEnabled() ? await loadAskAddonCard(auth) : null;
 
   if (church?.billingSetupStatus === "APPROVED_BILLING_REQUIRED" && !subscription?.finixSubscriptionId) {
     // Only the owner can actually complete activation (mirrors
@@ -184,13 +188,15 @@ export default async function SubscriptionPage() {
         </div>
       )}
 
+      {askAddon && <AskAddonCard data={askAddon} />}
+
       {billingAccount?.status === "ACTIVE" && <SmsAddonCard />}
 
       {canViewHistory && charges.length > 0 && (
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-6">
           <div className="px-6 py-4 border-b border-slate-100">
             <h3 className="text-sm font-bold text-slate-900">Billing History</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Your organization&rsquo;s WGC platform-subscription charges only.</p>
+            <p className="text-xs text-slate-400 mt-0.5">Your organization&rsquo;s WGC subscription and add-on charges.</p>
           </div>
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
@@ -205,7 +211,7 @@ export default async function SubscriptionPage() {
               {charges.map((c) => (
                 <tr key={c.id}>
                   <td className="px-6 py-2">{formatDate(c.succeededAt ?? c.attemptedAt)}</td>
-                  <td className="px-6 py-2">{titleCase(c.chargeType.replace(/_/g, " "))}</td>
+                  <td className="px-6 py-2">{c.chargeType === "AI_ADDON_SUBSCRIPTION" ? "Ask WGC" : titleCase(c.chargeType.replace(/_/g, " "))}</td>
                   <td className="px-6 py-2">{formatCents(c.amountCents)}</td>
                   <td className="px-6 py-2"><StateBadge state={c.status} /></td>
                 </tr>

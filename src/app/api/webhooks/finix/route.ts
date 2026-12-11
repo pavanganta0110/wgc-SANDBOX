@@ -1645,6 +1645,12 @@ export async function POST(req: Request) {
         await markBillingEventCompleted();
         return NextResponse.json({ message: "SMS add-on billing event processed" }, { status: 200 });
       }
+
+      const { handleAiAddonWebhookEvent } = await import("@/lib/billing/aiAddonWebhook");
+      if (await handleAiAddonWebhookEvent(data)) {
+        await markBillingEventCompleted();
+        return NextResponse.json({ message: "Ask WGC add-on billing event processed" }, { status: 200 });
+      }
     } catch (wgcBillingError) {
       console.error("WGC subscription webhook handling failed:", wgcBillingError);
       // Fall through to the existing logic below rather than failing the

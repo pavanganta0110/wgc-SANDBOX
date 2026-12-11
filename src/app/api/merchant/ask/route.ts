@@ -7,6 +7,7 @@ import { loadEmbeddedMenu } from "@/lib/ai/embeddedMenuForChat";
 import { describePage } from "@/lib/ai/pageContext";
 import { answerQuestion, containsSensitiveNumber, isAiChatEnabled, parseTurns } from "@/lib/ai/chat";
 import { finishQuestion, reserveQuestion } from "@/lib/ai/usageLimit";
+import { hasAskAddon } from "@/lib/billing/aiAddon";
 
 export const maxDuration = 60;
 
@@ -24,6 +25,10 @@ export async function POST(req: Request) {
   } catch (err) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
+  }
+
+  if (!(await hasAskAddon(auth.churchId))) {
+    return NextResponse.json({ error: "Add Ask WGC in Billing to use the assistant." }, { status: 402 });
   }
 
   const body = (await req.json().catch(() => null)) as { messages?: unknown; model?: unknown; page?: unknown } | null;

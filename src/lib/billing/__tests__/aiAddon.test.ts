@@ -1,0 +1,143 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const db = vi.hoisted(() => ({
+  church: { findUnique: vi.fn() },
+  wgcBillingAccount: { findUnique: vi.fn() },
+  aiAddonSubscription: { upsert: vi.fn(), updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
+  billingCharge: { findUnique: vi.fn(), create: vi.fn() },
+}));
+const finix = vi.hoisted(() => ({ createSubscription: vi.fn(), cancelSubscription: vi.fn(), listSubscriptions: vi.fn() }));
+
+vi.mock("@/lib/prisma", () => ({ prisma: db }));
+vi.mock("@/lib/finix/client", () => ({ finixClient: finix }));
+vi.mock("@/lib/billing/billingAudit", () => ({ logBillingAuditEvent: vi.fn() }));
+vi.mock("@/lib/billing/paymentRouting", () => ({
+  resolveProcessingMerchant: vi.fn(async () => ({ merchantId: "MU_wgc" })),
+  buildTrustedFinixTags: () => ({ wgc_organization_id: "org_1", wgc_charge_type: "WGC_AI_ADDON_SUBSCRIPTION" }),
+  buildIdempotencyKey: (...parts: string[]) => parts.join(":"),
+}));
+
+import { addonGivesAccess, cancelAskAddon, subscribeToAskAddon } from "@/lib/billing/aiAddon";
+import { handleAiAddonWebhookEvent } from "@/lib/billing/aiAddonWebhook";
+
+const org = { organizationId: "org_1" };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  db.church.findUnique.mockResolvedValue({ partnerId: null });
+  db.wgcBillingAccount.findUnique.mockResolvedValue({ status: "ACTIVE", billingIdentityId: "ID1", billingPaymentInstrumentId: "PI1" });
+  db.aiAddonSubscription.updateMany.mockResolvedValue({ count: 1 });
+  finix.createSubscription.mockResolvedValue({ id: "sub_1", state: "ACTIVE" });
+});
+
+describe("adding Ask WGC", () => {
+  it("charges $15 a month to the payment method on file", async () => {
+    await subscribeToAskAddon(org);
+    expect(finix.createSubscription).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 1500, billing_interval: "MONTHLY", linked_to: "MU_wgc", buyer_details: { identity_id: "ID1", instrument_id: "PI1" } })
+    );
+    expect(db.aiAddonSubscription.update).toHaveBeenCalledWith({ where: org, data: { status: "ACTIVE", finixSubscriptionId: "sub_1" } });
+  });
+
+  it("never charges an organization billed through a partner", async () => {
+    db.church.findUnique.mockResolvedValue({ partnerId: "partner_1" });
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/software provider/);
+    expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it("needs a payment method on file", async () => {
+    db.wgcBillingAccount.findUnique.mockResolvedValue(null);
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/payment method/);
+    expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it("does not charge again when it is already active", async () => {
+    db.aiAddonSubscription.updateMany.mockResolvedValue({ count: 0 });
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE" });
+    await subscribeToAskAddon(org);
+    expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it("does not charge again while an earlier sign-up has no answer", async () => {
+    db.aiAddonSubscription.updateMany.mockResolvedValue({ count: 0 });
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "INCOMPLETE", updatedAt: new Date(), pastFinixSubscriptionIds: [] });
+    finix.listSubscriptions.mockResolvedValue({ _embedded: { subscriptions: [] } });
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/confirming/);
+    expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it("picks up a subscription Finix did create when the answer was lost", async () => {
+    db.aiAddonSubscription.updateMany.mockResolvedValue({ count: 0 });
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "INCOMPLETE", updatedAt: new Date(), pastFinixSubscriptionIds: [] });
+    finix.listSubscriptions.mockResolvedValue({
+      _embedded: { subscriptions: [{ id: "sub_found", state: "ACTIVE", tags: { wgc_organization_id: "org_1", wgc_charge_type: "WGC_AI_ADDON_SUBSCRIPTION" } }] },
+    });
+    await subscribeToAskAddon(org);
+    expect(db.aiAddonSubscription.update).toHaveBeenCalledWith({ where: org, data: { status: "ACTIVE", finixSubscriptionId: "sub_found" } });
+    expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it("can be retried after a decline, but not after an unclear failure", async () => {
+    finix.createSubscription.mockRejectedValue(Object.assign(new Error("declined"), { status: 402 }));
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/nothing was charged/);
+    expect(db.aiAddonSubscription.update).toHaveBeenCalledWith({ where: org, data: { status: "NOT_STARTED" } });
+
+    db.aiAddonSubscription.update.mockClear();
+    finix.createSubscription.mockRejectedValue(new Error("timeout"));
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/confirming/);
+    expect(db.aiAddonSubscription.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelling Ask WGC", () => {
+  it("stops the charge at Finix, then turns it off", async () => {
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE", finixSubscriptionId: "sub_1" });
+    await cancelAskAddon(org);
+    expect(finix.cancelSubscription).toHaveBeenCalledWith("sub_1");
+    expect(db.aiAddonSubscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "CANCELED" }) }));
+  });
+
+  it("stays active if Finix could not cancel", async () => {
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE", finixSubscriptionId: "sub_1" });
+    finix.cancelSubscription.mockRejectedValue(new Error("down"));
+    await expect(cancelAskAddon(org)).rejects.toThrow("down");
+    expect(db.aiAddonSubscription.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("access", () => {
+  it("is on while paid or within the grace period, otherwise off", () => {
+    const later = new Date(Date.now() + 1000);
+    const earlier = new Date(Date.now() - 1000);
+    expect(addonGivesAccess({ status: "ACTIVE", gracePeriodEndsAt: null })).toBe(true);
+    expect(addonGivesAccess({ status: "PAST_DUE", gracePeriodEndsAt: later })).toBe(true);
+    expect(addonGivesAccess({ status: "PAST_DUE", gracePeriodEndsAt: earlier })).toBe(false);
+    expect(addonGivesAccess({ status: "CANCELED", gracePeriodEndsAt: null })).toBe(false);
+    expect(addonGivesAccess({ status: "INCOMPLETE", gracePeriodEndsAt: null })).toBe(false);
+    expect(addonGivesAccess(null)).toBe(false);
+  });
+});
+
+describe("monthly charge webhooks", () => {
+  const row = { id: "r1", organizationId: "org_1", status: "ACTIVE", finixSubscriptionId: "sub_1", monthlyAmountCents: 1500, currency: "USD" };
+  const event = (state: string, subscription = "sub_1") => ({ id: "TR1", subscription, state, amount: 1500 });
+
+  it("ignores charges that are not this add-on's", async () => {
+    db.aiAddonSubscription.findFirst.mockResolvedValue(null);
+    expect(await handleAiAddonWebhookEvent(event("SUCCEEDED", "other"))).toBe(false);
+  });
+
+  it("records a failed charge and starts the grace period", async () => {
+    db.aiAddonSubscription.findFirst.mockResolvedValue(row);
+    expect(await handleAiAddonWebhookEvent(event("FAILED"))).toBe(true);
+    expect(db.billingCharge.create).toHaveBeenCalledWith({ data: expect.objectContaining({ status: "FAILED", amountCents: 1500 }) });
+    expect(db.aiAddonSubscription.update).toHaveBeenCalledWith({ where: { id: "r1" }, data: expect.objectContaining({ status: "PAST_DUE" }) });
+  });
+
+  it("does not switch a cancelled add-on back on", async () => {
+    db.aiAddonSubscription.findFirst.mockResolvedValue({ ...row, status: "CANCELED" });
+    await handleAiAddonWebhookEvent(event("SUCCEEDED"));
+    expect(db.billingCharge.create).toHaveBeenCalled();
+    expect(db.aiAddonSubscription.update).not.toHaveBeenCalled();
+  });
+});

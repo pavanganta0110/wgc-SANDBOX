@@ -1,0 +1,161 @@
+import { prisma } from "@/lib/prisma";
+import { finixClient } from "@/lib/finix/client";
+import { isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
+import { buildTrustedFinixTags, resolveProcessingMerchant } from "@/lib/billing/paymentRouting";
+import { logBillingAuditEvent } from "@/lib/billing/billingAudit";
+import { AI_ADDON_MONTHLY_CENTS, AI_ADDON_TERMS_VERSION } from "@/lib/billing/aiAddonPlan";
+
+/**
+ * The paid Ask WGC add-on: its own monthly Finix subscription on the card or bank already on file for the
+ * organization's WGC billing. Only subscribe() ever creates a Finix subscription.
+ */
+
+const CHARGE_TYPE = "WGC_AI_ADDON_SUBSCRIPTION" as const;
+/** How long an unanswered sign-up must be before, with nothing found at Finix, it may be tried again. */
+const RETRY_AFTER_MS = 15 * 60_000;
+const CONFIRMING = "We're still confirming your last sign-up. Please don't try again yet; contact support@wgcpayments.com if this continues.";
+
+export class AiAddonError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AiAddonError";
+  }
+}
+
+type Row = { status: string; gracePeriodEndsAt: Date | null } | null;
+
+/** Paid up, or a failed payment still inside its grace period. */
+export function addonGivesAccess(row: Row, now = new Date()): boolean {
+  if (!row) return false;
+  if (row.status === "ACTIVE") return true;
+  return row.status === "PAST_DUE" && !!row.gracePeriodEndsAt && row.gracePeriodEndsAt > now;
+}
+
+export async function hasAskAddon(organizationId: string): Promise<boolean> {
+  return addonGivesAccess(
+    await prisma.aiAddonSubscription.findUnique({ where: { organizationId }, select: { status: true, gracePeriodEndsAt: true } })
+  );
+}
+
+type Actor = { organizationId: string; userId?: string; email?: string };
+
+export async function subscribeToAskAddon({ organizationId, userId, email }: Actor) {
+  const church = await prisma.church.findUnique({ where: { id: organizationId }, select: { partnerId: true } });
+  if (!church) throw new AiAddonError("Organization not found.");
+  // A partner pays for its organizations, so they are never charged here.
+  if (church.partnerId) throw new AiAddonError("Your billing is handled by your software provider.");
+
+  const account = await prisma.wgcBillingAccount.findUnique({ where: { organizationId } });
+  if (!account || account.status !== "ACTIVE" || !account.billingIdentityId || !account.billingPaymentInstrumentId) {
+    throw new AiAddonError("Add a payment method to your WGC subscription first.");
+  }
+  const { merchantId } = await resolveProcessingMerchant(CHARGE_TYPE, organizationId);
+
+  await prisma.aiAddonSubscription.upsert({
+    where: { organizationId },
+    create: { organizationId, monthlyAmountCents: AI_ADDON_MONTHLY_CENTS },
+    update: {},
+  });
+
+  // Claim it in one statement: of two clicks at the same moment only one moves the row, so only one charges.
+  const claim = await prisma.aiAddonSubscription.updateMany({
+    where: { organizationId, status: { in: ["NOT_STARTED", "CANCELED"] } },
+    data: {
+      status: "INCOMPLETE",
+      monthlyAmountCents: AI_ADDON_MONTHLY_CENTS,
+      finixSubscriptionId: null,
+      billingIdentityId: account.billingIdentityId,
+      billingPaymentInstrumentId: account.billingPaymentInstrumentId,
+      termsAcceptedAt: new Date(),
+      termsVersion: AI_ADDON_TERMS_VERSION,
+      createdByUserId: userId ?? null,
+      lastChargeAt: null,
+      pastDueAt: null,
+      gracePeriodEndsAt: null,
+      canceledAt: null,
+    },
+  });
+  if (claim.count !== 1) return settleExisting(organizationId, merchantId);
+
+  const audit = { organizationId, actorUserId: userId, actorEmail: email, entityType: "AiAddonSubscription" };
+  let created: { id?: string; state?: string };
+  try {
+    created = await finixClient.createSubscription({
+      amount: AI_ADDON_MONTHLY_CENTS,
+      currency: "USD",
+      billing_interval: "MONTHLY",
+      linked_to: merchantId,
+      linked_type: "MERCHANT",
+      buyer_details: { identity_id: account.billingIdentityId, instrument_id: account.billingPaymentInstrumentId },
+      subscription_details: { collection_method: "BILL_AUTOMATICALLY" },
+      tags: buildTrustedFinixTags({ organizationId, chargeType: CHARGE_TYPE }),
+    });
+  } catch (err) {
+    const refused = isDefinitiveRefusal(err);
+    // Only a clear refusal frees the row. Otherwise Finix may have created it, and trying again could bill twice.
+    if (refused) await prisma.aiAddonSubscription.update({ where: { organizationId }, data: { status: "NOT_STARTED" } });
+    await logBillingAuditEvent({ ...audit, entityId: organizationId, action: "ai_addon.creation_failed", internalReason: err instanceof Error ? err.message : String(err) });
+    throw new AiAddonError(refused ? "Your payment method was declined, so nothing was charged. Update it and try again." : CONFIRMING);
+  }
+  if (!created?.id || created.state === "CANCELED") {
+    await prisma.aiAddonSubscription.update({ where: { organizationId }, data: { status: "NOT_STARTED" } });
+    throw new AiAddonError("The subscription could not be started. Nothing was charged.");
+  }
+
+  await prisma.aiAddonSubscription.update({ where: { organizationId }, data: { status: "ACTIVE", finixSubscriptionId: created.id } });
+  await logBillingAuditEvent({
+    ...audit,
+    entityId: organizationId,
+    action: "ai_addon.subscribed",
+    newValue: { monthlyAmountCents: AI_ADDON_MONTHLY_CENTS, termsVersion: AI_ADDON_TERMS_VERSION },
+    metadata: { finixSubscriptionId: created.id },
+  });
+}
+
+/** The row was not free: already subscribed, or an earlier sign-up never got its answer. Never creates anything. */
+async function settleExisting(organizationId: string, merchantId: string) {
+  const row = await prisma.aiAddonSubscription.findUnique({ where: { organizationId } });
+  if (row?.status === "ACTIVE" || row?.status === "PAST_DUE") return;
+  if (!row) throw new AiAddonError(CONFIRMING);
+
+  const list = await finixClient.listSubscriptions(merchantId);
+  const found = list._embedded.subscriptions.find(
+    (s) =>
+      s.tags?.wgc_organization_id === organizationId &&
+      s.tags?.wgc_charge_type === CHARGE_TYPE &&
+      s.state !== "CANCELED" &&
+      !row.pastFinixSubscriptionIds.includes(s.id)
+  );
+  if (found) {
+    await prisma.aiAddonSubscription.update({ where: { organizationId }, data: { status: "ACTIVE", finixSubscriptionId: found.id } });
+    return;
+  }
+  if (Date.now() - row.updatedAt.getTime() > RETRY_AFTER_MS) {
+    await prisma.aiAddonSubscription.update({ where: { organizationId }, data: { status: "NOT_STARTED" } });
+    throw new AiAddonError("Your last sign-up didn't go through and nothing was charged. Please try again.");
+  }
+  throw new AiAddonError(CONFIRMING);
+}
+
+/** Stops future charges and turns the assistant off right away. */
+export async function cancelAskAddon({ organizationId, userId, email }: Actor) {
+  const row = await prisma.aiAddonSubscription.findUnique({ where: { organizationId } });
+  if (!row?.finixSubscriptionId || (row.status !== "ACTIVE" && row.status !== "PAST_DUE")) {
+    throw new AiAddonError("There's no active Ask WGC subscription to cancel.");
+  }
+  // Finix first: if it fails, nothing here changes and the organization can try again.
+  await finixClient.cancelSubscription(row.finixSubscriptionId);
+  await prisma.aiAddonSubscription.update({
+    where: { organizationId },
+    data: { status: "CANCELED", canceledAt: new Date(), pastFinixSubscriptionIds: { push: row.finixSubscriptionId } },
+  });
+  await logBillingAuditEvent({
+    organizationId,
+    actorUserId: userId,
+    actorEmail: email,
+    entityType: "AiAddonSubscription",
+    entityId: organizationId,
+    action: "ai_addon.canceled",
+    metadata: { finixSubscriptionId: row.finixSubscriptionId },
+  });
+}

@@ -7578,3 +7578,32 @@ model OnboardingDraft {
   @@index([email])
   @@index([completedAt, lastActivityAt])
 }
+
+// The paid Ask WGC add-on: one row per organization, billed by its own Finix subscription to the card already
+// on file for the platform subscription (see src/lib/billing/aiAddon.ts).
+model AiAddonSubscription {
+  id             String @id @default(cuid())
+  organizationId String @unique
+  // NOT_STARTED | INCOMPLETE | ACTIVE | PAST_DUE | CANCELED. INCOMPLETE = Finix was asked and the answer is not saved yet.
+  status         String @default("NOT_STARTED")
+  // Saved at sign-up, so a later price change never changes what an existing subscriber pays.
+  monthlyAmountCents Int
+  currency           String @default("USD")
+
+  finixSubscriptionId        String?  @unique
+  // Earlier subscriptions of this organization, so a late webhook for one is still recognised.
+  pastFinixSubscriptionIds   String[] @default([])
+  billingIdentityId          String?
+  billingPaymentInstrumentId String?
+
+  termsAcceptedAt   DateTime?
+  termsVersion      String?
+  createdByUserId   String?
+  lastChargeAt      DateTime?
+  pastDueAt         DateTime?
+  gracePeriodEndsAt DateTime?
+  canceledAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

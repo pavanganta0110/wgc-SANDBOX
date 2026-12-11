@@ -24,6 +24,7 @@ import { resolveEmailLogAccess } from "@/lib/emailLogs/emailLogAccess";
 import ViewScopeSelector from "@/components/merchant/ViewScopeSelector";
 import { isAiChatEnabled } from "@/lib/ai/chat";
 import AskPanel from "@/components/merchant/AskPanel";
+import { hasAskAddon } from "@/lib/billing/aiAddon";
 import { canViewStudents } from "@/lib/students/access";
 
 async function loadEmbeddedMenu(partnerId: string): Promise<string[] | null> {
@@ -132,6 +133,7 @@ export default async function MerchantDashboardLayout({
   const brand = resolveDashboardBrand(church);
   // While viewing as a teammate, the menu shows what that teammate would see, not the viewer's own.
   const navAuth = await resolveViewAsAuth(auth);
+  const hasAsk = isAiChatEnabled() && (await hasAskAddon(auth.churchId));
   const navAccess = {
     canViewEvents: hasPermission(navAuth, "canViewEvents"),
     canViewFundraisingCampaigns: hasPermission(navAuth, "canViewFundraisingCampaigns"),
@@ -139,7 +141,8 @@ export default async function MerchantDashboardLayout({
     canViewFunds: hasPermission(navAuth, "canViewDonors"),
     canViewStudents: church.studentGivingEnabled && canViewStudents(navAuth),
     canViewEmailLogs: (await resolveEmailLogAccess(auth)).canView,
-    canAskAi: isAiChatEnabled() && hasPermission(navAuth, "canViewDonors"),
+    // Shown to organizations that can buy it too, so they can find it; a partner's organization sees it only if it has it.
+    canAskAi: isAiChatEnabled() && hasPermission(navAuth, "canViewDonors") && (hasAsk || !church.partnerId),
     // An organization billed through a partner has no WGC plan or invoices to show.
     canViewBillingPlan: !church.partnerId,
     // Inside a partner's frame, only the items that partner chose (null = everything).
@@ -147,8 +150,8 @@ export default async function MerchantDashboardLayout({
     paymentMode: church.paymentMode,
   };
 
-  // The assistant panel follows the same rules as the Ask WGC menu item.
-  const showAskPanel = navAccess.canAskAi && (!navAccess.embeddedMenu || navAccess.embeddedMenu.includes("/merchant/ask"));
+  // The assistant panel needs the add-on, and follows the same rules as the Ask WGC menu item.
+  const showAskPanel = hasAsk && navAccess.canAskAi && (!navAccess.embeddedMenu || navAccess.embeddedMenu.includes("/merchant/ask"));
   const askUser = showAskPanel ? await prisma.user.findUnique({ where: { id: auth.userId }, select: { name: true } }) : null;
 
   return (

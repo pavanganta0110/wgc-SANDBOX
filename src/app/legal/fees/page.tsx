@@ -68,6 +68,10 @@ export default function FeesPage() {
                <div>
                  <h3 className="text-lg font-bold text-wgc-navy-900 mb-1">Base Protocol / Platform Access</h3>
                  <p className="text-slate-600 font-medium">$10 per month per active merchant.</p>
+                 <p className="text-slate-600 font-medium mt-2">
+                   Optional add-on, Ask WGC (AI assistant): $15 per month, only if your organization adds it.{" "}
+                   <Link href="/legal/terms#ask-wgc" className="text-blue-600 hover:underline">Terms</Link>
+                 </p>
                </div>
             </div>
 
@@ -97,7 +101,7 @@ export default function FeesPage() {
               </ul>
             </div>
 
-            <p className="text-xs text-slate-400 text-right">Last updated July 2026.</p>
+            <p className="text-xs text-slate-400 text-right">Last updated December 2026.</p>
             
           </div>
 
