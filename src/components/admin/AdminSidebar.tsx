@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Inbox, FileText, Users, UserCircle, Mail, LifeBuoy, Building, CreditCard, RefreshCw, UserCheck, Webhook, Activity, Gauge, Handshake, MailOpen, ClipboardList, Sparkles, MessagesSquare } from "lucide-react";
+import { LayoutDashboard, Inbox, FileText, Users, UserCircle, Mail, LifeBuoy, Building, CreditCard, RefreshCw, UserCheck, Webhook, Activity, Gauge, Handshake, MailOpen, ClipboardList, Sparkles, MessagesSquare, FileClock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { name: "Limits & Reports", href: "/admin/limits", icon: Gauge },
   { name: "Merchants", href: "/admin/merchants", icon: Building },
   { name: "Merchant Applications", href: "/admin/merchant-applications", icon: UserCheck },
+  { name: "Unfinished Applications", href: "/admin/unfinished-applications", icon: FileClock },
   { name: "Billing & Subscriptions", href: "/admin/billing", icon: CreditCard },
   { name: "Aplos Sync", href: "/admin/aplos", icon: RefreshCw },
   { name: "Inbox", href: "/admin/inbox", icon: MailOpen },
@@ -33,7 +34,7 @@ export default function AdminSidebar({ role, askAi = false }: { role: "wgc_super
   const pathname = usePathname();
   const roleItems =
     role === "wgc_super_admin"
-      ? [...NAV_ITEMS.slice(0, 6), ...SUPER_ADMIN_NAV_ITEMS, ...NAV_ITEMS.slice(6)]
+      ? [...NAV_ITEMS.slice(0, 7), ...SUPER_ADMIN_NAV_ITEMS, ...NAV_ITEMS.slice(7)]
       : NAV_ITEMS;
   const items = askAi ? [roleItems[0], { name: "Ask WGC", href: "/admin/ask", icon: Sparkles }, { name: "AI Questions", href: "/admin/ai-questions", icon: MessagesSquare }, ...roleItems.slice(1)] : roleItems;
 

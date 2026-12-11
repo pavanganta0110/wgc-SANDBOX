@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import ReCAPTCHA from "react-google-recaptcha";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Loader2, ArrowRight, ArrowLeft, UploadCloud } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { clearDraft, draftKey, loadDraft, saveDraft, withoutSensitiveFields } from "./applicationDraft";
 
 const US_STATES = [
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA",
@@ -199,7 +200,102 @@ export default function StartOnboardingPage({ embed = false, partnerCode = null,
     finixPrivacy: false,
   });
 
+  // Autosave: what was typed stays in this browser until the application is submitted.
+  const savedKey = draftKey(partnerCode, partnerReference);
+  const browserStorage = () => window.localStorage;
+  const hasTyped = useRef(false);
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    const draft = loadDraft(() => window.localStorage, savedKey);
+    if (!draft) return;
+    // Restoring is not typing: saving here would overwrite the draft with the still-empty form.
+    setFormData((prev) => ({ ...prev, ...draft.formData }));
+    setAssociatedOwners(draft.associatedOwners);
+    setHasBeneficialOwners(draft.hasBeneficialOwners);
+    setRestored(true);
+  }, [savedKey]);
+
+  useEffect(() => {
+    if (!hasTyped.current) return;
+    saveDraft(() => window.localStorage, savedKey, { formData, associatedOwners, hasBeneficialOwners });
+  }, [savedKey, formData, associatedOwners, hasBeneficialOwners]);
+
+  // From step 2 (past the CAPTCHA) progress is also saved with WGC, so we can email a link to finish.
+  const serverTokenKey = `${savedKey}:server`;
+  const serverToken = useRef<string | null>(null);
+  const serverSaving = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    try {
+      serverToken.current = window.localStorage.getItem(serverTokenKey);
+    } catch {}
+
+    const resume = new URLSearchParams(window.location.hash.slice(1)).get("resume");
+    if (!resume) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    fetch("/api/onboarding/draft/resume", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: resume }) })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "We could not open your saved application.");
+        serverToken.current = resume;
+        try {
+          window.localStorage.setItem(serverTokenKey, resume);
+        } catch {}
+        hasTyped.current = true;
+        setFormData((prev) => ({ ...prev, ...data.draft.formData }));
+        setAssociatedOwners((data.draft.associatedOwners ?? []).map((o: Record<string, unknown>) => ({ ...o, dobYear: "", dobMonth: "", dobDay: "", taxId: "" })));
+        setHasBeneficialOwners(data.draft.hasBeneficialOwners ?? null);
+        setRestored(true);
+      })
+      .catch((err) => toast.error(err.message));
+  }, [serverTokenKey]);
+
+  useEffect(() => {
+    if (step < 2 || submittedApplicationId) return;
+    const timer = setTimeout(() => {
+      // One save at a time, so the first save's token is used by the next.
+      serverSaving.current = serverSaving.current.then(async () => {
+        try {
+          const res = await fetch("/api/onboarding/draft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              token: serverToken.current,
+              step,
+              // The server keeps only an allow-list; sensitive boxes are also left out here so they are never sent.
+              ...withoutSensitiveFields({ formData, associatedOwners }),
+              hasBeneficialOwners,
+              partnerCode,
+              partnerReference,
+            }),
+          });
+          const data = await res.json();
+          if (res.ok && data.token) {
+            serverToken.current = data.token;
+            window.localStorage.setItem(serverTokenKey, data.token);
+          }
+        } catch {
+          // Saving is a convenience; it must never get in the way of the form.
+        }
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [step, formData, associatedOwners, hasBeneficialOwners, partnerCode, partnerReference, serverTokenKey, submittedApplicationId]);
+
+  const forgetDraft = () => {
+    clearDraft(browserStorage, savedKey);
+    clearDraft(browserStorage, serverTokenKey);
+    serverToken.current = null;
+  };
+
+  const startOver = () => {
+    forgetDraft();
+    window.location.reload();
+  };
+
   const updateField = (field: string, value: any) => {
+    hasTyped.current = true;
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -208,6 +304,7 @@ export default function StartOnboardingPage({ embed = false, partnerCode = null,
   };
 
   const addAssociatedOwner = () => {
+    hasTyped.current = true;
     setAssociatedOwners(prev => [...prev, {
       firstName: "", lastName: "", title: "", email: "", phone: "",
       dobYear: "", dobMonth: "", dobDay: "", ownershipPercentage: 25,
@@ -216,6 +313,7 @@ export default function StartOnboardingPage({ embed = false, partnerCode = null,
   };
 
   const updateAssociatedOwner = (index: number, field: string, value: any) => {
+    hasTyped.current = true;
     const newOwners = [...associatedOwners];
     newOwners[index][field] = value;
     setAssociatedOwners(newOwners);
@@ -320,6 +418,7 @@ export default function StartOnboardingPage({ embed = false, partnerCode = null,
           ownershipPercentage: Number(o.ownershipPercentage),
         })) : [],
         legal,
+        ...(serverToken.current ? { draftToken: serverToken.current } : {}),
         ...(partnerCode ? { partnerCode, partnerReference, ...(partnerAgent ? { partnerAgent } : {}) } : {}),
         ...(requirePasscode ? { framePasscode } : {}),
       };
@@ -344,6 +443,8 @@ export default function StartOnboardingPage({ embed = false, partnerCode = null,
         throw new Error(errorMsg);
       }
 
+      hasTyped.current = false;
+      forgetDraft();
       toast.success("Application started!");
       setSubmittedApplicationId(data.applicationId);
 
@@ -431,11 +532,25 @@ export default function StartOnboardingPage({ embed = false, partnerCode = null,
             </div>
           ) : (
           <>
+          {restored && (
+            <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-700 bg-blue-50 p-4 rounded-xl border border-blue-100">
+              <p>Welcome back. We saved what you entered. For your security, tax IDs, date of birth and bank numbers need to be typed again.</p>
+              <button type="button" onClick={startOver} className="font-bold text-[#0B5DBC] underline">
+                Start over
+              </button>
+            </div>
+          )}
           <div className="flex gap-2 mb-8 overflow-x-auto pb-2">
             {[1, 2, 3, 4, 5, 6].map((s) => (
               <div key={s} className={`h-2 flex-grow rounded-full ${step >= s ? 'bg-[#eab308]' : 'bg-slate-100'}`} />
             ))}
           </div>
+
+          {step > 1 && (
+            <p className="mb-4 text-xs text-slate-500">
+              Your progress is saved, and if you don&apos;t finish we may email you a link to continue. Tax IDs, dates of birth and bank numbers are not saved.
+            </p>
+          )}
 
           <form onSubmit={handleSubmit} onInvalidCapture={() => setAttemptedNext(true)} className={`space-y-6 ${attemptedNext ? "show-errors" : ""}`}>
             {step === 1 && (

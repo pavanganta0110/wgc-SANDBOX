@@ -2,6 +2,10 @@
   "regions": ["pdx1"],
   "crons": [
     {
+      "path": "/api/cron/application-reminders",
+      "schedule": "0 16 * * *"
+    },
+    {
       "path": "/api/cron/apply-merchant-pricing",
       "schedule": "15 6 * * *"
     },

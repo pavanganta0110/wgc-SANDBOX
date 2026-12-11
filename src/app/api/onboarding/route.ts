@@ -1,3 +1,4 @@
+import { completeApplicationDrafts } from "@/lib/onboarding/applicationDrafts";
 import { NextResponse } from "next/server";
 import { headers, cookies } from "next/headers";
 import crypto from "crypto";
@@ -618,6 +619,8 @@ export async function POST(req: Request) {
         });
       }
     }
+
+    await completeApplicationDrafts(contactEmail, body.draftToken);
 
     console.log("Onboarding succeeded", { applicationId: application.id, finixMerchantId: finixMerchant.id });
     return NextResponse.json({ success: true, applicationId: application.id });

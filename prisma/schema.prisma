@@ -7551,3 +7551,30 @@ model MerchantPricing {
 
   @@index([churchId, effectiveAt])
 }
+
+/// A Get Started application someone began but has not submitted, so WGC can email them a link to
+/// finish it and see who dropped off. Holds contact and organization details only: tax IDs, SSNs,
+/// dates of birth and bank numbers are never stored here. Only hashes of the access tokens are kept.
+model OnboardingDraft {
+  id               String    @id @default(cuid())
+  email            String
+  organizationName String?
+  contactName      String?
+  contactPhone     String?
+  /// The furthest form step reached (1-6).
+  step             Int       @default(1)
+  data             Json
+  partnerCode      String?
+  partnerReference String?
+  /// Held by the browser filling in the form.
+  editTokenHash    String    @unique
+  /// In the emailed "finish your application" link.
+  emailTokenHash   String?   @unique
+  reminderSentAt   DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  lastActivityAt   DateTime  @default(now())
+
+  @@index([email])
+  @@index([completedAt, lastActivityAt])
+}
