@@ -124,7 +124,10 @@ export async function sendAnnouncementChunk(announcementId: string): Promise<Chu
 
 export async function recordAnnouncementOptOut(token: string): Promise<boolean> {
   if (!/^[a-f0-9]{32}$/i.test(token)) return false;
-  const r = await prisma.announcementRecipient.findUnique({ where: { token }, select: { email: true } });
+  // The token belongs to either a one-off announcement or a campaign sequence; both end in the same opt-out list.
+  const r =
+    (await prisma.announcementRecipient.findUnique({ where: { token }, select: { email: true } })) ??
+    (await prisma.emailSequenceEnrollment.findUnique({ where: { token }, select: { email: true } }));
   const normalized = normalizeEmail(r?.email);
   if (!normalized) return false;
   await prisma.announcementOptOut.upsert({ where: { normalizedEmail: normalized }, create: { normalizedEmail: normalized }, update: {} });

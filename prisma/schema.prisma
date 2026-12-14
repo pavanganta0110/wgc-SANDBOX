@@ -7664,3 +7664,75 @@ model AnnouncementOptOut {
   source          String   @default("UNSUBSCRIBE_LINK")
   createdAt       DateTime @default(now())
 }
+
+// A series of emails WGC sends to the same people over days (for example "try Ask WGC", then a reminder a few
+// days later to whoever has not). Built from the same audiences as an Announcement. A person is enrolled once;
+// each step is sent at most once to them (EmailSequenceSend is unique per person and step), and a person who
+// unsubscribes or does what the campaign asked for (stopWhen) gets no more.
+model EmailSequence {
+  id             String   @id @default(cuid())
+  name           String
+  // Same values as Announcement.audience.
+  audience       String
+  // NONE | ASK_WGC_ADDED: stop a person's remaining emails once their organization has added Ask WGC.
+  stopWhen       String   @default("NONE")
+  // DRAFT | ACTIVE | PAUSED | DONE
+  status         String   @default("DRAFT")
+  createdByEmail String?
+  startedAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  steps       EmailSequenceStep[]
+  enrollments EmailSequenceEnrollment[]
+}
+
+model EmailSequenceStep {
+  id         String   @id @default(cuid())
+  sequenceId String
+  sequence   EmailSequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  // 0, 1, 2 ... the order they are sent in.
+  position   Int
+  // Days after the person was enrolled that this step becomes due.
+  delayDays  Int
+  subject    String
+  bodyText   String
+
+  @@unique([sequenceId, position])
+}
+
+model EmailSequenceEnrollment {
+  id               String   @id @default(cuid())
+  sequenceId       String
+  sequence         EmailSequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  email            String
+  name             String?
+  organizationId   String?
+  organizationName String?
+  // The unguessable token in this person's unsubscribe link.
+  token            String   @unique
+  // ACTIVE | COMPLETED | STOPPED
+  status           String   @default("ACTIVE")
+  stopReason       String?
+  enrolledAt       DateTime @default(now())
+
+  sends EmailSequenceSend[]
+
+  @@unique([sequenceId, email])
+  @@index([sequenceId, status])
+}
+
+model EmailSequenceSend {
+  id           String   @id @default(cuid())
+  enrollmentId String
+  enrollment   EmailSequenceEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  stepId       String
+  // SENDING | SENT | FAILED | SKIPPED
+  status       String   @default("SENDING")
+  error        String?
+  sentAt       DateTime?
+  createdAt    DateTime @default(now())
+
+  // The claim: only one caller can create the row for a person and step, so a step is never sent twice.
+  @@unique([enrollmentId, stepId])
+}

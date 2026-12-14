@@ -6,7 +6,12 @@ export const metadata: Metadata = { title: "Unsubscribe", robots: { index: false
 
 export default async function AnnouncementUnsubscribePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const valid = /^[a-f0-9]{32}$/i.test(token) && Boolean(await prisma.announcementRecipient.findUnique({ where: { token }, select: { id: true } }));
+  const valid =
+    /^[a-f0-9]{32}$/i.test(token) &&
+    Boolean(
+      (await prisma.announcementRecipient.findUnique({ where: { token }, select: { id: true } })) ??
+        (await prisma.emailSequenceEnrollment.findUnique({ where: { token }, select: { id: true } }))
+    );
   return (
     <div className="min-h-screen py-12 px-4 bg-slate-50">
       <div className="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-slate-100 p-8 text-center">
