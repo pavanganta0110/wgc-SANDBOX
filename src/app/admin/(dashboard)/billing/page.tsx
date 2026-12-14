@@ -55,7 +55,7 @@ function cents(c: number | undefined) {
   return c != null ? `$${(c / 100).toFixed(2)}` : "—";
 }
 
-const TABS = ["Organizations", "Pricing", "Invoice Billing", "Promotions", "Promo Compliance", "Text Overages", "Failed Payments", "Settings", "Terms", "Audit Log"] as const;
+const TABS = ["Organizations", "Pricing", "Invoice Billing", "Promotions", "Promo Compliance", "Text Overages", "Ask WGC", "Failed Payments", "Settings", "Terms", "Audit Log"] as const;
 type Tab = (typeof TABS)[number];
 
 interface PromotionRow {
@@ -217,6 +217,7 @@ export default function AdminBillingPage() {
       {tab === "Promotions" && <PromotionsTab />}
       {tab === "Promo Compliance" && <PromoComplianceTab />}
       {tab === "Text Overages" && <SmsOverageTab />}
+      {tab === "Ask WGC" && <AskWgcTab />}
       {tab === "Failed Payments" && <FailedPaymentsTab />}
       {tab === "Settings" && <SettingsTab />}
       {tab === "Terms" && <TermsTab />}
@@ -1319,6 +1320,65 @@ interface SmsOverageRow {
  * an admin must explicitly confirm each charge or waive — see
  * smsAddonOverageCharge.ts.
  */
+type AskWgcRow = { name: string; status: string; until: string | null; questionsThisMonth: number; costDollars: number; paidDollars: number };
+type AskWgcData = { rows: AskWgcRow[]; counts: { total: number; freeWeek: number; paying: number; pastDue: number; cancelledRunning: number }; paidDollars: number; costDollars: number };
+
+/** Organizations that have the Ask WGC add-on: status, this month's payments, and the estimated cost of their questions. */
+function AskWgcTab() {
+  const [data, setData] = useState<AskWgcData | null>(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    fetch("/api/admin/billing/ask-wgc")
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setData)
+      .catch(() => toast.error("Failed to load Ask WGC data"))
+      .finally(() => setLoading(false));
+  }, []);
+  if (loading) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!data) return null;
+  const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return (
+    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 mb-6">
+      <div className="mb-4">
+        <h3 className="text-sm font-bold text-slate-900">Ask WGC subscribers ({data.counts.total})</h3>
+        <p className="text-xs text-slate-400 mt-0.5">
+          {data.counts.paying} paying, {data.counts.freeWeek} in the free week, {data.counts.pastDue} payment failed, {data.counts.cancelledRunning} cancelled but still running.
+          This month: ${data.paidDollars.toFixed(2)} paid, ${data.costDollars.toFixed(2)} estimated question cost, ${(data.paidDollars - data.costDollars).toFixed(2)} left over.
+          Cost is an estimate from list prices; the Anthropic Console has the real bill. Questions and costs are on the AI Questions page.
+        </p>
+      </div>
+      {data.rows.length === 0 ? (
+        <p className="text-sm text-slate-500">No one has added Ask WGC yet.</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="text-xs text-slate-400 uppercase">
+            <tr>
+              <th className="text-left py-2">Organization</th>
+              <th className="text-left py-2">Status</th>
+              <th className="text-left py-2">Until</th>
+              <th className="text-left py-2">Questions</th>
+              <th className="text-left py-2">Cost</th>
+              <th className="text-left py-2">Paid</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {data.rows.map((r) => (
+              <tr key={r.name}>
+                <td className="py-2">{r.name}</td>
+                <td className="py-2">{r.status}</td>
+                <td className="py-2">{r.until ? day(r.until) : "—"}</td>
+                <td className="py-2">{r.questionsThisMonth.toLocaleString("en-US")}</td>
+                <td className="py-2">${r.costDollars.toFixed(4)}</td>
+                <td className="py-2">${r.paidDollars.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 function SmsOverageTab() {
   const [rows, setRows] = useState<SmsOverageRow[]>([]);
   const [loading, setLoading] = useState(true);

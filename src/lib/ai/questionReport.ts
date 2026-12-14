@@ -135,6 +135,7 @@ export async function loadQuestionReport(days: number, now = Date.now()): Promis
 }
 
 export interface OrgUsage {
+  id: string;
   name: string;
   questions: number;
   costDollars: number;
@@ -152,5 +153,69 @@ export async function loadOrgUsage(now = new Date()): Promise<OrgUsage[]> {
   }
   const churches = await prisma.church.findMany({ where: { id: { in: [...byOrg.keys()] } }, select: { id: true, name: true } });
   const names = new Map(churches.map((c) => [c.id, c.name]));
-  return [...byOrg].map(([id, use]) => ({ name: names.get(id) ?? id, ...use })).sort((a, b) => b.costDollars - a.costDollars);
+  return [...byOrg].map(([id, use]) => ({ id, name: names.get(id) ?? id, ...use })).sort((a, b) => b.costDollars - a.costDollars);
+}
+
+export interface AddonSubscriber {
+  name: string;
+  status: "Free week" | "Active" | "Payment failed" | "Cancelled, still running" | "Cancelled" | "Not started";
+  /** ISO day: the free week ends / the access ends. */
+  until: string | null;
+  questionsThisMonth: number;
+  costDollars: number;
+  paidDollars: number;
+}
+
+export interface AddonSubscriberReport {
+  rows: AddonSubscriber[];
+  counts: { total: number; freeWeek: number; paying: number; pastDue: number; cancelledRunning: number };
+  paidDollars: number;
+  costDollars: number;
+}
+
+/** Everyone who has the Ask WGC add-on, what they paid this month, and what their questions cost WGC this month. */
+export async function loadAddonSubscribers(now = new Date()): Promise<AddonSubscriberReport> {
+  const [subs, usage, charges] = await Promise.all([
+    prisma.aiAddonSubscription.findMany({ where: { status: { not: "NOT_STARTED" } }, orderBy: { createdAt: "asc" } }),
+    loadOrgUsage(now),
+    prisma.billingCharge.findMany({ where: { chargeType: "AI_ADDON_SUBSCRIPTION", status: "SUCCEEDED", succeededAt: { gte: monthStart(now) } }, select: { organizationId: true, amountCents: true } }),
+  ]);
+  const churches = await prisma.church.findMany({ where: { id: { in: subs.map((x) => x.organizationId) } }, select: { id: true, name: true } });
+  const names = new Map(churches.map((c) => [c.id, c.name]));
+  const used = new Map(usage.map((u) => [u.id, u]));
+  const paid = new Map<string, number>();
+  for (const c of charges) paid.set(c.organizationId, (paid.get(c.organizationId) ?? 0) + c.amountCents / 100);
+
+  const counts = { total: 0, freeWeek: 0, paying: 0, pastDue: 0, cancelledRunning: 0 };
+  const rows: AddonSubscriber[] = subs.map((x) => {
+    const inFree = x.status === "ACTIVE" && !x.lastChargeAt && !!x.trialEndsAt && x.trialEndsAt > now;
+    const runningAfterCancel = x.status === "CANCELED" && !!x.accessEndsAt && x.accessEndsAt > now;
+    let status: AddonSubscriber["status"];
+    if (x.status === "PAST_DUE") status = "Payment failed";
+    else if (inFree) status = "Free week";
+    else if (x.status === "ACTIVE") status = "Active";
+    else if (runningAfterCancel) status = "Cancelled, still running";
+    else status = "Cancelled";
+    counts.total++;
+    if (status === "Free week") counts.freeWeek++;
+    else if (status === "Active") counts.paying++;
+    else if (status === "Payment failed") counts.pastDue++;
+    else if (status === "Cancelled, still running") counts.cancelledRunning++;
+    const u = used.get(x.organizationId);
+    const until = inFree ? x.trialEndsAt : runningAfterCancel ? x.accessEndsAt : null;
+    return {
+      name: names.get(x.organizationId) ?? x.organizationId,
+      status,
+      until: until ? until.toISOString().slice(0, 10) : null,
+      questionsThisMonth: u?.questions ?? 0,
+      costDollars: u?.costDollars ?? 0,
+      paidDollars: paid.get(x.organizationId) ?? 0,
+    };
+  });
+  return {
+    rows,
+    counts,
+    paidDollars: rows.reduce((n, r) => n + r.paidDollars, 0),
+    costDollars: rows.reduce((n, r) => n + r.costDollars, 0),
+  };
 }
