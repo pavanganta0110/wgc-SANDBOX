@@ -7612,3 +7612,53 @@ model AiAddonSubscription {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+// An email WGC writes in the admin to the organizations' owners (product news, new features). Not a donor
+// campaign: those belong to an organization (GivingCampaign). Sent in small batches; one row per recipient
+// is the record of who was sent what, and the unique (announcementId, email) keeps a person from getting it twice.
+model Announcement {
+  id             String   @id @default(cuid())
+  subject        String
+  // Plain text. Blank line = new paragraph. {{firstName}} and {{organizationName}} are filled per person.
+  bodyText       String
+  // OWNERS_ALL | OWNERS_WITH_CARD | OWNERS_NO_CARD  (direct organizations only; partner-billed ones are excluded)
+  audience       String
+  // DRAFT | SENDING | SENT
+  status         String   @default("DRAFT")
+  createdByEmail String?
+  sentByEmail    String?
+  sentAt         DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  recipients AnnouncementRecipient[]
+}
+
+model AnnouncementRecipient {
+  id               String   @id @default(cuid())
+  announcementId   String
+  announcement     Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  email            String
+  name             String?
+  organizationId   String?
+  organizationName String?
+  // The unguessable token in this person's unsubscribe link.
+  token            String   @unique
+  // PENDING | SENDING | SENT | FAILED | SKIPPED
+  status           String   @default("PENDING")
+  error            String?
+  // While SENDING, the time it was claimed.
+  sentAt           DateTime?
+  createdAt        DateTime @default(now())
+
+  @@unique([announcementId, email])
+  @@index([announcementId, status])
+}
+
+// Addresses that asked to stop WGC's product emails. Checked when recipients are chosen and again at send time.
+model AnnouncementOptOut {
+  id              String   @id @default(cuid())
+  normalizedEmail String   @unique
+  source          String   @default("UNSUBSCRIBE_LINK")
+  createdAt       DateTime @default(now())
+}
