@@ -14,8 +14,11 @@ export async function loadAskAddonCard(auth: MerchantAuthContext) {
   const subscribed = row?.status === "ACTIVE" || row?.status === "PAST_DUE";
   const hasPaymentMethod = account?.status === "ACTIVE" && !!account.billingPaymentInstrumentId;
   const ownCard = !hasPaymentMethod && !!row?.billingPaymentInstrumentId ? row : null;
+  const endsAt = row?.status === "CANCELED" && row.accessEndsAt && row.accessEndsAt > new Date() ? row.accessEndsAt : null;
   return {
     subscribed,
+    // Cancelled, but it works until this date (ISO day).
+    cancelledUntil: endsAt ? endsAt.toISOString().slice(0, 10) : null,
     pastDue: row?.status === "PAST_DUE",
     hasAccess: addonGivesAccess(row),
     monthlyCents: subscribed ? row.monthlyAmountCents : AI_ADDON_MONTHLY_CENTS,

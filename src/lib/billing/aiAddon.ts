@@ -22,19 +22,31 @@ export class AiAddonError extends Error {
   }
 }
 
-type Row = { status: string; gracePeriodEndsAt: Date | null } | null;
+type Row = { status: string; gracePeriodEndsAt: Date | null; accessEndsAt?: Date | null } | null;
 
-/** Paid up, or a failed payment still inside its grace period. */
+/** Paid up, a failed payment still inside its grace period, or cancelled but still inside the month already paid for. */
 export function addonGivesAccess(row: Row, now = new Date()): boolean {
   if (!row) return false;
   if (row.status === "ACTIVE") return true;
+  if (row.status === "CANCELED") return !!row.accessEndsAt && row.accessEndsAt > now;
   return row.status === "PAST_DUE" && !!row.gracePeriodEndsAt && row.gracePeriodEndsAt > now;
 }
 
 export async function hasAskAddon(organizationId: string): Promise<boolean> {
   return addonGivesAccess(
-    await prisma.aiAddonSubscription.findUnique({ where: { organizationId }, select: { status: true, gracePeriodEndsAt: true } })
+    await prisma.aiAddonSubscription.findUnique({ where: { organizationId }, select: { status: true, gracePeriodEndsAt: true, accessEndsAt: true } })
   );
+}
+
+/** One calendar month after a date, clamped to the shorter month (Jan 31 -> Feb 28). */
+export function addOneMonth(d: Date): Date {
+  const r = new Date(d);
+  const day = r.getUTCDate();
+  r.setUTCDate(1);
+  r.setUTCMonth(r.getUTCMonth() + 1);
+  const last = new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + 1, 0)).getUTCDate();
+  r.setUTCDate(Math.min(day, last));
+  return r;
 }
 
 type Actor = { organizationId: string; userId?: string; email?: string };
@@ -57,6 +69,10 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
         ? { billingIdentityId: ownRow.billingIdentityId, billingPaymentInstrumentId: ownRow.billingPaymentInstrumentId }
         : null;
   if (!account) throw new AiAddonError("Add a card first.");
+  // Cancelled but still inside the month already paid for: adding it again now would charge for the same days twice.
+  if (ownRow?.status === "CANCELED" && ownRow.accessEndsAt && ownRow.accessEndsAt > new Date()) {
+    throw new AiAddonError(`Ask WGC is already paid for until ${ownRow.accessEndsAt.toISOString().slice(0, 10)}. You can add it again after that.`);
+  }
   const { merchantId } = await resolveProcessingMerchant(CHARGE_TYPE, organizationId);
 
   await prisma.aiAddonSubscription.upsert({
@@ -81,6 +97,7 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
       pastDueAt: null,
       gracePeriodEndsAt: null,
       canceledAt: null,
+      accessEndsAt: null,
     },
   });
   if (claim.count !== 1) return settleExisting(organizationId, merchantId);
@@ -153,9 +170,17 @@ export async function cancelAskAddon({ organizationId, userId, email }: Actor) {
   }
   // Finix first: if it fails, nothing here changes and the organization can try again.
   await finixClient.cancelSubscription(row.finixSubscriptionId);
+  // Keep working until the month already paid for ends: one month after the last successful charge.
+  const lastPaid = await prisma.billingCharge.findFirst({
+    where: { organizationId, chargeType: "AI_ADDON_SUBSCRIPTION", status: "SUCCEEDED" },
+    orderBy: { succeededAt: "desc" },
+    select: { succeededAt: true },
+  });
+  const paidFrom = lastPaid?.succeededAt ?? row.lastChargeAt ?? row.termsAcceptedAt ?? row.createdAt ?? new Date();
+  const accessEndsAt = addOneMonth(paidFrom);
   await prisma.aiAddonSubscription.update({
     where: { organizationId },
-    data: { status: "CANCELED", canceledAt: new Date(), pastFinixSubscriptionIds: { push: row.finixSubscriptionId } },
+    data: { status: "CANCELED", canceledAt: new Date(), accessEndsAt, pastFinixSubscriptionIds: { push: row.finixSubscriptionId } },
   });
   await logBillingAuditEvent({
     organizationId,
@@ -164,7 +189,7 @@ export async function cancelAskAddon({ organizationId, userId, email }: Actor) {
     entityType: "AiAddonSubscription",
     entityId: organizationId,
     action: "ai_addon.canceled",
-    metadata: { finixSubscriptionId: row.finixSubscriptionId },
+    metadata: { finixSubscriptionId: row.finixSubscriptionId, accessEndsAt: accessEndsAt.toISOString() },
   });
 }
 

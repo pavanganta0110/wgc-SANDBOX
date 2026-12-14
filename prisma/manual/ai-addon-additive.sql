@@ -26,3 +26,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "AiAddonSubscription_finixSubscriptionId_key" 
 -- The card an organization adds for this add-on when it has none on its WGC subscription.
 ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "cardBrand" TEXT;
 ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "cardLast4" TEXT;
+
+-- A cancelled add-on keeps working until the end of the month already paid for.
+ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "accessEndsAt" TIMESTAMP(3);

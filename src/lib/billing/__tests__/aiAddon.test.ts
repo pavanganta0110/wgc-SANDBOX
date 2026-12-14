@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({
   church: { findUnique: vi.fn() },
   wgcBillingAccount: { findUnique: vi.fn() },
   aiAddonSubscription: { upsert: vi.fn(), updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
-  billingCharge: { findUnique: vi.fn(), create: vi.fn() },
+  billingCharge: { findUnique: vi.fn(), create: vi.fn(), findFirst: vi.fn() },
 }));
 const finix = vi.hoisted(() => ({ createSubscription: vi.fn(), cancelSubscription: vi.fn(), listSubscriptions: vi.fn(), createBuyerIdentity: vi.fn(), createPaymentInstrument: vi.fn() }));
 
@@ -17,7 +17,7 @@ vi.mock("@/lib/billing/paymentRouting", () => ({
   buildIdempotencyKey: (...parts: string[]) => parts.join(":"),
 }));
 
-import { addonGivesAccess, cancelAskAddon, saveAskAddonCard, subscribeToAskAddon } from "@/lib/billing/aiAddon";
+import { addOneMonth, addonGivesAccess, cancelAskAddon, saveAskAddonCard, subscribeToAskAddon } from "@/lib/billing/aiAddon";
 import { handleAiAddonWebhookEvent } from "@/lib/billing/aiAddonWebhook";
 
 const org = { organizationId: "org_1" };
@@ -126,11 +126,33 @@ describe("cancelling Ask WGC", () => {
     expect(db.aiAddonSubscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "CANCELED" }) }));
   });
 
+  it("keeps working until one month after the last successful charge", async () => {
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE", finixSubscriptionId: "sub_1" });
+    db.billingCharge.findFirst.mockResolvedValue({ succeededAt: new Date("2026-12-14T18:00:00Z") });
+    await cancelAskAddon(org);
+    expect(db.aiAddonSubscription.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "CANCELED", accessEndsAt: new Date("2027-01-14T18:00:00Z") }) })
+    );
+  });
+
+  it("cannot be added again while the paid month is still running", async () => {
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "CANCELED", accessEndsAt: new Date(Date.now() + 86_400_000), billingIdentityId: "ID1", billingPaymentInstrumentId: "PI1" });
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/already paid for until/);
+    expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
   it("stays active if Finix could not cancel", async () => {
     db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE", finixSubscriptionId: "sub_1" });
     finix.cancelSubscription.mockRejectedValue(new Error("down"));
     await expect(cancelAskAddon(org)).rejects.toThrow("down");
     expect(db.aiAddonSubscription.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("one month later", () => {
+  it("clamps to the end of a shorter month", () => {
+    expect(addOneMonth(new Date("2027-01-31T12:00:00Z")).toISOString()).toBe("2027-02-28T12:00:00.000Z");
+    expect(addOneMonth(new Date("2026-12-14T12:00:00Z")).toISOString()).toBe("2027-01-14T12:00:00.000Z");
   });
 });
 
@@ -142,6 +164,8 @@ describe("access", () => {
     expect(addonGivesAccess({ status: "PAST_DUE", gracePeriodEndsAt: later })).toBe(true);
     expect(addonGivesAccess({ status: "PAST_DUE", gracePeriodEndsAt: earlier })).toBe(false);
     expect(addonGivesAccess({ status: "CANCELED", gracePeriodEndsAt: null })).toBe(false);
+    expect(addonGivesAccess({ status: "CANCELED", gracePeriodEndsAt: null, accessEndsAt: later })).toBe(true);
+    expect(addonGivesAccess({ status: "CANCELED", gracePeriodEndsAt: null, accessEndsAt: earlier })).toBe(false);
     expect(addonGivesAccess({ status: "INCOMPLETE", gracePeriodEndsAt: null })).toBe(false);
     expect(addonGivesAccess(null)).toBe(false);
   });

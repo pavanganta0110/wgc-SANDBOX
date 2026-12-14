@@ -18,6 +18,7 @@ const BENEFITS = [
   "Check your year-end giving statements",
 ];
 
+const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const price = (cents: number) => `$${(cents / 100).toFixed(2).replace(/\.00$/, "")}`;
 
 export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
@@ -114,6 +115,9 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
               {data.pastDue ? "Payment failed" : "Active"}
             </span>
           )}
+          {data.cancelledUntil && (
+            <span className="inline-block mt-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-amber-950">Cancelled</span>
+          )}
         </div>
       </div>
 
@@ -141,7 +145,7 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
             </div>
             {confirmingCancel && (
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
-                <p className="text-sm text-red-800">Cancel Ask WGC? It turns off right away and you won&rsquo;t be charged again.</p>
+                <p className="text-sm text-red-800">Cancel Ask WGC? You won&rsquo;t be charged again, and it keeps working until the end of the month you already paid for.</p>
                 <div className="mt-3 flex gap-3">
                   <button type="button" disabled={busy} onClick={() => send("DELETE", "Ask WGC is cancelled.")} className="rounded-lg bg-red-600 px-3.5 py-2 text-sm font-bold text-white disabled:opacity-50">
                     {busy ? "Cancelling…" : "Yes, cancel"}
@@ -151,6 +155,17 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
                   </button>
                 </div>
               </div>
+            )}
+          </>
+        ) : data.cancelledUntil ? (
+          <>
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              Ask WGC is cancelled and you won&rsquo;t be charged again. It keeps working until <strong>{longDate(data.cancelledUntil)}</strong>, the end of the month you already paid for. You can add it again after that date.
+            </p>
+            {data.hasAccess && (
+              <Link href="/merchant/ask" className="mt-4 inline-block rounded-xl bg-wgc-navy-950 px-4 py-2.5 text-sm font-bold text-white hover:bg-wgc-navy-900">
+                Open Ask WGC
+              </Link>
             )}
           </>
         ) : (
