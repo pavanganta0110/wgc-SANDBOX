@@ -39,10 +39,20 @@ describe("adding Ask WGC", () => {
     expect(db.aiAddonSubscription.update).toHaveBeenCalledWith({ where: org, data: { status: "ACTIVE", finixSubscriptionId: "sub_1" } });
   });
 
-  it("never charges an organization billed through a partner", async () => {
+  it("never uses a WGC subscription card for a partner-billed organization, only the card it added", async () => {
     db.church.findUnique.mockResolvedValue({ partnerId: "partner_1" });
-    await expect(subscribeToAskAddon(org)).rejects.toThrow(/software provider/);
+    // Even if a WGC billing account somehow exists, it is not charged for the add-on.
+    db.aiAddonSubscription.findUnique.mockResolvedValue(null);
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/Add a card first/);
     expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it("charges a partner-billed organization on its own added card", async () => {
+    db.church.findUnique.mockResolvedValue({ partnerId: "partner_1" });
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "NOT_STARTED", billingIdentityId: "ID9", billingPaymentInstrumentId: "PI9" });
+    await subscribeToAskAddon(org);
+    expect(finix.createSubscription).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(finix.createSubscription.mock.calls[0])).toContain("PI9");
   });
 
   it("needs a payment method on file", async () => {
@@ -102,11 +112,9 @@ describe("adding a card for Ask WGC", () => {
     expect(finix.createSubscription).not.toHaveBeenCalled();
   });
 
-  it("refuses while a sign-up is active or unanswered, and for partner-billed organizations", async () => {
+  it("refuses while a sign-up is active or unanswered", async () => {
     db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE" });
     await expect(saveAskAddonCard({ ...org, token: "TK1" })).rejects.toThrow(/already set up/);
-    db.church.findUnique.mockResolvedValue({ partnerId: "p1" });
-    await expect(saveAskAddonCard({ ...org, token: "TK1" })).rejects.toThrow(/software provider/);
     expect(finix.createPaymentInstrument).not.toHaveBeenCalled();
   });
 

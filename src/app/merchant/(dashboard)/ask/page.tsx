@@ -30,7 +30,6 @@ export default async function AskPage() {
   if (!church) redirect("/merchant/login");
   const addon = await loadAskAddonCard(auth);
   if (!addon.hasAccess) {
-    if (church.partnerId) redirect("/merchant/dashboard");
     return (
       <div className="mx-auto max-w-2xl">
         <h2 className="text-2xl font-bold text-slate-900 mb-1">Stop digging through reports. Just ask.</h2>

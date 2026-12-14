@@ -54,8 +54,8 @@ type Actor = { organizationId: string; userId?: string; email?: string };
 export async function subscribeToAskAddon({ organizationId, userId, email }: Actor) {
   const church = await prisma.church.findUnique({ where: { id: organizationId }, select: { partnerId: true } });
   if (!church) throw new AiAddonError("Organization not found.");
-  // A partner pays for its organizations, so they are never charged here.
-  if (church.partnerId) throw new AiAddonError("Your billing is handled by your software provider.");
+  // A partner pays for its organizations' WGC plan, so a partner-billed organization is never charged on any card
+  // but the one it adds for this add-on itself; Ask WGC is its own optional $15 billed to the organization.
 
   // The card on the organization's WGC subscription; if it has none, the card it added for this add-on.
   const [wgcAccount, ownRow] = await Promise.all([
@@ -63,7 +63,7 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
     prisma.aiAddonSubscription.findUnique({ where: { organizationId } }),
   ]);
   const account =
-    wgcAccount?.status === "ACTIVE" && wgcAccount.billingIdentityId && wgcAccount.billingPaymentInstrumentId
+    !church.partnerId && wgcAccount?.status === "ACTIVE" && wgcAccount.billingIdentityId && wgcAccount.billingPaymentInstrumentId
       ? { billingIdentityId: wgcAccount.billingIdentityId, billingPaymentInstrumentId: wgcAccount.billingPaymentInstrumentId }
       : ownRow?.billingIdentityId && ownRow.billingPaymentInstrumentId
         ? { billingIdentityId: ownRow.billingIdentityId, billingPaymentInstrumentId: ownRow.billingPaymentInstrumentId }
@@ -201,7 +201,6 @@ export async function cancelAskAddon({ organizationId, userId, email }: Actor) {
 export async function saveAskAddonCard({ organizationId, userId, email, token }: Actor & { token: string }) {
   const church = await prisma.church.findUnique({ where: { id: organizationId }, select: { partnerId: true } });
   if (!church) throw new AiAddonError("Organization not found.");
-  if (church.partnerId) throw new AiAddonError("Your billing is handled by your software provider.");
   const row = await prisma.aiAddonSubscription.findUnique({ where: { organizationId } });
   if (row && row.status !== "NOT_STARTED" && row.status !== "CANCELED") throw new AiAddonError("Ask WGC is already set up for your organization.");
 

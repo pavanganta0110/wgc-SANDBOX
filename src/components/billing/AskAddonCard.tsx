@@ -102,7 +102,7 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
           </div>
           <div>
             <h3 id="ask-wgc-title" className="text-base font-bold text-white">Ask WGC</h3>
-            <p className="text-xs text-slate-300 mt-0.5">The assistant built into your dashboard. Just ask.</p>
+            <p className="text-xs text-slate-300 mt-0.5">The assistant built into your dashboard. Just ask.{data.partnerName ? ` Optional, and billed to your organization separately from the plan ${data.partnerName} pays for.` : ""}</p>
           </div>
         </div>
         <div className="text-right">

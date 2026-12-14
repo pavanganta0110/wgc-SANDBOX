@@ -72,6 +72,21 @@ export default async function SubscriptionPage() {
   const isPromotional = Boolean(entitlement) && subscription?.status === "TRIALING";
   const askAddon = isAiChatEnabled() ? await loadAskAddonCard(auth) : null;
 
+  // Billed through a partner: nothing of WGC's own plan to manage. Say who pays, and offer the optional add-on.
+  if (church?.partnerId) {
+    const partnerName = askAddon?.partnerName ?? (await prisma.partner.findUnique({ where: { id: church.partnerId }, select: { name: true } }))?.name ?? "your software provider";
+    return (
+      <div className="mx-auto max-w-3xl">
+        <h2 className="text-2xl font-bold text-slate-900 mb-1">Billing Plan</h2>
+        <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <p className="text-sm font-bold text-emerald-900">{partnerName} pays for your WGC plan.</p>
+          <p className="mt-1 text-sm text-emerald-800">You are not billed for your WGC platform subscription. {partnerName} covers it, so there is nothing for you to set up or pay here.</p>
+        </div>
+        {askAddon && <AskAddonCard data={askAddon} />}
+      </div>
+    );
+  }
+
   if (church?.billingSetupStatus === "APPROVED_BILLING_REQUIRED" && !subscription?.finixSubscriptionId) {
     // Only the owner can actually complete activation (mirrors
     // /api/billing/activate's own owner-only check) — a sub-user lands on

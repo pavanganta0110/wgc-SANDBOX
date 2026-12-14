@@ -7,15 +7,20 @@ import { AI_ADDON_MONTHLY_CENTS } from "@/lib/billing/aiAddonPlan";
 /** What the Ask WGC card shows, for the Billing page and the assistant's own page. */
 export async function loadAskAddonCard(auth: MerchantAuthContext) {
   const organizationId = auth.churchId;
-  const [row, account] = await Promise.all([
+  const [row, account, churchRow] = await Promise.all([
     prisma.aiAddonSubscription.findUnique({ where: { organizationId } }),
     prisma.wgcBillingAccount.findUnique({ where: { organizationId } }),
+    prisma.church.findUnique({ where: { id: organizationId }, select: { partnerId: true } }),
   ]);
+  // A partner-billed organization never uses a WGC subscription card; Ask WGC is paid on a card it adds itself.
+  const partner = churchRow?.partnerId ? await prisma.partner.findUnique({ where: { id: churchRow.partnerId }, select: { name: true } }) : null;
+  const partnerName = churchRow?.partnerId ? (partner?.name ?? "your software provider") : null;
   const subscribed = row?.status === "ACTIVE" || row?.status === "PAST_DUE";
-  const hasPaymentMethod = account?.status === "ACTIVE" && !!account.billingPaymentInstrumentId;
+  const hasPaymentMethod = !partnerName && account?.status === "ACTIVE" && !!account.billingPaymentInstrumentId;
   const ownCard = !hasPaymentMethod && !!row?.billingPaymentInstrumentId ? row : null;
   const endsAt = row?.status === "CANCELED" && row.accessEndsAt && row.accessEndsAt > new Date() ? row.accessEndsAt : null;
   return {
+    partnerName,
     subscribed,
     // Cancelled, but it works until this date (ISO day).
     cancelledUntil: endsAt ? endsAt.toISOString().slice(0, 10) : null,

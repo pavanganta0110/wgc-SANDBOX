@@ -144,7 +144,8 @@ export default async function MerchantDashboardLayout({
     // Shown to organizations that can buy it too, so they can find it; a partner's organization sees it only if it has it.
     canAskAi: isAiChatEnabled() && hasPermission(navAuth, "canViewDonors") && (hasAsk || !church.partnerId),
     // An organization billed through a partner has no WGC plan or invoices to show.
-    canViewBillingPlan: !church.partnerId,
+    // A partner-billed organization has no WGC plan to manage, but needs somewhere to see who pays and to add Ask WGC.
+    canViewBillingPlan: !church.partnerId || isAiChatEnabled(),
     // Inside a partner's frame, only the items that partner chose (null = everything).
     embeddedMenu: auth.embedded && church.partnerId ? limitEmbeddedMenuForRole(await loadEmbeddedMenu(church.partnerId), auth.role) : null,
     paymentMode: church.paymentMode,
