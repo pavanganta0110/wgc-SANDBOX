@@ -13,7 +13,8 @@ Rules:
 - Plain text only: a blank line starts a new paragraph; lines starting with "- " make a list; write links as full https:// URLs. No markdown, no HTML.
 - Start with "Hi {{firstName}}," and you may use {{organizationName}} where it reads naturally. Do not add an unsubscribe line or a signature block; both are added automatically. End with a short sign-off line such as "The WGC Payments team".
 - Subject: under 70 characters, specific, no clickbait.
-- If an existing draft is supplied, revise it as the admin asks and keep what they did not ask to change.`;
+- If an existing draft is supplied, revise it as the admin asks and keep what they did not ask to change.
+- Reply in exactly this shape and nothing else: the first line is "SUBJECT: " followed by the subject, then a blank line, then the message.`;
 
 export type Draft = { subject: string; bodyText: string };
 
@@ -30,14 +31,6 @@ export async function draftAnnouncement(brief: string, current?: Draft): Promise
     model: MODEL,
     max_tokens: 1500,
     system: SYSTEM,
-    tools: [
-      {
-        name: "write_email",
-        description: "Return the finished email.",
-        input_schema: { type: "object", properties: { subject: { type: "string" }, bodyText: { type: "string" } }, required: ["subject", "bodyText"] },
-      },
-    ],
-    tool_choice: { type: "tool", name: "write_email" },
     messages: [
       {
         role: "user",
@@ -47,10 +40,20 @@ export async function draftAnnouncement(brief: string, current?: Draft): Promise
       },
     ],
   });
-  const block = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-  const input = block?.input as { subject?: unknown; bodyText?: unknown } | undefined;
-  if (!input || typeof input.subject !== "string" || typeof input.bodyText !== "string" || !input.bodyText.trim()) {
-    throw new AnnouncementError("The AI could not write that. Try again with more detail.", 502);
-  }
-  return { subject: input.subject.trim().slice(0, 150), bodyText: input.bodyText.trim().slice(0, 8000) };
+  const reply = response.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("\n");
+  const parsed = parseDraft(reply);
+  if (!parsed) throw new AnnouncementError("The AI could not write that. Try again with more detail.", 502);
+  return parsed;
+}
+
+/** The reply is "SUBJECT: ..." on the first line, then the message. Anything else is not used. */
+export function parseDraft(reply: string): Draft | null {
+  const match = reply.trim().match(/^SUBJECT:[ \t]*(.+)\r?\n+([\s\S]+)$/i);
+  if (!match) return null;
+  const subject = match[1].trim().slice(0, 150);
+  const bodyText = match[2].trim().slice(0, 8000);
+  return subject && bodyText ? { subject, bodyText } : null;
 }
