@@ -27,6 +27,8 @@ export default function AnnouncementEditor({
   const [people, setPeople] = useState<{ count: number; people: Person[] } | null>(null);
   const [busy, setBusy] = useState<"" | "save" | "test" | "send">("");
   const [reviewed, setReviewed] = useState(false);
+  const [brief, setBrief] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
 
   const previewHtml = useMemo(
     () => textToHtml(bodyText || "Your message will show here.", { firstName: "Alex", organizationName: "Grace Community" }) + unsubscribeFooter("#"),
@@ -57,6 +59,23 @@ export default function AnnouncementEditor({
       .then(loadPeople);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audience]);
+
+  const draftWithAi = async () => {
+    if (bodyText.trim() && !window.confirm("The AI will rewrite what is in the message box now. Continue?")) return;
+    setAiBusy(true);
+    const res = await fetch(`/api/admin/announcements/${id}/ai-draft`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ brief, subject, bodyText }),
+    }).catch(() => null);
+    const body = await res?.json().catch(() => ({}));
+    setAiBusy(false);
+    if (!res?.ok) return toast.error(body?.error || "The AI could not write that.");
+    setSubject(body.subject);
+    setBodyText(body.bodyText);
+    setBrief("");
+    toast.success("Drafted. Read it and edit before sending.");
+  };
 
   const test = async () => {
     if (!(await save(true))) return;
@@ -97,6 +116,14 @@ export default function AnnouncementEditor({
     <div className="mt-4 grid gap-6 lg:grid-cols-2">
       <div className="space-y-5">
         <h1 className="text-2xl font-bold text-slate-900">Announcement</h1>
+        <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+          <span className="text-xs font-bold uppercase tracking-wider text-blue-800">Write with AI</span>
+          <textarea value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} maxLength={3000} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm" placeholder={bodyText.trim() ? "What should change? e.g. make it shorter, add the price" : "What is the email about? e.g. Ask WGC is now available for $15/month; owners add it from Billing; ask questions about their giving in plain words"} />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">It only uses what you write here. You review and edit everything before it can be sent.</span>
+            <button type="button" onClick={draftWithAi} disabled={aiBusy || !brief.trim()} className="shrink-0 rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{aiBusy ? "Writing…" : bodyText.trim() ? "Revise" : "Draft it"}</button>
+          </div>
+        </div>
         <label className="block">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Subject</span>
           <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={150} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Meet Ask WGC: your dashboard, in plain words" />
