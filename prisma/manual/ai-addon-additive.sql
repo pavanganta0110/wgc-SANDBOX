@@ -22,3 +22,7 @@ CREATE TABLE IF NOT EXISTS "AiAddonSubscription" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "AiAddonSubscription_organizationId_key" ON "AiAddonSubscription"("organizationId");
 CREATE UNIQUE INDEX IF NOT EXISTS "AiAddonSubscription_finixSubscriptionId_key" ON "AiAddonSubscription"("finixSubscriptionId");
+
+-- The card an organization adds for this add-on when it has none on its WGC subscription.
+ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "cardBrand" TEXT;
+ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "cardLast4" TEXT;

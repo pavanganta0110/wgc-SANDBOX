@@ -45,10 +45,18 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
   // A partner pays for its organizations, so they are never charged here.
   if (church.partnerId) throw new AiAddonError("Your billing is handled by your software provider.");
 
-  const account = await prisma.wgcBillingAccount.findUnique({ where: { organizationId } });
-  if (!account || account.status !== "ACTIVE" || !account.billingIdentityId || !account.billingPaymentInstrumentId) {
-    throw new AiAddonError("Add a payment method to your WGC subscription first.");
-  }
+  // The card on the organization's WGC subscription; if it has none, the card it added for this add-on.
+  const [wgcAccount, ownRow] = await Promise.all([
+    prisma.wgcBillingAccount.findUnique({ where: { organizationId } }),
+    prisma.aiAddonSubscription.findUnique({ where: { organizationId } }),
+  ]);
+  const account =
+    wgcAccount?.status === "ACTIVE" && wgcAccount.billingIdentityId && wgcAccount.billingPaymentInstrumentId
+      ? { billingIdentityId: wgcAccount.billingIdentityId, billingPaymentInstrumentId: wgcAccount.billingPaymentInstrumentId }
+      : ownRow?.billingIdentityId && ownRow.billingPaymentInstrumentId
+        ? { billingIdentityId: ownRow.billingIdentityId, billingPaymentInstrumentId: ownRow.billingPaymentInstrumentId }
+        : null;
+  if (!account) throw new AiAddonError("Add a card first.");
   const { merchantId } = await resolveProcessingMerchant(CHARGE_TYPE, organizationId);
 
   await prisma.aiAddonSubscription.upsert({
@@ -157,5 +165,39 @@ export async function cancelAskAddon({ organizationId, userId, email }: Actor) {
     entityId: organizationId,
     action: "ai_addon.canceled",
     metadata: { finixSubscriptionId: row.finixSubscriptionId },
+  });
+}
+
+/**
+ * An organization with no card on its WGC subscription adds one for this add-on. The card was tokenized in the
+ * browser by Finix, so no card number reaches this server. It is kept on the add-on's own row and only used for
+ * the add-on; the organization's WGC subscription billing is not touched. Allowed only while nothing is in flight.
+ */
+export async function saveAskAddonCard({ organizationId, userId, email, token }: Actor & { token: string }) {
+  const church = await prisma.church.findUnique({ where: { id: organizationId }, select: { partnerId: true } });
+  if (!church) throw new AiAddonError("Organization not found.");
+  if (church.partnerId) throw new AiAddonError("Your billing is handled by your software provider.");
+  const row = await prisma.aiAddonSubscription.findUnique({ where: { organizationId } });
+  if (row && row.status !== "NOT_STARTED" && row.status !== "CANCELED") throw new AiAddonError("Ask WGC is already set up for your organization.");
+
+  const identity = await finixClient.createBuyerIdentity({ entity: { email: email ?? undefined } });
+  const instrument = await finixClient.createPaymentInstrument({ identity: identity.id, token, type: "TOKEN" });
+  if (!instrument?.id) {
+    throw new AiAddonError("That card could not be saved. Please check it and try again.");
+  }
+  const card = { billingIdentityId: identity.id, billingPaymentInstrumentId: instrument.id, cardBrand: instrument.brand ?? null, cardLast4: instrument.last_four ?? null };
+  await prisma.aiAddonSubscription.upsert({
+    where: { organizationId },
+    create: { organizationId, monthlyAmountCents: AI_ADDON_MONTHLY_CENTS, createdByUserId: userId ?? null, ...card },
+    update: card,
+  });
+  await logBillingAuditEvent({
+    organizationId,
+    actorUserId: userId,
+    actorEmail: email,
+    entityType: "AiAddonSubscription",
+    entityId: organizationId,
+    action: "ai_addon.card_added",
+    metadata: { brand: card.cardBrand, last4: card.cardLast4 },
   });
 }

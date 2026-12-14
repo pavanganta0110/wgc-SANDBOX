@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Check, Sparkles } from "lucide-react";
 import type { AskAddonCardData } from "@/lib/billing/aiAddonCard";
+import { mountFinixPaymentForm } from "@/lib/finix/tokenize";
+import type { FinixPaymentFormInstance } from "@/lib/finix/fraudSession";
+
+const APPLICATION_ID = process.env.NEXT_PUBLIC_FINIX_APPLICATION_ID || "";
 
 const BENEFITS = [
   "Ask about giving, donors, funds and deposits in plain words",
@@ -22,6 +26,51 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const monthly = price(data.monthlyCents);
+  const [formReady, setFormReady] = useState(false);
+  const formRef = useRef<FinixPaymentFormInstance | null>(null);
+
+  // No card on file yet: show Finix's secure card form (the card never touches our server).
+  useEffect(() => {
+    if (!data.canAddCard || data.subscribed) return;
+    let cancelled = false;
+    mountFinixPaymentForm("ask-wgc-card-form", APPLICATION_ID, { paymentMethods: ["card"], showAddress: false })
+      .then((instance) => {
+        if (cancelled) return;
+        formRef.current = instance;
+        setFormReady(true);
+      })
+      .catch(() => toast.error("Could not load the secure card form. Please refresh and try again."));
+    return () => {
+      cancelled = true;
+    };
+  }, [data.canAddCard, data.subscribed]);
+
+  const saveCard = () => {
+    if (!formRef.current || !formReady) return toast.error("The card form is still loading. Please wait a moment.");
+    setBusy(true);
+    formRef.current.submit(async (error, response) => {
+      if (error || !response?.data?.id) {
+        toast.error("Could not process those card details. Please check them and try again.");
+        setBusy(false);
+        return;
+      }
+      try {
+        const res = await fetch("/api/merchant/ai-addon", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cardToken: response.data.id }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || "Could not save the card. Please try again.");
+        toast.success("Card saved. Now you can add Ask WGC.");
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not save the card. Please try again.");
+      } finally {
+        setBusy(false);
+      }
+    });
+  };
 
   const send = async (method: "POST" | "DELETE", done: string) => {
     setBusy(true);
@@ -117,9 +166,25 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
             {!data.canSubscribe ? (
               <p className="mt-5 text-sm text-slate-500">Only your organization owner can add Ask WGC.</p>
             ) : !data.paymentLabel ? (
-              <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                To add Ask WGC, you first need a payment method on your WGC subscription. Contact support@wgcpayments.com and we&rsquo;ll set it up.
-              </p>
+              data.canAddCard ? (
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <p className="text-sm font-semibold text-slate-800">Add a card to pay for Ask WGC</p>
+                  <p className="mt-1 text-xs text-slate-500">You&rsquo;ll confirm the monthly charge on the next step. Nothing is charged yet.</p>
+                  <div id="ask-wgc-card-form" className="mt-3 max-w-md" />
+                  <button
+                    type="button"
+                    disabled={!formReady || busy}
+                    onClick={saveCard}
+                    className="mt-4 rounded-xl bg-wgc-navy-950 px-5 py-2.5 text-sm font-bold text-white hover:bg-wgc-navy-900 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {busy ? "Saving…" : "Save card"}
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                  To add Ask WGC you need a card on file. Contact support@wgcpayments.com and we&rsquo;ll help.
+                </p>
+              )
             ) : (
               <div className="mt-5 border-t border-slate-100 pt-4">
                 <label className="flex items-start gap-2.5 text-sm text-slate-600">

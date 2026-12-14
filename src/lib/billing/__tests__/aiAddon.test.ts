@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({
   aiAddonSubscription: { upsert: vi.fn(), updateMany: vi.fn(), update: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
   billingCharge: { findUnique: vi.fn(), create: vi.fn() },
 }));
-const finix = vi.hoisted(() => ({ createSubscription: vi.fn(), cancelSubscription: vi.fn(), listSubscriptions: vi.fn() }));
+const finix = vi.hoisted(() => ({ createSubscription: vi.fn(), cancelSubscription: vi.fn(), listSubscriptions: vi.fn(), createBuyerIdentity: vi.fn(), createPaymentInstrument: vi.fn() }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/finix/client", () => ({ finixClient: finix }));
@@ -17,7 +17,7 @@ vi.mock("@/lib/billing/paymentRouting", () => ({
   buildIdempotencyKey: (...parts: string[]) => parts.join(":"),
 }));
 
-import { addonGivesAccess, cancelAskAddon, subscribeToAskAddon } from "@/lib/billing/aiAddon";
+import { addonGivesAccess, cancelAskAddon, saveAskAddonCard, subscribeToAskAddon } from "@/lib/billing/aiAddon";
 import { handleAiAddonWebhookEvent } from "@/lib/billing/aiAddonWebhook";
 
 const org = { organizationId: "org_1" };
@@ -47,7 +47,7 @@ describe("adding Ask WGC", () => {
 
   it("needs a payment method on file", async () => {
     db.wgcBillingAccount.findUnique.mockResolvedValue(null);
-    await expect(subscribeToAskAddon(org)).rejects.toThrow(/payment method/);
+    await expect(subscribeToAskAddon(org)).rejects.toThrow(/card/);
     expect(finix.createSubscription).not.toHaveBeenCalled();
   });
 
@@ -86,6 +86,35 @@ describe("adding Ask WGC", () => {
     finix.createSubscription.mockRejectedValue(new Error("timeout"));
     await expect(subscribeToAskAddon(org)).rejects.toThrow(/confirming/);
     expect(db.aiAddonSubscription.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding a card for Ask WGC", () => {
+  it("saves a tokenized card on the add-on's own row, without touching the WGC billing account", async () => {
+    finix.createBuyerIdentity.mockResolvedValue({ id: "ID9" });
+    finix.createPaymentInstrument.mockResolvedValue({ id: "PI9", brand: "VISA", last_four: "1111" });
+    db.aiAddonSubscription.findUnique.mockResolvedValue(null);
+    await saveAskAddonCard({ ...org, email: "o@x.test", token: "TK1" });
+    expect(finix.createPaymentInstrument).toHaveBeenCalledWith({ identity: "ID9", token: "TK1", type: "TOKEN" });
+    expect(db.aiAddonSubscription.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ update: { billingIdentityId: "ID9", billingPaymentInstrumentId: "PI9", cardBrand: "VISA", cardLast4: "1111" } })
+    );
+    expect(finix.createSubscription).not.toHaveBeenCalled();
+  });
+
+  it("refuses while a sign-up is active or unanswered, and for partner-billed organizations", async () => {
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE" });
+    await expect(saveAskAddonCard({ ...org, token: "TK1" })).rejects.toThrow(/already set up/);
+    db.church.findUnique.mockResolvedValue({ partnerId: "p1" });
+    await expect(saveAskAddonCard({ ...org, token: "TK1" })).rejects.toThrow(/software provider/);
+    expect(finix.createPaymentInstrument).not.toHaveBeenCalled();
+  });
+
+  it("charges the added card when the organization has none on its WGC subscription", async () => {
+    db.wgcBillingAccount.findUnique.mockResolvedValue(null);
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "NOT_STARTED", billingIdentityId: "ID9", billingPaymentInstrumentId: "PI9" });
+    await subscribeToAskAddon(org);
+    expect(finix.createSubscription).toHaveBeenCalledWith(expect.objectContaining({ buyer_details: { identity_id: "ID9", instrument_id: "PI9" } }));
   });
 });
 

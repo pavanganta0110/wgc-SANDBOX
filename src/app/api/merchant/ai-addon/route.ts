@@ -3,7 +3,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { isAiChatEnabled } from "@/lib/ai/chat";
-import { AiAddonError, cancelAskAddon, subscribeToAskAddon } from "@/lib/billing/aiAddon";
+import { AiAddonError, cancelAskAddon, saveAskAddonCard, subscribeToAskAddon } from "@/lib/billing/aiAddon";
 
 /** POST {agreed: true} adds the Ask WGC add-on; DELETE cancels it. The organization comes from the session. */
 async function handle(permission: Parameters<typeof hasPermission>[1], action: typeof subscribeToAskAddon) {
@@ -30,7 +30,12 @@ async function handle(permission: Parameters<typeof hasPermission>[1], action: t
 }
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => null)) as { agreed?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { agreed?: unknown; cardToken?: unknown } | null;
+  // POST {cardToken}: the owner adds the card (tokenized by Finix in the browser) that the add-on will charge.
+  if (typeof body?.cardToken === "string" && body.cardToken) {
+    const token = body.cardToken;
+    return handle("canManageSubscription", (actor) => saveAskAddonCard({ ...actor, token }));
+  }
   if (body?.agreed !== true) return NextResponse.json({ error: "Please agree to the monthly charge and terms first." }, { status: 400 });
   return handle("canManageSubscription", subscribeToAskAddon);
 }

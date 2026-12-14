@@ -7595,6 +7595,9 @@ model AiAddonSubscription {
   pastFinixSubscriptionIds   String[] @default([])
   billingIdentityId          String?
   billingPaymentInstrumentId String?
+  // Only when the organization added its own card for this add-on (it had none on its WGC subscription).
+  cardBrand                  String?
+  cardLast4                  String?
 
   termsAcceptedAt   DateTime?
   termsVersion      String?

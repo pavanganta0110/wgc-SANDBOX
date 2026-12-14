@@ -13,18 +13,25 @@ export async function loadAskAddonCard(auth: MerchantAuthContext) {
   ]);
   const subscribed = row?.status === "ACTIVE" || row?.status === "PAST_DUE";
   const hasPaymentMethod = account?.status === "ACTIVE" && !!account.billingPaymentInstrumentId;
+  const ownCard = !hasPaymentMethod && !!row?.billingPaymentInstrumentId ? row : null;
   return {
     subscribed,
     pastDue: row?.status === "PAST_DUE",
     hasAccess: addonGivesAccess(row),
     monthlyCents: subscribed ? row.monthlyAmountCents : AI_ADDON_MONTHLY_CENTS,
     paymentLabel: !hasPaymentMethod
-      ? null
+      ? ownCard
+        ? ownCard.cardLast4
+          ? `${ownCard.cardBrand ?? "card"} ending ${ownCard.cardLast4}`
+          : "card on file"
+        : null
       : account.cardLast4
         ? `${account.cardBrand ?? "card"} ending ${account.cardLast4}`
         : account.bankLast4
           ? `bank account ending ${account.bankLast4}`
           : "payment method on file",
+    // No card anywhere yet: the owner can add one right on the card.
+    canAddCard: !auth.impersonation && hasPermission(auth, "canManageSubscription") && !hasPaymentMethod && !ownCard,
     canSubscribe: !auth.impersonation && hasPermission(auth, "canManageSubscription"),
     canCancel: !auth.impersonation && hasPermission(auth, "canCancelSubscription"),
   };
