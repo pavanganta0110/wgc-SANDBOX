@@ -3,7 +3,7 @@ import { finixClient } from "@/lib/finix/client";
 import { isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
 import { buildTrustedFinixTags, resolveProcessingMerchant } from "@/lib/billing/paymentRouting";
 import { logBillingAuditEvent } from "@/lib/billing/billingAudit";
-import { AI_ADDON_MONTHLY_CENTS, AI_ADDON_TERMS_VERSION } from "@/lib/billing/aiAddonPlan";
+import { AI_ADDON_TRIAL_DAYS, AI_ADDON_MONTHLY_CENTS, AI_ADDON_TERMS_VERSION } from "@/lib/billing/aiAddonPlan";
 
 /**
  * The paid Ask WGC add-on: its own monthly Finix subscription on the card or bank already on file for the
@@ -74,6 +74,8 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
     throw new AiAddonError(`Ask WGC is already paid for until ${ownRow.accessEndsAt.toISOString().slice(0, 10)}. You can add it again after that.`);
   }
   const { merchantId } = await resolveProcessingMerchant(CHARGE_TYPE, organizationId);
+  // Free days only for an organization that has never subscribed: a row that was cancelled before is charged at once.
+  const trialEndsAt = !ownRow || ownRow.status === "NOT_STARTED" ? new Date(Date.now() + AI_ADDON_TRIAL_DAYS * 86_400_000) : null;
 
   await prisma.aiAddonSubscription.upsert({
     where: { organizationId },
@@ -98,6 +100,7 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
       gracePeriodEndsAt: null,
       canceledAt: null,
       accessEndsAt: null,
+      trialEndsAt,
     },
   });
   if (claim.count !== 1) return settleExisting(organizationId, merchantId);
@@ -112,7 +115,10 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
       linked_to: merchantId,
       linked_type: "MERCHANT",
       buyer_details: { identity_id: account.billingIdentityId, instrument_id: account.billingPaymentInstrumentId },
-      subscription_details: { collection_method: "BILL_AUTOMATICALLY" },
+      subscription_details: {
+        collection_method: "BILL_AUTOMATICALLY",
+        ...(trialEndsAt ? { trial_details: { interval_type: "DAY" as const, interval_count: AI_ADDON_TRIAL_DAYS } } : {}),
+      },
       tags: buildTrustedFinixTags({ organizationId, chargeType: CHARGE_TYPE }),
     });
   } catch (err) {
@@ -132,7 +138,7 @@ export async function subscribeToAskAddon({ organizationId, userId, email }: Act
     ...audit,
     entityId: organizationId,
     action: "ai_addon.subscribed",
-    newValue: { monthlyAmountCents: AI_ADDON_MONTHLY_CENTS, termsVersion: AI_ADDON_TERMS_VERSION },
+    newValue: { monthlyAmountCents: AI_ADDON_MONTHLY_CENTS, termsVersion: AI_ADDON_TERMS_VERSION, trialEndsAt: trialEndsAt?.toISOString() ?? null },
     metadata: { finixSubscriptionId: created.id },
   });
 }
@@ -176,8 +182,10 @@ export async function cancelAskAddon({ organizationId, userId, email }: Actor) {
     orderBy: { succeededAt: "desc" },
     select: { succeededAt: true },
   });
+  // Cancelled during the free days with nothing paid: it works to the end of the free days, not a month more.
+  const inFreeDays = !lastPaid && !row.lastChargeAt && !!row.trialEndsAt && row.trialEndsAt > new Date();
   const paidFrom = lastPaid?.succeededAt ?? row.lastChargeAt ?? row.termsAcceptedAt ?? row.createdAt ?? new Date();
-  const accessEndsAt = addOneMonth(paidFrom);
+  const accessEndsAt = inFreeDays ? (row.trialEndsAt as Date) : addOneMonth(paidFrom);
   await prisma.aiAddonSubscription.update({
     where: { organizationId },
     data: { status: "CANCELED", canceledAt: new Date(), accessEndsAt, pastFinixSubscriptionIds: { push: row.finixSubscriptionId } },

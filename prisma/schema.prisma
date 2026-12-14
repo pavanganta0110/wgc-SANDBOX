@@ -7608,6 +7608,8 @@ model AiAddonSubscription {
   canceledAt        DateTime?
   // After a cancel: the end of the month already paid for. The assistant keeps working until then.
   accessEndsAt      DateTime?
+  // First sign-up only: the end of the free days. Nothing is charged before this.
+  trialEndsAt       DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

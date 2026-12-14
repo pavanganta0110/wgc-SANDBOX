@@ -129,7 +129,9 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
                 ? data.hasAccess
                   ? "Your last payment didn't go through. Please update your payment method to keep Ask WGC."
                   : "Your payment didn't go through, so Ask WGC is paused. Please contact support@wgcpayments.com."
-                : `${monthly} is charged every month${data.paymentLabel ? ` to your ${data.paymentLabel}` : ""}.`}
+                : data.freeUntil
+                  ? `Free until ${longDate(data.freeUntil)}. Then ${monthly} a month${data.paymentLabel ? ` to your ${data.paymentLabel}` : ""}, unless you cancel before then.`
+                  : `${monthly} is charged every month${data.paymentLabel ? ` to your ${data.paymentLabel}` : ""}.`}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               {data.hasAccess && (
@@ -145,7 +147,7 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
             </div>
             {confirmingCancel && (
               <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
-                <p className="text-sm text-red-800">Cancel Ask WGC? You won&rsquo;t be charged again, and it keeps working until the end of the month you already paid for.</p>
+                <p className="text-sm text-red-800">Cancel Ask WGC? You won&rsquo;t be charged again, and it keeps working until the end of the time you already have.</p>
                 <div className="mt-3 flex gap-3">
                   <button type="button" disabled={busy} onClick={() => send("DELETE", "Ask WGC is cancelled.")} className="rounded-lg bg-red-600 px-3.5 py-2 text-sm font-bold text-white disabled:opacity-50">
                     {busy ? "Cancelling…" : "Yes, cancel"}
@@ -160,7 +162,7 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
         ) : data.cancelledUntil ? (
           <>
             <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              Ask WGC is cancelled and you won&rsquo;t be charged again. It keeps working until <strong>{longDate(data.cancelledUntil)}</strong>, the end of the month you already paid for. You can add it again after that date.
+              Ask WGC is cancelled and you won&rsquo;t be charged again. It keeps working until <strong>{longDate(data.cancelledUntil)}</strong>, the end of the time you already have. You can add it again after that date.
             </p>
             {data.hasAccess && (
               <Link href="/merchant/ask" className="mt-4 inline-block rounded-xl bg-wgc-navy-950 px-4 py-2.5 text-sm font-bold text-white hover:bg-wgc-navy-900">
@@ -205,7 +207,15 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
                 <label className="flex items-start gap-2.5 text-sm text-slate-600">
                   <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1" />
                   <span>
-                    I agree to be charged <strong className="text-slate-900">{monthly} every month</strong> to my {data.paymentLabel} until I cancel, and to the{" "}
+                    {data.trialDays > 0 ? (
+                      <>
+                        I agree to try Ask WGC free for {data.trialDays} days, then be charged <strong className="text-slate-900">{monthly} every month</strong> to my {data.paymentLabel} until I cancel, and to the{" "}
+                      </>
+                    ) : (
+                      <>
+                        I agree to be charged <strong className="text-slate-900">{monthly} every month</strong> to my {data.paymentLabel} until I cancel, and to the{" "}
+                      </>
+                    )}
                     <Link href="/legal/terms#ask-wgc" target="_blank" className="text-blue-600 hover:underline">
                       Ask WGC terms
                     </Link>
@@ -218,7 +228,7 @@ export default function AskAddonCard({ data }: { data: AskAddonCardData }) {
                   onClick={() => send("POST", "Ask WGC is ready to use.")}
                   className="mt-4 rounded-xl bg-wgc-gold-500 px-5 py-2.5 text-sm font-bold text-wgc-navy-950 hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {busy ? "Adding…" : `Add Ask WGC for ${monthly}/month`}
+                  {busy ? "Adding…" : data.trialDays > 0 ? `Start ${data.trialDays} days free` : `Add Ask WGC for ${monthly}/month`}
                 </button>
               </div>
             )}

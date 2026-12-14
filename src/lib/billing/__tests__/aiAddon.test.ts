@@ -55,6 +55,23 @@ describe("adding Ask WGC", () => {
     expect(JSON.stringify(finix.createSubscription.mock.calls[0])).toContain("PI9");
   });
 
+  it("gives a first sign-up 7 free days, with no charge before they end", async () => {
+    db.aiAddonSubscription.findUnique.mockResolvedValue(null);
+    await subscribeToAskAddon(org);
+    expect(finix.createSubscription).toHaveBeenCalledWith(
+      expect.objectContaining({ subscription_details: { collection_method: "BILL_AUTOMATICALLY", trial_details: { interval_type: "DAY", interval_count: 7 } } })
+    );
+    const claim = db.aiAddonSubscription.updateMany.mock.calls[0][0].data.trialEndsAt as Date;
+    expect(Math.round((claim.getTime() - Date.now()) / 86_400_000)).toBe(7);
+  });
+
+  it("gives no free days to an organization that subscribed before", async () => {
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "CANCELED", accessEndsAt: new Date(Date.now() - 1000), billingIdentityId: "ID1", billingPaymentInstrumentId: "PI1" });
+    await subscribeToAskAddon(org);
+    expect(finix.createSubscription.mock.calls[0][0].subscription_details).toEqual({ collection_method: "BILL_AUTOMATICALLY" });
+    expect(db.aiAddonSubscription.updateMany.mock.calls[0][0].data.trialEndsAt).toBeNull();
+  });
+
   it("needs a payment method on file", async () => {
     db.wgcBillingAccount.findUnique.mockResolvedValue(null);
     await expect(subscribeToAskAddon(org)).rejects.toThrow(/card/);
@@ -141,6 +158,14 @@ describe("cancelling Ask WGC", () => {
     expect(db.aiAddonSubscription.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: "CANCELED", accessEndsAt: new Date("2027-01-14T18:00:00Z") }) })
     );
+  });
+
+  it("cancelled during the free days with nothing paid, it works only to the end of the free days", async () => {
+    const trialEndsAt = new Date(Date.now() + 3 * 86_400_000);
+    db.aiAddonSubscription.findUnique.mockResolvedValue({ status: "ACTIVE", finixSubscriptionId: "sub_1", trialEndsAt, lastChargeAt: null });
+    db.billingCharge.findFirst.mockResolvedValue(null);
+    await cancelAskAddon(org);
+    expect(db.aiAddonSubscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "CANCELED", accessEndsAt: trialEndsAt }) }));
   });
 
   it("cannot be added again while the paid month is still running", async () => {

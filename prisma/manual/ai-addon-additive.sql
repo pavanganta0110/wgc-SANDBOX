@@ -29,3 +29,6 @@ ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "cardLast4" TEXT;
 
 -- A cancelled add-on keeps working until the end of the month already paid for.
 ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "accessEndsAt" TIMESTAMP(3);
+
+-- First sign-up only: the end of the free days.
+ALTER TABLE "AiAddonSubscription" ADD COLUMN IF NOT EXISTS "trialEndsAt" TIMESTAMP(3);
