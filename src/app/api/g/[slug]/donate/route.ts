@@ -640,7 +640,9 @@ async function handleDonate(req: Request, slug: string) {
         paymentMethod: paymentMethod === "bank" ? "ACH" : "CARD",
         cardBrand,
         donorCoversFee: link.feeCoverEnabled && coverFees,
-        isWallet,
+        // Apple Pay is priced by the card's brand, like a card (the sheet shows that brand's total). Google Pay
+        // can't change its total after the card is picked, so it keeps the flat wallet rate.
+        isWallet: paymentMethod === "google_pay",
         isRecurring: Boolean(isRecurring),
         rates: await getFeeRates(church.id),
       });

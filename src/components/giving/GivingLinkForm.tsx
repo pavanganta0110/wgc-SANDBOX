@@ -485,6 +485,18 @@ export default function GivingLinkForm({
     rates: pricing.rates,
   });
   const walletTotalCents = (feeCoverEnabled && coverFees) ? walletFeeResult.amountToChargeCents : (effectiveAmountCents || 0);
+  // Apple Pay is priced by the card's brand (the same as a card), and the sheet's total is updated when the
+  // donor picks a card. Google Pay cannot do that, so it keeps the flat wallet rate above.
+  const applePayTotalForNetwork = (network: string): number => {
+    if (!(feeCoverEnabled && coverFees)) return effectiveAmountCents || 0;
+    return calculateWgcFeeAmounts({
+      donationAmountCents: effectiveAmountCents || 0,
+      paymentMethod: "CARD",
+      cardBrand: network,
+      donorCoversFee: true,
+      rates: pricing.rates,
+    }).amountToChargeCents;
+  };
 
   const submitWalletPayment = async (
     method: "apple_pay" | "google_pay",
@@ -652,8 +664,9 @@ export default function GivingLinkForm({
     if (walletProcessing !== null) return;
     setWalletProcessing("apple_pay");
     beginApplePaySession({
-      amountCents: walletTotalCents,
+      amountCents: applePayTotalForNetwork("visa"),
       totalLabel: churchName,
+      totalForNetwork: applePayTotalForNetwork,
       onValidateMerchant: async (validationURL) => {
         const res = await fetch("/api/wallet/apple-pay/validate-merchant", {
           method: "POST",

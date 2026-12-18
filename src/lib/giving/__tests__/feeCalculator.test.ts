@@ -335,3 +335,20 @@ describe("WALLET (Apple Pay / Google Pay) — donor covers fee always uses 3.00%
     expect(r.percentageBasisPoints).toBe(300);
   });
 });
+
+// Apple Pay is priced by the card's brand (the sheet shows that brand's total)
+describe("Apple Pay priced by brand (donor covers, isWallet not set)", () => {
+  const base = { donationAmountCents: 10000, paymentMethod: "CARD" as const, donorCoversFee: true };
+  it("Mastercard network: 3.5% on $100 = $103.50", () => {
+    expect(calculateWgcFeeAmounts({ ...base, cardBrand: "masterCard" }).amountToChargeCents).toBe(10350);
+  });
+  it("Visa network: 3.0% on $100 = $103.00", () => {
+    expect(calculateWgcFeeAmounts({ ...base, cardBrand: "visa" }).amountToChargeCents).toBe(10300);
+  });
+  it("Amex network: 3.5% on $100 = $103.50", () => {
+    expect(calculateWgcFeeAmounts({ ...base, cardBrand: "amex" }).amountToChargeCents).toBe(10350);
+  });
+  it("Google Pay (isWallet) keeps the flat 3.0% even for Mastercard", () => {
+    expect(calculateWgcFeeAmounts({ ...base, cardBrand: "MASTERCARD", isWallet: true }).amountToChargeCents).toBe(10300);
+  });
+});

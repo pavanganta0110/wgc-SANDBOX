@@ -123,6 +123,12 @@ function contactToBillingContact(contact: ApplePayJS.ApplePayPaymentContact | un
 export function beginApplePaySession(opts: {
   amountCents: number;
   totalLabel: string;
+  /**
+   * The total to show once the donor picks a card in the sheet, by the card's network ("visa", "masterCard",
+   * "amex", "discover"). Lets the sheet show the brand's own fee before the donor authorizes, so the amount
+   * charged always equals the amount shown. Omit to keep one total for every card.
+   */
+  totalForNetwork?: (network: string) => number;
   countryCode?: string;
   currencyCode?: string;
   onValidateMerchant: (validationURL: string) => Promise<unknown>;
@@ -165,6 +171,18 @@ export function beginApplePaySession(opts: {
       opts.onCancel();
     }
   };
+
+  if (opts.totalForNetwork) {
+    const totalForNetwork = opts.totalForNetwork;
+    session.onpaymentmethodselected = (event) => {
+      const network = String(event.paymentMethod?.network ?? "");
+      const cents = totalForNetwork(network);
+      apayLog("onpaymentmethodselected", { network, cents });
+      session.completePaymentMethodSelection({
+        newTotal: { label: opts.totalLabel, amount: (cents / 100).toFixed(2), type: "final" },
+      });
+    };
+  }
 
   session.onpaymentauthorized = async (event) => {
     apayLog("onpaymentauthorized fired");
