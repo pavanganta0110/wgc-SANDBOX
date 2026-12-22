@@ -63,6 +63,7 @@ export async function loadDonorSummary(
   churchId: string,
   dateFilter?: DateRangeFilter,
   donorIdIn?: string[],
+  attributedUserId?: string,
 ): Promise<DonorSummary> {
   const totalDonors = await prisma.donor.count({
     where: {
@@ -78,8 +79,8 @@ export async function loadDonorSummary(
   const [wgcProcessedAgg, externalAgg, invoiceContribution] = await Promise.all(
     [
       // The database query also leaves out event registration fees.
-      instrumentIds.length > SQL_INSTRUMENTS_ABOVE || (instrumentIds.length > 0 && (await loadEventFeeTransferIds(churchId)).size > 0)
-        ? loadSucceededSum({ churchId, donorIds: donorIdIn, dateFilter }).then((s) => ({ _sum: { amountCents: s.amount }, _count: s.count }))
+      attributedUserId || instrumentIds.length > SQL_INSTRUMENTS_ABOVE || (instrumentIds.length > 0 && (await loadEventFeeTransferIds(churchId)).size > 0)
+        ? loadSucceededSum({ churchId, donorIds: donorIdIn, dateFilter, attributedUserId }).then((s) => ({ _sum: { amountCents: s.amount }, _count: s.count }))
         : instrumentIds.length
         ? sumTransfers(instrumentIds, (chunk) =>
             prisma.finixTransfer.aggregate({
@@ -98,10 +99,12 @@ export async function loadDonorSummary(
         where: externalDonationEligibilityWhere(churchId, {
           donorIds: donorIdIn,
           dateFilter,
+          attributedUserId,
         }),
         select: { donationAmountCents: true, depositStatus: true },
       }),
-      loadCharitableInvoiceTotal(churchId, dateFilter, donorIdIn),
+      // Invoice payments are credited to nobody, so a user-specific view leaves them out.
+      attributedUserId ? Promise.resolve({ totalCents: 0, count: 0 }) : loadCharitableInvoiceTotal(churchId, dateFilter, donorIdIn),
     ],
   );
 
@@ -134,11 +137,11 @@ export async function loadDonorSummary(
   // during this specific window" (Active Donors), a separate question.
   const [lifetimeAggregatesMap, periodAggregatesMap, riskSignalsMap] =
     await Promise.all([
-      loadDonorAggregatesBatch(donorIds, churchId),
+      loadDonorAggregatesBatch(donorIds, churchId, undefined, attributedUserId),
       dateFilter
-        ? loadDonorAggregatesBatch(donorIds, churchId, dateFilter)
+        ? loadDonorAggregatesBatch(donorIds, churchId, dateFilter, attributedUserId)
         : Promise.resolve(null),
-      loadDonorRiskSignals(donorIds, churchId),
+      loadDonorRiskSignals(donorIds, churchId, attributedUserId),
     ]);
 
   let activeDonors = 0;

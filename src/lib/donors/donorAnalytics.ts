@@ -1,3 +1,4 @@
+import { onlyAttributed } from "@/lib/donors/attributedGifts";
 import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import { findManyInChunks } from "@/lib/db/inChunks";
@@ -70,6 +71,7 @@ export async function loadDonationTrend(
   granularity: "daily" | "weekly" | "monthly",
   donorIdIn?: string[],
   sourceFilter: TrendSourceFilter = "all",
+  attributedUserId?: string,
 ): Promise<TrendPoint[]> {
   const instruments =
     sourceFilter === "external"
@@ -96,7 +98,7 @@ export async function loadDonationTrend(
             amountCents: true,
             createdAtFinix: true,
           },
-        })).then((rows) => withoutEventFees(churchId, rows))
+        })).then((rows) => withoutEventFees(churchId, rows)).then((rows) => onlyAttributed(churchId, rows, attributedUserId))
       : Promise.resolve([]),
     sourceFilter !== "wgc"
       ? prisma.externalDonation
@@ -104,6 +106,7 @@ export async function loadDonationTrend(
             where: externalDonationEligibilityWhere(churchId, {
               donorIds: donorIdIn,
               dateFilter,
+              attributedUserId,
             }),
             select: {
               donorId: true,
@@ -185,7 +188,7 @@ export async function loadDonationTrend(
     ? new Map(
         (
           await loadTrendBucketTotals(
-            { churchId, donorIds: donorIdIn, dateFilter },
+            { churchId, donorIds: donorIdIn, dateFilter, attributedUserId },
             periods.map((p) => ({ ...p, otherDonorIds: [...new Set(externalIn(p.start, p.end).map((d) => d.donorId).filter((id): id is string => Boolean(id)))] })),
           )
         ).map((t) => [t.bucket, t]),
@@ -293,6 +296,7 @@ export async function loadTopDonors(
   metric: TopDonorMetric,
   limit: number,
   donorIdIn?: string[],
+  attributedUserId?: string,
 ): Promise<{ rows: TopDonorRow[]; totalForMetricCents: number }> {
   const instruments = await loadDonorInstruments(churchId, donorIdIn);
   const instrumentToDonor = new Map(
@@ -307,6 +311,7 @@ export async function loadTopDonors(
         churchId,
         finixPaymentInstrumentId: { in: chunk },
         state: "ACTIVE",
+        ...(attributedUserId ? { attributedUserId } : {}),
       },
       select: {
         finixPaymentInstrumentId: true,
@@ -355,7 +360,7 @@ export async function loadTopDonors(
 
   const large = instrumentIds.length > SQL_INSTRUMENTS_ABOVE;
   const transfers = !large && instrumentIds.length
-    ? await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+    ? await onlyAttributed(churchId, await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
         where: {
           churchId,
           finixPaymentInstrumentId: { in: chunk },
@@ -368,7 +373,7 @@ export async function loadTopDonors(
           amountCents: true,
           createdAtFinix: true,
         },
-      })))
+      }))), attributedUserId)
     : [];
   const transferIds = transfers.map((t) => t.finixTransferId);
 
@@ -392,13 +397,14 @@ export async function loadTopDonors(
         : Promise.resolve([]),
       // For a long instrument list it is cheaper to read every active subscription and match them up below.
       large
-        ? prisma.finixSubscription.findMany({ where: { churchId, state: "ACTIVE" }, select: { finixPaymentInstrumentId: true } })
+        ? prisma.finixSubscription.findMany({ where: { churchId, state: "ACTIVE", ...(attributedUserId ? { attributedUserId } : {}) }, select: { finixPaymentInstrumentId: true } })
         : instrumentIds.length
         ? findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({
             where: {
               churchId,
               finixPaymentInstrumentId: { in: chunk },
               state: "ACTIVE",
+              ...(attributedUserId ? { attributedUserId } : {}),
             },
             select: { finixPaymentInstrumentId: true },
           }))
@@ -408,6 +414,7 @@ export async function loadTopDonors(
           where: externalDonationEligibilityWhere(churchId, {
             donorIds: donorIdIn,
             dateFilter,
+            attributedUserId,
           }),
           select: {
             donorId: true,
@@ -445,7 +452,7 @@ export async function loadTopDonors(
   }
   // For a large organization the database sends back only the donors who can reach the list.
   const sqlTotals = large
-    ? await loadTopDonorTotals({ churchId, donorIds: donorIdIn, dateFilter }, metric, limit, [...new Set(externalDonations.flatMap((d) => (d.donorId ? [d.donorId] : [])))])
+    ? await loadTopDonorTotals({ churchId, donorIds: donorIdIn, dateFilter, attributedUserId }, metric, limit, [...new Set(externalDonations.flatMap((d) => (d.donorId ? [d.donorId] : [])))])
     : [];
   const byDonor = new Map<string, Acc>(
     sqlTotals.map((t) => [t.donor, { grossCents: t.total, refundedCents: t.refunded, returnedCents: t.returned, count: t.count, lastDonationAt: t.last }]),

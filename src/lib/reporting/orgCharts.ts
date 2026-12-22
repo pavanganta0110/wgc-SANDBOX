@@ -17,7 +17,7 @@ export interface FundGivingRow {
   count: number;
 }
 
-export async function loadGivingByFund(churchId: string, dateFilter?: DateRangeFilter, donorIds?: string[]): Promise<FundGivingRow[]> {
+export async function loadGivingByFund(churchId: string, dateFilter?: DateRangeFilter, donorIds?: string[], attributedUserId?: string): Promise<FundGivingRow[]> {
   const giftsOnly = await notEventFeeWhere([churchId]);
   const grouped = await prisma.payment.groupBy({
     by: ["fundId", "fundName"],
@@ -28,6 +28,7 @@ export async function loadGivingByFund(churchId: string, dateFilter?: DateRangeF
       ...giftsOnly,
       ...(dateFilter ? { createdAt: dateFilter } : {}),
       ...(donorIds ? { donorId: { in: donorIds } } : {}),
+      ...(attributedUserId ? { attributedUserId } : {}),
     },
     _sum: { amountCents: true },
     _count: true,
@@ -43,17 +44,17 @@ export interface PaymentMethodMixRow {
   count: number;
 }
 
-export async function loadOrgPaymentMethodMix(churchId: string, dateFilter?: DateRangeFilter, donorIds?: string[]): Promise<PaymentMethodMixRow[]> {
+export async function loadOrgPaymentMethodMix(churchId: string, dateFilter?: DateRangeFilter, donorIds?: string[], attributedUserId?: string): Promise<PaymentMethodMixRow[]> {
   const giftsOnly = await notEventFeeWhere([churchId]);
   const [payments, external] = await Promise.all([
     prisma.payment.groupBy({
       by: ["paymentMethodType"],
-      where: { churchId, status: "SUCCEEDED", ...giftsOnly, ...(dateFilter ? { createdAt: dateFilter } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}) },
+      where: { churchId, status: "SUCCEEDED", ...giftsOnly, ...(dateFilter ? { createdAt: dateFilter } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}), ...(attributedUserId ? { attributedUserId } : {}) },
       _sum: { amountCents: true },
       _count: true,
     }),
     prisma.externalDonation.aggregate({
-      where: { churchId, status: { not: "VOIDED" }, ...(dateFilter ? { donationDate: calendarDateFilter(dateFilter) } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}) },
+      where: { churchId, status: { not: "VOIDED" }, ...(dateFilter ? { donationDate: calendarDateFilter(dateFilter) } : {}), ...(donorIds ? { donorId: { in: donorIds } } : {}), ...(attributedUserId ? { createdByUserId: attributedUserId } : {}) },
       _sum: { donationAmountCents: true },
       _count: true,
     }),

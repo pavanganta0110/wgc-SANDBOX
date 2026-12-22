@@ -41,6 +41,7 @@ vi.mock("@/lib/auth/viewScope", () => ({
 }));
 vi.mock("@/lib/auth/scopes", () => ({
   resolveScopedDonorIds: vi.fn().mockResolvedValue(null),
+  resolveScopedUserId: vi.fn().mockReturnValue(null),
 }));
 
 import { loadReportingKpis } from "../dashboard";

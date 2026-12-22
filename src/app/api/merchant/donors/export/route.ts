@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
 import { getOrgTimeZone } from "@/lib/orgTimeZone";
 import { resolveDateRange } from "@/lib/dateRangePresets";
@@ -74,6 +74,7 @@ export async function GET(req: Request) {
 
   const viewScope = await resolveViewScope(auth);
   const scopedDonorIds = await resolveScopedDonorIds(auth, viewScope);
+  const userId = resolveScopedUserId(auth, viewScope) ?? undefined;
 
   const { searchParams } = new URL(req.url);
   const singleDonorId = searchParams.get("donorId");
@@ -89,10 +90,10 @@ export async function GET(req: Request) {
     const donor = await prisma.donor.findFirst({ where: { id: singleDonorId, churchId: auth.churchId } });
     if (!donor) return NextResponse.json({ error: "Donor not found" }, { status: 404 });
     const [aggregates, riskInput] = await Promise.all([
-      loadDonorAggregates(donor.id, auth.churchId),
-      loadDonorRiskSignals([donor.id], auth.churchId).then((m) => m.get(donor.id)!),
+      loadDonorAggregates(donor.id, auth.churchId, undefined, userId),
+      loadDonorRiskSignals([donor.id], auth.churchId, userId).then((m) => m.get(donor.id)!),
     ]);
-    const sourcesMap = await loadDonorSourceBadges([donor.id], auth.churchId, new Map([[donor.id, aggregates]]));
+    const sourcesMap = await loadDonorSourceBadges([donor.id], auth.churchId, new Map([[donor.id, aggregates]]), userId);
     rows = [
       {
         donor,
@@ -128,6 +129,7 @@ export async function GET(req: Request) {
       createdDateFilter,
       archivedStatus: (searchParams.get("archived") as DonorsListFilters["archivedStatus"]) || "active",
       donorIdIn: scopedDonorIds,
+      attributedUserId: userId,
     };
     // Every matching donor, a batch at a time; a donor added while exporting must not appear twice.
     const seen = new Set<string>();

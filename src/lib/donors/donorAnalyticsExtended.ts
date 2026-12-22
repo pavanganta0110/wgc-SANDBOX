@@ -1,3 +1,4 @@
+import { onlyAttributed } from "@/lib/donors/attributedGifts";
 import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { loadDonorInstruments } from "@/lib/donors/orgInstruments";
 import { loadGiftTotalsByInstrument, loadGrowthBucketTotals, SQL_INSTRUMENTS_ABOVE } from "@/lib/donors/donorTransferSql";
@@ -98,6 +99,7 @@ export async function loadDonorAnalyticsExtended(
   dateFilter: DateRangeFilter | undefined,
   previousPeriodFilter: DateRangeFilter | undefined,
   donorIdIn?: string[],
+  attributedUserId?: string,
 ): Promise<DonorAnalyticsExtended> {
   const candidates = await prisma.donor.findMany({
     where: { churchId, archivedAt: null, ...(donorIdIn ? { id: { in: donorIdIn } } : {}) },
@@ -108,9 +110,9 @@ export async function loadDonorAnalyticsExtended(
   const donorMap = new Map(candidates.map((d) => [d.id, d]));
 
   const [lifetimeMap, periodMap, riskMap] = await Promise.all([
-    loadDonorAggregatesBatch(donorIds, churchId),
-    dateFilter ? loadDonorAggregatesBatch(donorIds, churchId, dateFilter) : Promise.resolve(null),
-    loadDonorRiskSignals(donorIds, churchId),
+    loadDonorAggregatesBatch(donorIds, churchId, undefined, attributedUserId),
+    dateFilter ? loadDonorAggregatesBatch(donorIds, churchId, dateFilter, attributedUserId) : Promise.resolve(null),
+    loadDonorRiskSignals(donorIds, churchId, attributedUserId),
   ]);
 
   // ---- New vs Returning ----
@@ -169,7 +171,7 @@ export async function loadDonorAnalyticsExtended(
   let lapsedDonors = 0;
   const insufficientData = !previousPeriodFilter;
   if (previousPeriodFilter) {
-    const previousMap = await loadDonorAggregatesBatch(donorIds, churchId, previousPeriodFilter);
+    const previousMap = await loadDonorAggregatesBatch(donorIds, churchId, previousPeriodFilter, attributedUserId);
     for (const donorId of donorIds) {
       const gavePreviously = previousMap.get(donorId)!.donationCount > 0;
       const gavesThisPeriod = (periodMap ? periodMap.get(donorId)! : lifetimeMap.get(donorId)!).donationCount > 0;
@@ -200,17 +202,17 @@ export async function loadDonorAnalyticsExtended(
   const [transfers, subs] = await Promise.all([
     instrumentIds.length > SQL_INSTRUMENTS_ABOVE
       ? // A large organization's gifts arrive already added up per instrument.
-        loadGiftTotalsByInstrument(churchId, instrumentIds, dateFilter).then((rows) =>
+        loadGiftTotalsByInstrument(churchId, instrumentIds, dateFilter, attributedUserId).then((rows) =>
           rows.map((r) => ({ finixPaymentInstrumentId: r.instrument, amountCents: r.amount, createdVia: r.createdVia, gifts: r.count })),
         )
       : instrumentIds.length
       ? findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
           where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED", ...(dateFilter ? { createdAtFinix: dateFilter } : {}) },
           select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true, createdVia: true },
-        })).then((rows) => withoutEventFees(churchId, rows))
+        })).then((rows) => withoutEventFees(churchId, rows)).then((rows) => onlyAttributed(churchId, rows, attributedUserId))
       : Promise.resolve([]),
     instrumentIds.length
-      ? findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({ where: { churchId, finixPaymentInstrumentId: { in: chunk } }, select: { finixPaymentInstrumentId: true } }))
+      ? findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({ where: { churchId, finixPaymentInstrumentId: { in: chunk }, ...(attributedUserId ? { attributedUserId } : {}) }, select: { finixPaymentInstrumentId: true } }))
       : Promise.resolve([]),
   ]);
   const instrumentsWithSubscription = new Set(subs.map((s) => s.finixPaymentInstrumentId));
@@ -290,6 +292,7 @@ export async function loadDonorGrowth(
   dateFilter: DateRangeFilter | undefined,
   granularity: "daily" | "weekly" | "monthly",
   donorIdIn?: string[],
+  attributedUserId?: string,
 ): Promise<DonorGrowthPoint[]> {
   const instruments = await loadDonorInstruments(churchId, donorIdIn);
   const instrumentToDonor = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, i.donorId!]));
@@ -299,10 +302,10 @@ export async function loadDonorGrowth(
   // All-time transfers (not date-filtered) — needed to compute each donor's
   // true first-ever donation date, independent of the selected window.
   const large = instrumentIds.length > SQL_INSTRUMENTS_ABOVE;
-  const allTransfers = large ? [] : await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  const allTransfers = large ? [] : await onlyAttributed(churchId, await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED" },
     select: { finixTransferId: true, finixPaymentInstrumentId: true, createdAtFinix: true },
-  })));
+  }))), attributedUserId);
 
   const firstDonationByDonor = new Map<string, number>();
   for (const t of allTransfers) {
@@ -348,7 +351,7 @@ export async function loadDonorGrowth(
   }
 
   const totals = large
-    ? new Map((await loadGrowthBucketTotals({ churchId, donorIds: donorIdIn, dateFilter }, periods)).map((t) => [t.bucket, t]))
+    ? new Map((await loadGrowthBucketTotals({ churchId, donorIds: donorIdIn, dateFilter, attributedUserId }, periods)).map((t) => [t.bucket, t]))
     : null;
 
   const points: DonorGrowthPoint[] = [];

@@ -28,6 +28,12 @@ export type TransferScope = {
 // Columns are UTC timestamps without a zone; the session's own time zone must not shift the comparison.
 const utc = (d: Date) => Prisma.sql`(${d.toISOString()}::timestamptz at time zone 'UTC')`;
 
+/** Limits "FinixTransfer" t to the gifts credited to one team member. */
+const creditedTo = (churchId: string, attributedUserId?: string) =>
+  attributedUserId
+    ? Prisma.sql`and t."finixTransferId" in (select p."finixTransferId" from "Payment" p where p."churchId" = ${churchId} and p."finixTransferId" is not null and p."attributedUserId" = ${attributedUserId})`
+    : Prisma.empty;
+
 function transfers(scope: TransferScope) {
   const { churchId, donorIds, dateFilter, attributedUserId, givingLinkIds, succeededOnly } = scope;
   const byLink = Boolean(givingLinkIds?.length);
@@ -157,13 +163,14 @@ export function loadTrendBucketTotals(scope: TransferScope, buckets: { start: Da
 export type InstrumentGiftTotals = { instrument: string; createdVia: string | null; amount: number; count: number };
 
 /** Succeeded gifts added up per payment instrument (and how the transfer was made). */
-export function loadGiftTotalsByInstrument(churchId: string, instrumentIds: string[], dateFilter?: DateRangeFilter): Promise<InstrumentGiftTotals[]> {
+export function loadGiftTotalsByInstrument(churchId: string, instrumentIds: string[], dateFilter?: DateRangeFilter, attributedUserId?: string): Promise<InstrumentGiftTotals[]> {
   return prisma.$queryRaw<InstrumentGiftTotals[]>`
     select t."finixPaymentInstrumentId" as instrument, t."createdVia" as "createdVia",
            coalesce(sum(t."amountCents"), 0)::float8 as amount, count(*)::int as count
     from "FinixTransfer" t
     where t."churchId" = ${churchId} and t."state" = 'SUCCEEDED' and t."finixPaymentInstrumentId" = any(${instrumentIds}::text[])
     ${notEventFeeSql(churchId)}
+    ${creditedTo(churchId, attributedUserId)}
     ${dateFilter?.gte ? Prisma.sql`and t."createdAtFinix" >= ${utc(dateFilter.gte)}` : Prisma.empty}
     ${dateFilter?.lte ? Prisma.sql`and t."createdAtFinix" <= ${utc(dateFilter.lte)}` : Prisma.empty}
     group by 1, 2`;
@@ -200,9 +207,9 @@ export function loadGrowthBucketTotals(scope: TransferScope, buckets: { start: D
 export type DonorRiskTotals = { donor: string; recentSuccess: boolean; failures: number; recentReturn: boolean; openDispute: boolean };
 
 /** The transfer-based status signals per donor; donors with none of them are left out. */
-export function loadDonorRiskTotals(churchId: string, donorIds: string[], activityCutoff: Date, failureCutoff: Date): Promise<DonorRiskTotals[]> {
+export function loadDonorRiskTotals(churchId: string, donorIds: string[], activityCutoff: Date, failureCutoff: Date, attributedUserId?: string): Promise<DonorRiskTotals[]> {
   return prisma.$queryRaw<DonorRiskTotals[]>`
-    with t as materialized (${transfers({ churchId, donorIds })}),
+    with t as materialized (${transfers({ churchId, donorIds, attributedUserId })}),
     returned as (
       select distinct t.donor from t join "BankReturn" r on r."originalTransferId" = t.tid and r."churchId" = ${churchId} and r."createdAtFinix" >= ${utc(activityCutoff)}
     ),
@@ -221,9 +228,9 @@ export function loadDonorRiskTotals(churchId: string, donorIds: string[], activi
 }
 
 /** Which giving links each donor has given through. */
-export function loadDonorGivingLinks(churchId: string, donorIds: string[]): Promise<{ donor: string; link: string }[]> {
+export function loadDonorGivingLinks(churchId: string, donorIds: string[], attributedUserId?: string): Promise<{ donor: string; link: string }[]> {
   return prisma.$queryRaw<{ donor: string; link: string }[]>`
-    with t as materialized (${transfers({ churchId, donorIds })})
+    with t as materialized (${transfers({ churchId, donorIds, attributedUserId })})
     select distinct t.donor, p."givingLinkId" as link
     from t join "Payment" p on p."finixTransferId" = t.tid and p."churchId" = ${churchId} and p."givingLinkId" is not null`;
 }
@@ -262,7 +269,7 @@ export function loadTopDonorTotals(scope: TransferScope, metric: "gross" | "net"
 export type InstrumentTypeTotals = { instrumentType: string | null; paymentMethodType: string | null; cardBrand: string | null; bankLast4: string | null; amount: number; count: number };
 
 /** Succeeded gifts added up by the kind of payment instrument used. */
-export function loadGiftTotalsByInstrumentType(churchId: string, instrumentIds: string[]): Promise<InstrumentTypeTotals[]> {
+export function loadGiftTotalsByInstrumentType(churchId: string, instrumentIds: string[], attributedUserId?: string): Promise<InstrumentTypeTotals[]> {
   return prisma.$queryRaw<InstrumentTypeTotals[]>`
     select i."instrumentType", i."paymentMethodType", i."cardBrand",
            case when coalesce(i."bankLast4", '') <> '' then 'yes' end as "bankLast4",
@@ -271,6 +278,7 @@ export function loadGiftTotalsByInstrumentType(churchId: string, instrumentIds: 
     left join "FinixPaymentInstrumentSnapshot" i on i."finixPaymentInstrumentId" = t."finixPaymentInstrumentId" and i."churchId" = ${churchId}
     where t."churchId" = ${churchId} and t."state" = 'SUCCEEDED' and t."finixPaymentInstrumentId" = any(${instrumentIds}::text[])
     ${notEventFeeSql(churchId)}
+    ${creditedTo(churchId, attributedUserId)}
     group by 1, 2, 3, 4`;
 }
 

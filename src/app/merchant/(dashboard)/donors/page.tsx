@@ -134,6 +134,8 @@ export default async function DonorsPage({
   const viewScope = await resolveViewScope(auth);
   const scopedDonorIds =
     (await resolveScopedDonorIds(auth, viewScope)) ?? undefined;
+  // Which gifts count, as opposed to which donors show: a user-specific view totals only that user's own.
+  const scopedUserId = resolveScopedUserId(auth, viewScope) ?? undefined;
 
   const { from: startDate, to: endDate } = resolveDateRange(sp.range, sp.from, sp.to, await getOrgTimeZone(auth.churchId));
   const dateFilter = startDate
@@ -176,12 +178,14 @@ export default async function DonorsPage({
   // limit (session-mode pool_size: 15) on a single page load, confirmed by
   // a real 500 against the live pooler. Trading a bit of latency for not
   // blowing the connection budget.
-  const summary = await loadDonorSummary(churchId, dateFilter, scopedDonorIds);
+  const summary = await loadDonorSummary(churchId, dateFilter, scopedDonorIds, scopedUserId);
   const trend = await loadDonationTrend(
     churchId,
     dateFilter,
     "weekly",
     scopedDonorIds,
+    "all",
+    scopedUserId,
   );
   const topDonors = await loadTopDonors(
     churchId,
@@ -189,6 +193,7 @@ export default async function DonorsPage({
     topMetric,
     10,
     scopedDonorIds,
+    scopedUserId,
   );
 
   let previousPeriodFilter: { gte: Date; lte?: Date } | undefined;
@@ -204,17 +209,20 @@ export default async function DonorsPage({
     dateFilter,
     previousPeriodFilter,
     scopedDonorIds,
+    scopedUserId,
   );
   const growth = await loadDonorGrowth(
     churchId,
     dateFilter,
     "weekly",
     scopedDonorIds,
+    scopedUserId,
   );
   const orgInstruments = await loadDonorInstruments(churchId, scopedDonorIds);
   const paymentMethodMix = await loadDonorPaymentMethodMix(
     orgInstruments.map((i) => i.finixPaymentInstrumentId),
     churchId,
+    scopedUserId,
   );
 
   // Only needed when the column is shown; sequenced like the loaders above.
@@ -253,6 +261,7 @@ export default async function DonorsPage({
       archivedStatus:
         (sp.archived as "active" | "archived" | "all") || "active",
       donorIdIn: scopedDonorIds,
+      attributedUserId: scopedUserId,
     },
     { key: sortKey, dir: sortDir },
     page,

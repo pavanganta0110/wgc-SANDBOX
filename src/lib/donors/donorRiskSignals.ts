@@ -1,3 +1,4 @@
+import { onlyAttributed } from "@/lib/donors/attributedGifts";
 import { findManyInChunks } from "@/lib/db/inChunks";
 import { loadDonorRiskTotals, SQL_DONORS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { prisma } from "@/lib/prisma";
@@ -26,6 +27,7 @@ function daysAgo(days: number): Date {
 export async function loadDonorRiskSignals(
   donorIds: string[],
   churchId: string,
+  attributedUserId?: string,
 ): Promise<Map<string, DonorStatusInput>> {
   const result = new Map<string, DonorStatusInput>(
     donorIds.map((id) => [
@@ -70,10 +72,10 @@ export async function loadDonorRiskSignals(
 
   // For many donors the database works the transfer signals out itself instead of sending every transfer here.
   const large = donorIds.length > SQL_DONORS_ABOVE;
-  const transfers = large ? [] : await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  const transfers = large ? [] : await onlyAttributed(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk } },
     select: { finixTransferId: true, finixPaymentInstrumentId: true, state: true, createdAtFinix: true },
-  }));
+  })), attributedUserId);
 
   const transferIdToDonor = new Map<string, string>();
   const failuresByDonor = new Map<string, number>();
@@ -134,7 +136,7 @@ export async function loadDonorRiskSignals(
     if (entry) entry.hasRecentSuccessfulDonation = true;
   }
   if (large) {
-    for (const t of await loadDonorRiskTotals(churchId, donorIds, activityCutoff, failureCutoff)) {
+    for (const t of await loadDonorRiskTotals(churchId, donorIds, activityCutoff, failureCutoff, attributedUserId)) {
       const entry = result.get(t.donor);
       if (!entry) continue;
       if (t.recentReturn) entry.hasRecentBankReturn = true;
@@ -145,7 +147,7 @@ export async function loadDonorRiskSignals(
   }
 
   const subs = await findManyInChunks(instrumentIds, (chunk) => prisma.finixSubscription.findMany({
-    where: { churchId, finixPaymentInstrumentId: { in: chunk } },
+    where: { churchId, finixPaymentInstrumentId: { in: chunk }, ...(attributedUserId ? { attributedUserId } : {}) },
     select: { finixPaymentInstrumentId: true, state: true },
   }));
 

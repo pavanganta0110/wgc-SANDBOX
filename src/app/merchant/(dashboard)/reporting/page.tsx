@@ -5,7 +5,7 @@ import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import {
   loadFirstGiftYear,
   loadReportingKpis,
@@ -57,6 +57,7 @@ export default async function ReportingDashboardPage({
   const churchId = auth.churchId;
   const viewScope = await resolveViewScope(auth);
   const scopedDonorIds = await resolveScopedDonorIds(auth, viewScope);
+  const userId = resolveScopedUserId(auth, viewScope) ?? undefined;
 
   const now = new Date();
   const timeZone = await getOrgTimeZone(churchId);
@@ -80,12 +81,14 @@ export default async function ReportingDashboardPage({
         "monthly",
         scopedDonorIds ?? undefined,
         "all",
+        userId,
       ),
-      loadGivingByFund(churchId, period.range, scopedDonorIds ?? undefined),
+      loadGivingByFund(churchId, period.range, scopedDonorIds ?? undefined, userId),
       loadOrgPaymentMethodMix(
         churchId,
         period.range,
         scopedDonorIds ?? undefined,
+        userId,
       ),
       prisma.savedReport.count({
         where: {
@@ -107,6 +110,8 @@ export default async function ReportingDashboardPage({
   const lifetime = await loadDonorAggregatesBatch(
     distributionDonors.map((d) => d.id),
     churchId,
+    undefined,
+    userId,
   );
   const bands = bucketDonorsByLifetimeGiving(
     [...lifetime.values()].map((a) => a.netDonatedCents),

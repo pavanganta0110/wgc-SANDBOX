@@ -6,7 +6,7 @@ import { getDonorPermissions } from "@/lib/donors/donorPermissions";
 import type { DonorDisplayStatus } from "@/lib/donors/donorStatus";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
 
 const SORT_KEYS = new Set(["createdAt", "name", "totalDonatedCents", "donationCount", "lastDonationAt", "firstDonationAt"]);
@@ -82,6 +82,7 @@ export async function GET(req: Request) {
   // user — Donor itself carries no ownerUserId/attributedUserId.
   const viewScope = await resolveViewScope(auth);
   filters.donorIdIn = await resolveScopedDonorIds(auth, viewScope);
+  filters.attributedUserId = resolveScopedUserId(auth, viewScope) ?? undefined;
 
   const result = await loadDonorsList(auth.churchId, filters, sort, page, pageSize);
 

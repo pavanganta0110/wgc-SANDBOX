@@ -47,7 +47,7 @@ export async function loadDonorDetail(donorId: string, churchId: string, attribu
 
   const [aggregates, riskInput, recentTransfersRaw, activeSubscriptions, notes] = await Promise.all([
     loadDonorAggregates(donorId, churchId, undefined, attributedUserId),
-    loadDonorRiskSignals([donorId], churchId).then((m) => m.get(donorId)!),
+    loadDonorRiskSignals([donorId], churchId, attributedUserId).then((m) => m.get(donorId)!),
     instrumentIds.length
       ? prisma.finixTransfer.findMany({
           where: { churchId, finixPaymentInstrumentId: { in: instrumentIds } },

@@ -36,13 +36,14 @@ export async function loadDonorSourceBadges(
   donorIds: string[],
   churchId: string,
   aggregatesByDonor: Map<string, DonorAggregates>,
+  attributedUserId?: string,
 ): Promise<Map<string, DonorSourceBadge[]>> {
   const result = new Map<string, DonorSourceBadge[]>();
   if (donorIds.length === 0) return result;
 
   const externalRows = donorIds.length
     ? await prisma.externalDonation.findMany({
-        where: { churchId, donorId: { in: donorIds }, status: { not: "VOIDED" } },
+        where: { churchId, donorId: { in: donorIds }, status: { not: "VOIDED" }, ...(attributedUserId ? { createdByUserId: attributedUserId } : {}) },
         select: { donorId: true, paymentMethod: true, importBatchId: true },
       })
     : [];

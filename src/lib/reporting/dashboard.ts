@@ -13,7 +13,7 @@
 import { prisma } from "@/lib/prisma";
 import type { MerchantAuthContext } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import { loadDonorAnalyticsExtended } from "@/lib/donors/donorAnalyticsExtended";
 import { loadDonorAggregatesBatch } from "@/lib/donors/donorAggregates";
 import {
@@ -32,6 +32,7 @@ export async function loadReportingKpis(
   const churchId = auth.churchId;
   const viewScope = await resolveViewScope(auth);
   const scopedDonorIds = await resolveScopedDonorIds(auth, viewScope);
+  const userId = resolveScopedUserId(auth, viewScope) ?? undefined;
 
   // Donor-count metrics compare against the full previous year (the retention base);
   // money deltas compare against the same span a year earlier (period.comparison).
@@ -40,6 +41,7 @@ export async function loadReportingKpis(
     period.range,
     period.previousYear,
     scopedDonorIds ?? undefined,
+    userId,
   );
 
   const donorWhere = {
@@ -59,10 +61,10 @@ export async function loadReportingKpis(
 
   const [periodAgg, previousYearAgg, comparisonAgg, lifetimeAgg] =
     await Promise.all([
-      loadDonorAggregatesBatch(donorIds, churchId, period.range),
-      loadDonorAggregatesBatch(donorIds, churchId, period.previousYear),
-      loadDonorAggregatesBatch(donorIds, churchId, period.comparison),
-      loadDonorAggregatesBatch(donorIds, churchId, undefined),
+      loadDonorAggregatesBatch(donorIds, churchId, period.range, userId),
+      loadDonorAggregatesBatch(donorIds, churchId, period.previousYear, userId),
+      loadDonorAggregatesBatch(donorIds, churchId, period.comparison, userId),
+      loadDonorAggregatesBatch(donorIds, churchId, undefined, userId),
     ]);
 
   let givingCents = 0;

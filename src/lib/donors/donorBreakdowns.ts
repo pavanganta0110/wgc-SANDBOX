@@ -1,3 +1,4 @@
+import { onlyAttributed } from "@/lib/donors/attributedGifts";
 import { withoutEventFees } from "@/lib/eventRegistration/eventFees";
 import { loadGiftTotalsByInstrumentType, SQL_INSTRUMENTS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { findManyInChunks } from "@/lib/db/inChunks";
@@ -84,16 +85,16 @@ function classifyInstrument(instrument: { instrumentType: string | null; payment
   return "OTHER";
 }
 
-async function loadGiftsByKind(instrumentIds: string[], churchId: string): Promise<{ kind: PaymentMethodKind; amount: number; gifts: number }[]> {
+async function loadGiftsByKind(instrumentIds: string[], churchId: string, attributedUserId?: string): Promise<{ kind: PaymentMethodKind; amount: number; gifts: number }[]> {
   const instruments = await findManyInChunks(instrumentIds, (chunk) => prisma.finixPaymentInstrumentSnapshot.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk } },
     select: { finixPaymentInstrumentId: true, instrumentType: true, paymentMethodType: true, cardBrand: true, bankLast4: true },
   }));
   const kindByInstrument = new Map(instruments.map((i) => [i.finixPaymentInstrumentId, classifyInstrument(i)]));
-  const transfers = await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+  const transfers = await onlyAttributed(churchId, await withoutEventFees(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
     where: { churchId, finixPaymentInstrumentId: { in: chunk }, state: "SUCCEEDED" },
     select: { finixTransferId: true, finixPaymentInstrumentId: true, amountCents: true },
-  })));
+  }))), attributedUserId);
   return transfers.map((t) => ({
     kind: (t.finixPaymentInstrumentId ? kindByInstrument.get(t.finixPaymentInstrumentId) : undefined) ?? "OTHER",
     amount: t.amountCents ?? 0,
@@ -102,14 +103,14 @@ async function loadGiftsByKind(instrumentIds: string[], churchId: string): Promi
 }
 
 /** Grouped by the instrument's own real type — an unrecognized type is OTHER, never assumed to be a card. */
-export async function loadDonorPaymentMethodMix(instrumentIds: string[], churchId: string): Promise<PaymentMethodMixRow[]> {
+export async function loadDonorPaymentMethodMix(instrumentIds: string[], churchId: string, attributedUserId?: string): Promise<PaymentMethodMixRow[]> {
   if (instrumentIds.length === 0) return [];
 
   // A long list is added up in the database, one row per kind of instrument; a short one is read row by row.
   const groups =
     instrumentIds.length > SQL_INSTRUMENTS_ABOVE
-      ? (await loadGiftTotalsByInstrumentType(churchId, instrumentIds)).map((r) => ({ kind: classifyInstrument(r), amount: r.amount, gifts: r.count }))
-      : await loadGiftsByKind(instrumentIds, churchId);
+      ? (await loadGiftTotalsByInstrumentType(churchId, instrumentIds, attributedUserId)).map((r) => ({ kind: classifyInstrument(r), amount: r.amount, gifts: r.count }))
+      : await loadGiftsByKind(instrumentIds, churchId, attributedUserId);
 
   const totals = new Map<PaymentMethodKind, { amount: number; count: number }>();
   for (const g of groups) {

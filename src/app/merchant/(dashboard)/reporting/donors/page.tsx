@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
-import { resolveScopedDonorIds } from "@/lib/auth/scopes";
+import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import { hasPermission } from "@/lib/auth/permissions";
 import { isAuthError } from "@/lib/auth/errors";
 import { RANGE_PRESETS } from "@/lib/dateRangePresets";
@@ -50,6 +50,7 @@ export default async function DonorReportPage({
     "gross",
     10,
     scopedDonorIds,
+    resolveScopedUserId(auth, viewScope) ?? undefined,
   );
 
   return (

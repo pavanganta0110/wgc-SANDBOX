@@ -1,3 +1,4 @@
+import { onlyAttributed } from "@/lib/donors/attributedGifts";
 import { findManyInChunks } from "@/lib/db/inChunks";
 import { loadDonorGivingLinks, SQL_DONORS_ABOVE } from "@/lib/donors/donorTransferSql";
 import { prisma } from "@/lib/prisma";
@@ -65,10 +66,12 @@ export interface DonorsListFilters {
    * qualifying donors — that must exclude everything, not be treated as
    * "no filter." */
   donorIdIn?: string[] | null;
+  /** Set with donorIdIn for a user-specific scope: totals, status and filters then count only that user's gifts. */
+  attributedUserId?: string;
 }
 
 /** Filters the database applies itself. */
-const SQL_FILTERS = new Set(["search", "createdDateFilter", "addressStatus", "archivedStatus", "donorIdIn"]);
+const SQL_FILTERS = new Set(["search", "createdDateFilter", "addressStatus", "archivedStatus", "donorIdIn", "attributedUserId"]);
 
 export interface DonorsListSort {
   key: "createdAt" | "name" | "totalDonatedCents" | "donationCount" | "lastDonationAt" | "firstDonationAt";
@@ -138,9 +141,10 @@ export async function loadDonorsList(
   ]);
 
   const donorIds = candidates.map((d) => d.id);
-  const [aggregatesMap, riskSignalsMap, instruments] = await Promise.all([
-    loadDonorAggregatesBatch(donorIds, churchId),
-    loadDonorRiskSignals(donorIds, churchId),
+  const { attributedUserId } = filters;
+  const [aggregatesMap, riskSignalsMap, allInstruments] = await Promise.all([
+    loadDonorAggregatesBatch(donorIds, churchId, undefined, attributedUserId),
+    loadDonorRiskSignals(donorIds, churchId, attributedUserId),
     donorIds.length
       ? findManyInChunks(donorIds, (chunk) => prisma.finixPaymentInstrumentSnapshot.findMany({
           where: { churchId, donorId: { in: chunk } },
@@ -148,7 +152,18 @@ export async function loadDonorsList(
         }))
       : Promise.resolve([]),
   ]);
-  const sourcesMap = await loadDonorSourceBadges(donorIds, churchId, aggregatesMap);
+  const sourcesMap = await loadDonorSourceBadges(donorIds, churchId, aggregatesMap, attributedUserId);
+
+  // A user-specific view shows only the cards and bank accounts used for that user's own gifts.
+  let instruments = allInstruments;
+  if (attributedUserId && allInstruments.length > 0) {
+    const used = await findManyInChunks(allInstruments.map((i) => i.finixPaymentInstrumentId), (chunk) => prisma.finixTransfer.findMany({
+      where: { churchId, finixPaymentInstrumentId: { in: chunk } },
+      select: { finixTransferId: true, finixPaymentInstrumentId: true },
+    }));
+    const own = new Set((await onlyAttributed(churchId, used, attributedUserId)).map((t) => t.finixPaymentInstrumentId));
+    instruments = allInstruments.filter((i) => own.has(i.finixPaymentInstrumentId));
+  }
 
   const instrumentsByDonor = new Map<string, typeof instruments>();
   for (const i of instruments) {
@@ -166,14 +181,14 @@ export async function loadDonorsList(
   const instrumentIds = [...instrumentToDonor.keys()];
   const givingLinksByDonor = new Map<string, Set<string>>();
   if (donorIds.length > SQL_DONORS_ABOVE) {
-    for (const { donor, link } of await loadDonorGivingLinks(churchId, donorIds)) {
+    for (const { donor, link } of await loadDonorGivingLinks(churchId, donorIds, attributedUserId)) {
       givingLinksByDonor.set(donor, (givingLinksByDonor.get(donor) ?? new Set()).add(link));
     }
   } else if (instrumentIds.length > 0) {
-    const transfers = await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
+    const transfers = await onlyAttributed(churchId, await findManyInChunks(instrumentIds, (chunk) => prisma.finixTransfer.findMany({
       where: { churchId, finixPaymentInstrumentId: { in: chunk } },
       select: { finixTransferId: true, finixPaymentInstrumentId: true },
-    }));
+    })), attributedUserId);
     const transferIdToDonor = new Map<string, string>();
     for (const t of transfers) {
       const donorId = t.finixPaymentInstrumentId ? instrumentToDonor.get(t.finixPaymentInstrumentId) : undefined;
