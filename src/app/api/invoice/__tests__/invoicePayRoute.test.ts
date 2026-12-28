@@ -356,3 +356,15 @@ describe("POST /api/invoice/[token]/pay — customer fee coverage", () => {
     );
   });
 });
+
+describe("POST /api/invoice/[token]/pay — unverified bank account", () => {
+  it("stops before charging and tells the payer what to do", async () => {
+    mockFinixClient.createPaymentInstrument.mockResolvedValue({ id: "PIbank", type: "BANK_ACCOUNT", enabled: false, disabled_code: "MICRODEPOSIT_VERIFICATION_REQUIRED" });
+    const { POST } = await load();
+    const res = await POST(postReq(validBody({ paymentMethod: "bank" })), params());
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toContain("You have not been charged");
+    expect(mockFinixClient.createTransfer).not.toHaveBeenCalled();
+    expect(mockPrisma.invoicePaymentAttempt.create).not.toHaveBeenCalled();
+  });
+});

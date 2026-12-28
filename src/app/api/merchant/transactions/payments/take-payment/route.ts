@@ -3,6 +3,7 @@ import { resolveStaffStudentSelection, StudentSelectionError, type StudentSelect
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
 import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMerchant";
+import { needsBankVerification, BANK_VERIFICATION_REQUIRED_MESSAGE } from "@/lib/finix/bankVerification";
 import { FEE_CALCULATION_VERSION } from "@/lib/giving/feeCalculator";
 import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
@@ -171,6 +172,9 @@ export async function POST(req: Request) {
       return toSafePaymentErrorResponse(new Error("Failed to create payment instrument"), "PAYMENT_FAILED", "Could not process payment instrument. No charge was made.", true, { action: "createPaymentInstrument" });
     }
     await linkBankInstrumentToMerchant({ instrument, merchantId: church.finixMerchantId, source: "take-payment" });
+    if (needsBankVerification(instrument)) {
+      return toSafePaymentErrorResponse(new Error("Bank account not verified"), "VALIDATION_ERROR", BANK_VERIFICATION_REQUIRED_MESSAGE, true, { action: "bankVerification" });
+    }
 
     // Perform Fee Calculation
     let feeStrategy;

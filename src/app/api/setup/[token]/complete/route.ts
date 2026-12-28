@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
 import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMerchant";
+import { needsBankVerification, BANK_VERIFICATION_REQUIRED_MESSAGE } from "@/lib/finix/bankVerification";
 import { parseFinixDate } from "@/lib/finix/parseFinixDate";
 import { syncPaymentInstrument } from "@/lib/finix/sync/syncPaymentInstruments";
 import { hashSetupLinkToken } from "@/lib/subscriptions/setupLinkToken";
@@ -98,6 +99,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const instrumentId = instrument?.id;
     if (!instrumentId) throw new Error("Failed to create payment instrument");
     await linkBankInstrumentToMerchant({ instrument, merchantId: church.finixMerchantId, source: "recurring-setup" });
+    if (needsBankVerification(instrument)) throw new Error(BANK_VERIFICATION_REQUIRED_MESSAGE);
 
     const donorRecord = await prisma.donor.upsert({
       where: { finixIdentityId: identityId },
@@ -171,6 +173,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       where: { id: link.id },
       data: { status: "SENT", failureReason: err.message || "Setup failed" },
     });
+    if (err.message === BANK_VERIFICATION_REQUIRED_MESSAGE) return NextResponse.json({ error: err.message }, { status: 400 });
     return NextResponse.json({ error: "We couldn't set up your recurring donation. Please check your payment details and try again." }, { status: 502 });
   }
 }

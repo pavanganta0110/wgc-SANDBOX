@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { finixClient } from "@/lib/finix/client";
 import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMerchant";
+import { needsBankVerification, BANK_VERIFICATION_REQUIRED_MESSAGE } from "@/lib/finix/bankVerification";
 import { CONFIRMING_PAYMENT_MESSAGE, isDefinitiveRefusal } from "@/lib/payments/chargeFailure";
 import { resolveProcessingMerchant, buildIdempotencyKey } from "@/lib/billing/paymentRouting";
 import { resolveOrCreateDonor } from "@/lib/donors/resolveOrCreateDonor";
@@ -146,6 +147,7 @@ export async function processCombinedCheckout(input: CheckoutInput) {
     instrumentId = input.paymentInstrumentId;
     const instrument = await finixClient.getPaymentInstrument(instrumentId);
     if (!instrument?.id) throw new CheckoutValidationError("Payment method not found.");
+    if (needsBankVerification(instrument)) throw new CheckoutValidationError(BANK_VERIFICATION_REQUIRED_MESSAGE);
     identityId = instrument.identity;
     // Finix's payment_instrument response has `brand` as a flat top-level
     // field, not nested under `card` — instrument.card?.brand always
@@ -198,6 +200,7 @@ export async function processCombinedCheckout(input: CheckoutInput) {
     instrumentId = instrument?.id;
     if (!instrumentId) throw new CheckoutValidationError("Could not process payment instrument.");
     await linkBankInstrumentToMerchant({ instrument, merchantId: church.finixMerchantId, source: "merchandise" });
+    if (needsBankVerification(instrument)) throw new CheckoutValidationError(BANK_VERIFICATION_REQUIRED_MESSAGE);
     cardBrand = instrument?.brand || null;
   } else {
     throw new CheckoutValidationError("Missing payment token.");

@@ -239,7 +239,7 @@ export default function TakePaymentDialog({
       const data = await res.json();
 
       if (!res.ok) {
-        setResult({ success: false, error: data.error || data.message || "Payment failed" });
+        setResult({ success: false, error: data.message || data.error || "Payment failed" });
         setStep("result");
         return;
       }

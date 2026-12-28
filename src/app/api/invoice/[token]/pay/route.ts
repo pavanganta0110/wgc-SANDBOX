@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
 import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMerchant";
+import { needsBankVerification, BANK_VERIFICATION_REQUIRED_MESSAGE } from "@/lib/finix/bankVerification";
 import { resolveInvoicePublicToken } from "@/lib/invoices/invoicePublicToken";
 import { checkInvoicePaymentRateLimit } from "@/lib/invoices/invoicePublicRateLimit";
 import { calculateInvoiceBalance } from "@/lib/invoices/invoiceMoney";
@@ -228,6 +229,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     return toSafePaymentErrorResponse(new Error("Failed to create payment instrument"), "PAYMENT_FAILED", "Could not process payment instrument. No charge was made.", true, { action: "createPaymentInstrument" });
   }
   await linkBankInstrumentToMerchant({ instrument, merchantId: church.finixMerchantId, source: "invoice-pay" });
+  if (needsBankVerification(instrument)) {
+    return toSafePaymentErrorResponse(new Error("Bank account not verified"), "VALIDATION_ERROR", BANK_VERIFICATION_REQUIRED_MESSAGE, true, { action: "bankVerification" });
+  }
 
   // The payer's checkbox selection is only ever advisory — if the merchant
   // has turned fee coverage off for this invoice (allowFeeCoverage: false),

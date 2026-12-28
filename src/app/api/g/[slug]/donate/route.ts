@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { finixClient } from "@/lib/finix/client";
 import { linkBankInstrumentToMerchant } from "@/lib/finix/linkInstrumentToMerchant";
+import { needsBankVerification, BANK_VERIFICATION_REQUIRED_MESSAGE } from "@/lib/finix/bankVerification";
 import { FEE_CALCULATION_VERSION } from "@/lib/giving/feeCalculator";
 import { resolveWgcTransferFeeStrategy } from "@/lib/giving/serverFeeStrategy";
 import { parseFinixDate } from "@/lib/finix/parseFinixDate";
@@ -461,6 +462,9 @@ async function handleDonate(req: Request, slug: string) {
           { status: 403 }
         );
       }
+      if (needsBankVerification(instrument)) {
+        return toSafePaymentErrorResponse(new Error("Bank account not verified"), "VALIDATION_ERROR", BANK_VERIFICATION_REQUIRED_MESSAGE, true, { action: "bankVerification" });
+      }
 
       identityId = instrument.identity;
       // Finix's GET/POST /payment_instruments response has `brand` as a flat
@@ -600,6 +604,9 @@ async function handleDonate(req: Request, slug: string) {
       // so Finix bills its validation fees through the church's fee profile.
       // Best-effort, never blocks the gift.
       await linkBankInstrumentToMerchant({ instrument, merchantId: finixMerchantId, source: "donate" });
+      if (needsBankVerification(instrument)) {
+        return toSafePaymentErrorResponse(new Error("Bank account not verified"), "VALIDATION_ERROR", BANK_VERIFICATION_REQUIRED_MESSAGE, true, { action: "bankVerification" });
+      }
 
       // Finix's GET/POST /payment_instruments response has `brand` as a flat
       // top-level field, not nested under a `card` object — confirmed
