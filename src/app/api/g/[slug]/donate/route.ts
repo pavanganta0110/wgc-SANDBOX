@@ -108,7 +108,12 @@ async function handleDonate(req: Request, slug: string) {
       return NextResponse.json({ success: false, code: "RATE_LIMITED", message: "Too many attempts. Please wait a moment and try again.", retryable: true }, { status: 429 });
     }
 
-    const body = await req.json();
+    // A body that isn't a JSON object is the sender's mistake, not a failed donation: answer 400 without logging an
+    // error (which alerts).
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, code: "VALIDATION_ERROR", message: "Invalid request. Please refresh the page and try again.", retryable: true }, { status: 400 });
+    }
     logEvent("1_DONATION_REQUEST_RECEIVED", {
       donationAmountCents: body.donationAmountCents,
       paymentMethod: body.paymentMethod,

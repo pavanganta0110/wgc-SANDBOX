@@ -68,3 +68,14 @@ describe("POST /api/g/[slug]/donate — cross-origin embed security", () => {
     expect(mockPrisma.paymentAttempt.findUnique).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/g/[slug]/donate — junk request bodies", () => {
+  it.each(['{"donationAmountCents": -}', "not json", "null", ""])("answers %j with 400 and no error log", async (raw) => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { POST } = await loadModule();
+    const res = await POST(new Request("http://localhost/api/g/give-here/donate", { method: "POST", body: raw }), { params: Promise.resolve({ slug: "give-here" }) });
+    expect(res.status).toBe(400);
+    expect(errorLog).not.toHaveBeenCalled();
+    errorLog.mockRestore();
+  });
+});

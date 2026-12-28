@@ -162,6 +162,10 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // A stray backslash or encoded slash on the end (a mistyped or mangled link) made some addresses error. Plain
+      // path segments only, so the redirect can never point at another site.
+      { source: "/:path([\\w-]+(?:/[\\w-]+)*)%5C", destination: "/:path", permanent: false },
+      { source: "/:path([\\w-]+(?:/[\\w-]+)*)%2F", destination: "/:path", permanent: false },
       { source: "/for-software-partners", destination: "/software-partners", permanent: true },
       { source: "/churches", destination: "/for/churches", permanent: true },
       { source: "/register", destination: "/start", permanent: true },
