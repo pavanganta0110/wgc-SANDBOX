@@ -103,7 +103,8 @@ const securityHeaders = [
 // EMBED_PARTNER_FRAME_ANCESTORS (comma/space separated https origins). Unset
 // means nothing changes: every page keeps frame-ancestors 'self'. Only the
 // routes below are opened, only to the listed origins, so the rest of the site
-// stays unframable. An invalid entry is dropped (never widened) and warned about.
+// stays unframable. /api/merchant is included because the dashboard's Export and
+// PDF links load those addresses inside the same frame. An invalid entry is dropped (never widened) and warned about.
 const partnerFrames = parseFrameAncestorOrigins(process.env.EMBED_PARTNER_FRAME_ANCESTORS);
 if (partnerFrames.rejected.length > 0) {
   console.warn(`EMBED_PARTNER_FRAME_ANCESTORS: ignoring invalid entries: ${partnerFrames.rejected.join(", ")}`);
@@ -111,7 +112,7 @@ if (partnerFrames.rejected.length > 0) {
 const baseCsp = securityHeaders.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
 const partnerFrameHeaders =
   partnerFrames.origins.length > 0 && baseCsp.includes("frame-ancestors 'self'")
-    ? ["/merchant/:path*", "/start", "/onboarding/:path*", "/partner-embed", "/partner-embed/:path*", "/wgc-open"].map((source) => ({
+    ? ["/merchant/:path*", "/api/merchant/:path*", "/start", "/onboarding/:path*", "/partner-embed", "/partner-embed/:path*", "/wgc-open"].map((source) => ({
         source,
         headers: [
           // X-Frame-Options can't name a third-party origin, so it's cleared and the
