@@ -346,3 +346,13 @@ describe("the instant results email", () => {
     expect(mail.sent).toHaveLength(1);
   });
 });
+
+describe("addresses the email service refuses", () => {
+  it("saves the lead but never tries to email an example domain", async () => {
+    await submitWithEmail({ ...lead, fields: { ...lead.fields, email: "probe@example.com" } });
+    await flush();
+    await runFollowups(Date.now() + 30 * 86_400_000);
+    expect(db.contacts.size).toBe(1);
+    expect(mail.sent).toEqual([]);
+  });
+});

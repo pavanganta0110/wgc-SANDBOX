@@ -31,6 +31,9 @@ const clip = (v: unknown, n: number) => String(v ?? "").slice(0, n);
 const DAY = 86_400_000;
 const isEmail = (v: unknown) => typeof v === "string" && /^\S+@\S+\.\S+$/.test(v);
 
+// The email service refuses the example domains, so trying them again every day only repeats the same error.
+const isUndeliverable = (email: string) => /@(?:[^@\s]+\.)?example\.(?:com|net|org)$/i.test(email.trim());
+
 export async function handleScore(body: unknown): Promise<HandlerResult> {
   if (!body || typeof body !== "object") return { status: 400, json: { error: "Request body must be JSON." } };
   const b = body as { org?: unknown; answers?: Record<string, unknown>; pitch?: unknown };
@@ -162,7 +165,7 @@ const RESULTS_EMAIL_COOLDOWN_MS = DAY;
 export async function sendResultsEmail(id: string): Promise<"sent" | "skipped" | "failed"> {
   try {
     const c = await getContact(id);
-    if (!c || c.unsubscribed_at || c.invited_as === "board" || c.invited_as === "team") return "skipped";
+    if (!c || isUndeliverable(c.email) || c.unsubscribed_at || c.invited_as === "board" || c.invited_as === "team") return "skipped";
     if (c.results_sent_at && Date.now() - c.results_sent_at < RESULTS_EMAIL_COOLDOWN_MS) return "skipped";
     const un = unsubscribeUrl(c);
     if (!un || !scorecardConfig().postal) {
@@ -376,7 +379,7 @@ export async function runFollowups(now = Date.now()): Promise<string[]> {
   }
   const fresh = await listContacts();
   for (const c of fresh) {
-    if (c.unsubscribed_at || c.invited_as === "board" || c.invited_as === "team") continue;
+    if (isUndeliverable(c.email) || c.unsubscribed_at || c.invited_as === "board" || c.invited_as === "team") continue;
     const un = unsubscribeUrl(c);
     if (!un) continue; // no secret, so no working unsubscribe link: send nothing
     const buyer = c.purchase?.status === "sent";

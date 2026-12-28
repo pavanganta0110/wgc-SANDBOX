@@ -26,6 +26,7 @@ export async function touchUserActivity(userId: string): Promise<void> {
       data: { lastActiveAt: new Date() },
     });
   } catch (err) {
-    console.error("[touchUserActivity] failed to record activity:", err);
+    // A missed "last active" time costs nothing, so it is a warning, not an alert.
+    console.warn("[touchUserActivity] failed to record activity:", err);
   }
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { setSessionCookie, getSession, type SessionPayload } from "@/lib/auth/session";
-import { getOpaqueJourneyState, verifyIdToken, isValidRedirect } from "@/lib/auth/oauth";
+import { getOpaqueJourneyState, verifyIdToken, isValidRedirect, isRefusedAuthCode } from "@/lib/auth/oauth";
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { sendWgcEmail } from "@/lib/email";
@@ -54,7 +54,7 @@ export async function GET(req: Request) {
 
     if (!tokenRes.ok) {
       const errBody = await tokenRes.text();
-      console.error("Google token exchange failed:", errBody);
+      (isRefusedAuthCode(errBody) ? console.warn : console.error)("Google token exchange failed:", errBody);
       const loginUrl = new URL("/merchant/login", req.url);
       loginUrl.searchParams.set("error", "Failed to exchange Google authorization code.");
       return NextResponse.redirect(loginUrl.toString());

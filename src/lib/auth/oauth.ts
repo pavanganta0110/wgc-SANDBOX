@@ -136,6 +136,18 @@ async function getJwks(provider: "google" | "apple"): Promise<any[]> {
   }
 }
 
+/** The token in the callback was not a token at all: something a visitor typed or a probe sent, not a sign-in fault. */
+export class MalformedIdTokenError extends Error {
+  constructor() {
+    super("Invalid JWT token format");
+  }
+}
+
+/** A provider refusing the code itself (made up, expired or already used) answers invalid_grant; anything else is ours to fix. */
+export function isRefusedAuthCode(errorBody: string): boolean {
+  return /"error"\s*:\s*"invalid_grant"/.test(errorBody);
+}
+
 /**
  * Validate and decode Google or Apple ID Token (JWT)
  */
@@ -145,11 +157,17 @@ export async function verifyIdToken(
 ): Promise<{ sub: string; email: string; name?: string }> {
   const [headerB64, payloadB64, signatureB64] = token.split(".");
   if (!headerB64 || !payloadB64 || !signatureB64) {
-    throw new Error("Invalid JWT token format");
+    throw new MalformedIdTokenError();
   }
 
-  const header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
-  const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+  let header, payload;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
+    payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+  } catch {
+    throw new MalformedIdTokenError();
+  }
+  if (!header || !payload) throw new MalformedIdTokenError();
 
   // Verify Issuer
   if (provider === "google") {

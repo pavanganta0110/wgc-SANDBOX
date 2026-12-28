@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { setSessionCookie, getSession } from "@/lib/auth/session";
-import { getOpaqueJourneyState, verifyIdToken, isValidRedirect } from "@/lib/auth/oauth";
+import { getOpaqueJourneyState, verifyIdToken, isValidRedirect, isRefusedAuthCode, MalformedIdTokenError } from "@/lib/auth/oauth";
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { sendWgcEmail } from "@/lib/email";
@@ -131,7 +131,7 @@ async function handleAppleAuth(
 
   if (!tokenExchangeRes.ok) {
     const errBody = await tokenExchangeRes.text();
-    console.error("Apple code verification failed:", errBody);
+    (isRefusedAuthCode(errBody) ? console.warn : console.error)("Apple code verification failed:", errBody);
     const loginUrl = new URL("/merchant/login", req.url);
     loginUrl.searchParams.set("error", "Failed to verify Apple authorization code.");
     return NextResponse.redirect(loginUrl.toString());
@@ -518,7 +518,7 @@ export async function GET(req: Request) {
 
     return await handleAppleAuth(code, idToken, stateToken, appleUserJson, req);
   } catch (err: any) {
-    console.error("Apple GET callback failed:", err);
+    (err instanceof MalformedIdTokenError ? console.warn : console.error)("Apple GET callback failed:", err);
     const loginUrl = new URL("/merchant/login", req.url);
     loginUrl.searchParams.set("error", "An error occurred during Apple callback.");
     return NextResponse.redirect(loginUrl.toString());
