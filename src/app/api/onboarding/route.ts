@@ -71,6 +71,9 @@ function humanizeErrorDetail(raw: string): string {
   return message.charAt(0).toUpperCase() + message.slice(1);
 }
 
+// The processor refuses an application whose max ACH transaction is above this (our account's limit on live).
+const ACH_MAX_TRANSACTION_LIMIT_CENTS = 1_000_000;
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -192,6 +195,14 @@ export async function POST(req: Request) {
     const averageAchTransferAmountCents = toCents(averageAchTransferAmount);
     const maxTransactionAmountCents = toCents(maxTransactionAmount);
     const achMaxTransactionAmountCents = toCents(achMaxTransactionAmount);
+
+    // Say so before anything is saved; otherwise each try leaves a draft application behind.
+    if (achMaxTransactionAmountCents > ACH_MAX_TRANSACTION_LIMIT_CENTS) {
+      return NextResponse.json(
+        { success: false, message: "Max ACH Transaction can't be more than $10,000. Lower that amount and submit again." },
+        { status: 400 }
+      );
+    }
 
     // Create OnboardingApplication locally
     console.log("ONBOARDING_STEP", "REQUEST_RECEIVED");
