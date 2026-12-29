@@ -158,7 +158,14 @@ export async function syncChurchPricingForMerchantProfile(merchantProfileId: str
   });
 
   for (const church of churches) {
-    const merchant = await finixClient.getMerchant(church.finixMerchantId!);
+    let merchant;
+    try {
+      merchant = await finixClient.getMerchant(church.finixMerchantId!);
+    } catch (err) {
+      // One merchant id the processor doesn't know must not stop the search for the others.
+      console.warn(`Skipped church ${church.id} while matching a merchant profile:`, err);
+      continue;
+    }
     if (merchant?.merchant_profile === merchantProfileId) {
       return syncChurchPricingForChurch(church.id, church.finixMerchantId!);
     }
