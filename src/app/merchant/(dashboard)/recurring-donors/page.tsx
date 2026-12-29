@@ -11,6 +11,7 @@ import { Users, Send, DollarSign, TrendingUp, Wallet, UserPlus, PauseCircle, Clo
 import { redirect } from "next/navigation";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
+import { canExportDonorRecords } from "@/lib/auth/permissions";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedUserId } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
@@ -207,7 +208,7 @@ export default async function RecurringDonorsPage({
       </div>
       </div>
 
-      <RecurringDonorsFilterBar exportHref="/api/merchant/recurring-donors/export" />
+      <RecurringDonorsFilterBar exportHref={canExportDonorRecords(auth) ? "/api/merchant/recurring-donors/export" : undefined} />
 
       <div className="flex items-start gap-6">
         <div className="flex-1 min-w-0 wgc-card overflow-x-auto">

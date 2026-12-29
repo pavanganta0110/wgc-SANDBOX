@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSubscriptionPermissions } from "@/lib/subscriptions/subscriptionPermissions";
+import { canExportDonorRecords } from "@/lib/auth/permissions";
 import { loadSubscriptionCandidates, groupSubscriptionsByDonor, type RecurringDonorRow } from "@/lib/subscriptions/subscriptionAggregates";
 import { buildCsvExport, csvResponse, type CsvColumn } from "@/lib/csvExport";
 import { formatCents } from "@/lib/format";
@@ -34,9 +34,8 @@ export async function GET(req: Request) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  const permissions = getSubscriptionPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canExport) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canExportDonorRecords(auth)) {
+    return NextResponse.json({ error: "You don't have permission to export donors. Ask your organization's owner to turn on \"Export reports\" for you." }, { status: 403 });
   }
 
   const viewScope = await resolveViewScope(auth);

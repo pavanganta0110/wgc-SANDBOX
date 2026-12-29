@@ -4,6 +4,8 @@ import { ArrowUpDown, Users, AlertTriangle } from "lucide-react";
 import { redirect } from "next/navigation";
 import { formatCents } from "@/lib/format";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
+import { canExportDonorRecords } from "@/lib/auth/permissions";
+import { canReadOrganizationDataAsViewed } from "@/lib/auth/pageAccess";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
 import { isAuthError } from "@/lib/auth/errors";
@@ -122,6 +124,9 @@ export default async function DonorsPage({
   }
   const churchId = auth.churchId;
   const permissions = getDonorPermissions(auth.impersonation ? "owner" : auth.rawRole);
+  const canExport = canExportDonorRecords(auth);
+  // The analytics summary covers the whole organization; its route refuses anyone else.
+  const canExportAnalytics = permissions.canExport && (await canReadOrganizationDataAsViewed(auth));
   const sp = await searchParams;
   const pendingMatchCount = permissions.canReviewMatches
     ? await prisma.possibleDonorMatch.count({ where: { churchId, status: "PENDING" } })
@@ -375,16 +380,18 @@ export default async function DonorsPage({
         paymentMethodMix={paymentMethodMix}
       />
 
-      <div className="flex justify-end mb-6">
-        <a
-          href={`/api/merchant/donors/analytics/export?${new URLSearchParams({ ...(sp.range ? { range: sp.range } : {}), ...(sp.from ? { from: sp.from } : {}), ...(sp.to ? { to: sp.to } : {}) }).toString()}`}
-          className="text-sm font-semibold text-blue-600 hover:underline"
-        >
-          Export Analytics Summary (CSV)
-        </a>
-      </div>
+      {canExportAnalytics && (
+        <div className="flex justify-end mb-6">
+          <a
+            href={`/api/merchant/donors/analytics/export?${new URLSearchParams({ ...(sp.range ? { range: sp.range } : {}), ...(sp.from ? { from: sp.from } : {}), ...(sp.to ? { to: sp.to } : {}) }).toString()}`}
+            className="text-sm font-semibold text-blue-600 hover:underline"
+          >
+            Export Analytics Summary (CSV)
+          </a>
+        </div>
+      )}
 
-      <DonorsFilterBar exportHref="/api/merchant/donors/export" />
+      <DonorsFilterBar exportHref={canExport ? "/api/merchant/donors/export" : undefined} />
 
       {candidateCapReached && (
         <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
@@ -731,7 +738,7 @@ export default async function DonorsPage({
                             isArchived={isArchived}
                             canArchive={permissions.canArchive}
                             canRestore={permissions.canRestore}
-                            canExport={permissions.canExport}
+                            canExport={canExport}
                             canEdit={permissions.canEdit}
                             canInvite={permissions.canSendStatements}
                           />

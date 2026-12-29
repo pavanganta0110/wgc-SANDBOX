@@ -19,7 +19,7 @@ const FREQUENCIES = [
   { value: "YEARLY", label: "Yearly" },
 ];
 
-export default function RecurringDonorsFilterBar({ exportHref }: { exportHref: string }) {
+export default function RecurringDonorsFilterBar({ exportHref }: { exportHref?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -171,12 +171,14 @@ export default function RecurringDonorsFilterBar({ exportHref }: { exportHref: s
         </button>
       )}
 
-      <div className="ml-auto">
-        <a href={`${exportHref}?${searchParams.toString()}`} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-          <Download className="w-4 h-4" />
-          Export
-        </a>
-      </div>
+      {exportHref && (
+        <div className="ml-auto">
+          <a href={`${exportHref}?${searchParams.toString()}`} className="flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <Download className="w-4 h-4" />
+            Export
+          </a>
+        </div>
+      )}
     </div>
   );
 }

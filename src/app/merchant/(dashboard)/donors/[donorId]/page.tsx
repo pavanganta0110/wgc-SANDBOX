@@ -7,7 +7,7 @@ import { loadStudentsSupportedByDonor } from "@/lib/students/ledger";
 import { requireMerchantSession } from "@/lib/auth/requireMerchantSession";
 import { resolveViewScope } from "@/lib/auth/viewScope";
 import { resolveScopedDonorIds, resolveScopedUserId } from "@/lib/auth/scopes";
-import { hasPermission } from "@/lib/auth/permissions";
+import { canExportDonorRecords, hasPermission } from "@/lib/auth/permissions";
 import DonorAddressCard from "@/components/merchant/DonorAddressCard";
 import CopyableIdBadge from "@/components/merchant/CopyableIdBadge";
 import StateBadge from "@/components/merchant/StateBadge";
@@ -187,12 +187,14 @@ export default async function DonorProfilePage({
               <FileText className="w-4 h-4" /> Send Invoice
             </Link>
           )}
-          <a
-            href={`/api/merchant/donors/export?donorId=${donor.id}`}
-            className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            {pw("Export Donor")}
-          </a>
+          {canExportDonorRecords(auth) && (
+            <a
+              href={`/api/merchant/donors/export?donorId=${donor.id}`}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {pw("Export Donor")}
+            </a>
+          )}
           <DonorRowActions
             donorId={donor.id}
             isArchived={Boolean(donor.archivedAt)}

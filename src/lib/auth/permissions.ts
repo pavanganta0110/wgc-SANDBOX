@@ -231,3 +231,8 @@ export function requirePermission(auth: MerchantAuthContext, permission: Permiss
 export function hasPermission(auth: MerchantAuthContext, permission: PermissionKey): boolean {
   return resolveEffectivePermissions(auth)[permission];
 }
+
+/** Donor and recurring-donor exports: needs both, so the Team "Export reports" switch works and never widens who can see donors. */
+export function canExportDonorRecords(auth: MerchantAuthContext): boolean {
+  return hasPermission(auth, "canViewDonors") && hasPermission(auth, "canExportReports");
+}

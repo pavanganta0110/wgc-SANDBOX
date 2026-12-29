@@ -11,8 +11,7 @@ import { buildCsvExport, csvResponse, type CsvColumn } from "@/lib/csvExport";
 import { loadDonorsList, type DonorsListFilters, type DonorListRow } from "@/lib/donors/donorsList";
 import { DONOR_DISPLAY_STATUS_LABELS } from "@/lib/donors/donorStatus";
 import { formatPersonName } from "@/lib/formatPersonName";
-import { getDonorPermissions } from "@/lib/donors/donorPermissions";
-import { hasPermission } from "@/lib/auth/permissions";
+import { canExportDonorRecords, hasPermission } from "@/lib/auth/permissions";
 import { logDashboardAction } from "@/lib/dashboardAudit";
 import { prisma } from "@/lib/prisma";
 import { loadDonorAggregates } from "@/lib/donors/donorAggregates";
@@ -67,9 +66,8 @@ export async function GET(req: Request) {
     if (isAuthError(err)) return NextResponse.json({ error: err.message }, { status: err.status });
     throw err;
   }
-  const permissions = getDonorPermissions(auth.impersonation ? "owner" : auth.rawRole);
-  if (!permissions.canExport) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canExportDonorRecords(auth)) {
+    return NextResponse.json({ error: "You don't have permission to export donors. Ask your organization's owner to turn on \"Export reports\" for you." }, { status: 403 });
   }
 
   const viewScope = await resolveViewScope(auth);
