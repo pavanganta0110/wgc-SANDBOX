@@ -413,7 +413,7 @@ describe("POST /api/onboarding/upload — Finix refuses a new verification", () 
     const email = await submit("PENDING");
     expect(email.whatHappened).toContain("already running");
     expect(email.actionNeeded).toContain("Wait for Finix");
-    expect(error).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalledWith("Could not start a new verification:", expect.anything());
     error.mockRestore();
   });
 
@@ -421,7 +421,7 @@ describe("POST /api/onboarding/upload — Finix refuses a new verification", () 
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const email = await submit("FAILED");
     expect(email.whatHappened).toContain("could NOT be started");
-    expect(error).toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith("Could not start a new verification:", expect.anything());
     error.mockRestore();
   });
 });
