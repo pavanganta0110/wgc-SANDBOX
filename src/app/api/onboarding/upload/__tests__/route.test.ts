@@ -17,6 +17,8 @@ const mockUploadFileContent = vi.fn();
 const mockCreateVerification = vi.fn();
 const mockUpdateIdentity = vi.fn();
 const mockCreatePaymentInstrument = vi.fn();
+const mockGetMerchant = vi.fn();
+const mockGetVerification = vi.fn();
 vi.mock("@/lib/finix/client", () => ({
   finixClient: {
     createPaymentInstrument: (...a: unknown[]) => mockCreatePaymentInstrument(...a),
@@ -24,6 +26,8 @@ vi.mock("@/lib/finix/client", () => ({
     uploadFileContent: (...a: unknown[]) => mockUploadFileContent(...a),
     createVerification: (...a: unknown[]) => mockCreateVerification(...a),
     updateIdentity: (...a: unknown[]) => mockUpdateIdentity(...a),
+    getMerchant: (...a: unknown[]) => mockGetMerchant(...a),
+    getVerification: (...a: unknown[]) => mockGetVerification(...a),
   },
 }));
 
@@ -107,7 +111,7 @@ describe("POST /api/onboarding/upload — field-update submissions", () => {
     expect(mockUploadFileContent).not.toHaveBeenCalled();
     expect(mockPrisma.merchantDocument.create).not.toHaveBeenCalled();
     expect(mockCreateVerification).toHaveBeenCalledTimes(1);
-    expect(mockCreateVerification).toHaveBeenCalledWith("ID123");
+    expect(mockCreateVerification).toHaveBeenCalledWith("ID123", [403]);
   });
 
   it("submits a single changed field only — updateIdentity's entity payload contains only that field", async () => {
@@ -201,7 +205,7 @@ describe("POST /api/onboarding/upload — business address and the verification 
     expect(mockUpdateIdentity).toHaveBeenCalledWith("ID123", {
       entity: { business_address: { line1: "100 Main St", city: "Kansas City", region: "MO", postal_code: "64105", country: "USA" } },
     });
-    expect(mockCreateVerification).toHaveBeenCalledWith("ID123");
+    expect(mockCreateVerification).toHaveBeenCalledWith("ID123", [403]);
   });
 
   it("rejects a partly filled business address and sends nothing to Finix", async () => {
@@ -390,5 +394,34 @@ describe("POST /api/onboarding/upload — replacement payout bank account", () =
     expect(mockUpdateIdentity).not.toHaveBeenCalled();
     expect(mockCreateVerification).not.toHaveBeenCalled();
     logSpy.mockRestore();
+  });
+});
+
+describe("POST /api/onboarding/upload — Finix refuses a new verification", () => {
+  async function submit(state: string) {
+    mockCreateVerification.mockRejectedValue(new Error("Finix Error: Access is denied"));
+    mockGetMerchant.mockResolvedValue({ verification: "VIrunning" });
+    mockGetVerification.mockResolvedValue({ state });
+    const { POST } = await load();
+    const res = await POST(postReq({ doingBusinessAs: "Lighthouse Baptist" }));
+    expect(res.status).toBe(200);
+    return mockSendWgcAdminEmail.mock.calls[0][0] as { whatHappened: string; actionNeeded: string };
+  }
+
+  it("says a review is already running, without raising an error, when one is", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const email = await submit("PENDING");
+    expect(email.whatHappened).toContain("already running");
+    expect(email.actionNeeded).toContain("Wait for Finix");
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("still asks for a manual start when no review is running", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const email = await submit("FAILED");
+    expect(email.whatHappened).toContain("could NOT be started");
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });

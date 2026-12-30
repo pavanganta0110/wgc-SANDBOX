@@ -21,6 +21,16 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
 const escapeHtml = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+async function hasPendingVerification(merchantId: string): Promise<boolean> {
+  try {
+    const merchant = await finixClient.getMerchant(merchantId);
+    if (typeof merchant?.verification !== "string") return false;
+    return (await finixClient.getVerification(merchant.verification))?.state === "PENDING";
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const formData = await req.formData();
@@ -210,14 +220,18 @@ export async function POST(req: Request) {
     // of how many files and/or field updates this submission included.
     // The result is reported honestly (admin email + log): a failed trigger no longer looks like a successful one.
     let verificationStarted = false;
+    let verificationAlreadyRunning = false;
     let verificationProblem = "";
     if (app.finixIdentityId) {
       try {
-        await finixClient.createVerification(app.finixIdentityId);
+        await finixClient.createVerification(app.finixIdentityId, [403]);
         verificationStarted = true;
       } catch (err) {
         verificationProblem = err instanceof Error ? redactLongDigits(redactSsnLike(err.message)).slice(0, 200) : "unknown error";
-        console.warn("Could not trigger verification directly. Finix might auto-trigger it.", verificationProblem);
+        // Finix starts a review itself after some changes (a new bank account) and then refuses a second one.
+        verificationAlreadyRunning = await hasPendingVerification(app.finixMerchantId);
+        const log = verificationAlreadyRunning ? console.warn : console.error;
+        log("Could not start a new verification:", verificationProblem);
       }
     }
 
@@ -293,10 +307,14 @@ export async function POST(req: Request) {
       whatHappened: `The merchant submitted ${whatChanged} via the secure link. `
         + (verificationStarted
           ? "The update was accepted by Finix and a new verification was started."
-          : `The update was saved to Finix, but a new verification could NOT be started automatically${verificationProblem ? ` (${escapeHtml(verificationProblem)})` : ""}.`),
+          : verificationAlreadyRunning
+            ? "The update was saved to Finix. A verification was already running, so a second one was not started."
+            : `The update was saved to Finix, but a new verification could NOT be started automatically${verificationProblem ? ` (${escapeHtml(verificationProblem)})` : ""}.`),
       actionNeeded: verificationStarted
         ? "Wait for Finix to review the new verification."
-        : "Open this merchant in the Finix dashboard and start a new verification, otherwise the update will not be reviewed.",
+        : verificationAlreadyRunning
+          ? "Wait for Finix. If its result still asks for what was just submitted, start a new verification in the Finix dashboard."
+          : "Open this merchant in the Finix dashboard and start a new verification, otherwise the update will not be reviewed.",
       adminDashboardLink: "https://www.wgcpayments.com/admin/merchant-applications",
       customSubject: `Merchant submitted requested information — ${safeOrgName}`
     });

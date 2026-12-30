@@ -262,7 +262,9 @@ export function toSafePaymentErrorResponse(
     context: context ? redactSensitiveData(context) : {},
     error: redactedError instanceof Error ? { message: redactedError.message, stack: redactedError.stack } : redactedError,
   };
-  console.error("[WGC-SECURE-PAYMENT-ERROR]", JSON.stringify(logBlock));
+  // An unverified bank account is a refusal we intend, not a fault: warn so it doesn't raise an error alert.
+  const log = context?.action === "bankVerification" ? console.warn : console.error;
+  log("[WGC-SECURE-PAYMENT-ERROR]", JSON.stringify(logBlock));
 
   // Determine if it was a network timeout or abort
   if (error instanceof Error || (error && typeof error === "object")) {

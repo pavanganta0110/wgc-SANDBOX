@@ -47,7 +47,8 @@ export class FinixClient {
     return this.fetchApi(href, {}, true);
   }
 
-  private async fetchApi(path: string, options: RequestInit = {}, isAbsoluteUrl = false) {
+  /** `quietStatuses`: error statuses the caller checks and reports itself, so they're only warned here. */
+  private async fetchApi(path: string, options: RequestInit = {}, isAbsoluteUrl = false, quietStatuses: number[] = []) {
     const url = isAbsoluteUrl ? path : `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
 
     const headers = {
@@ -125,7 +126,8 @@ export class FinixClient {
 
       if (!res.ok) {
         const errorStr = typeof data === 'object' ? JSON.stringify(data) : data;
-        console.error(`Finix API Error [${res.status}] on ${url} (attempt ${attempt}/${maxAttempts}): ${errorStr}`);
+        const log = quietStatuses.includes(res.status) ? console.warn : console.error;
+        log(`Finix API Error [${res.status}] on ${url} (attempt ${attempt}/${maxAttempts}): ${errorStr}`);
 
         // 429 means Finix rejected the request before doing anything with
         // it — safe to retry even for a write. 5xx/network failures on a
@@ -378,11 +380,11 @@ export class FinixClient {
     });
   }
 
-  async createVerification(identityId: string) {
+  async createVerification(identityId: string, quietStatuses: number[] = []) {
     return this.fetchApi(`/identities/${identityId}/verifications`, {
       method: "POST",
       body: JSON.stringify({})
-    });
+    }, false, quietStatuses);
   }
 
   // ==========================================
